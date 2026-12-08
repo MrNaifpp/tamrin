@@ -45,6 +45,8 @@ struct PlayerDetailsSheet: View {
 
     @Environment(\.dismiss) private var dismiss
 
+    /// A teammate's published card, fetched from `member.playerCardURL`.
+    @State private var remoteCard: UIImage?
     /// Seeded from the roster so a reminder sent before this sheet was opened
     /// — or from another device — still holds the button closed.
     @State private var cooldownEndsAt: Date?
@@ -265,6 +267,17 @@ struct PlayerDetailsSheet: View {
                     showsScores: revealsRating,
                     change: rating?.change
                 )
+            } else if let remoteCard {
+                // A teammate's card lives on the server; my own is on my phone.
+                PlayerCardThumbnail(
+                    name: member.name,
+                    position: positionText,
+                    overall: rating?.averageOverall ?? LineupStrength.neutral,
+                    scores: rating?.average ?? .neutral,
+                    portrait: remoteCard,
+                    showsScores: revealsRating,
+                    change: rating?.change
+                )
             } else {
                 PlayerPortrait(
                     name: member.name,
@@ -282,6 +295,12 @@ struct PlayerDetailsSheet: View {
             if !positionText.isEmpty {
                 PositionTag(position: positionText)
             }
+        }
+        .task(id: member.playerCardURL) {
+            guard PlayerCardLibrary.shared.portrait(for: member.userId) == nil,
+                  let raw = member.playerCardURL, let url = URL(string: raw),
+                  let (data, _) = try? await URLSession.shared.data(from: url) else { return }
+            remoteCard = UIImage(data: data)
         }
         .frame(maxWidth: .infinity)
     }
