@@ -1,7 +1,12 @@
 import SwiftUI
 import PhotosUI
 
-/// A supplied PNG stands in for the future generation result. No network upload.
+/// The player card flow. His photo goes (after consent, once per account) to
+/// the player-portrait Edge Function, which spends one of his three tries and
+/// has OpenAI make a studio portrait. The page follows the job, cuts the player
+/// out on the phone, lets him frame it, saves it locally and publishes it for
+/// teammates. A portrait that finished while the app was closed is picked up
+/// the next time the page opens.
 struct PlayerCardPage: View {
     @Bindable var feed: HomeStore
     @Environment(\.dismiss) private var dismiss
@@ -19,7 +24,11 @@ struct PlayerCardPage: View {
     @State private var showsFraming = false
     @State private var isImporting = false
     @State private var errorMessage: String?
-    @State private var delay: Double = 30
+    @State private var attemptsLeft: Int?
+    @State private var job: PlayerPortraitJob?
+    @State private var showsConsent = false
+    @State private var consentAgreed = false
+    @State private var isPublishing = false
     @State private var startedAt = Date()
     @State private var share: PlayerCardSharePayload?
     @State private var selectedDestination: PlayerCardShareDestination?
@@ -66,7 +75,7 @@ struct PlayerCardPage: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            if stage != .processing {
+            if stage != .processing && !(stage == .photo && attemptsLeft == 0) {
                 bottomAction.padding(.horizontal, 24).padding(.vertical, 12)
             }
         }
@@ -75,6 +84,21 @@ struct PlayerCardPage: View {
         .environment(\.colorScheme, .dark)
         .interactiveDismissDisabled(stage == .processing)
         .task { summary = try? await feed.myPlayerRating() }
+        .task { await resumeUnsavedPortrait() }
+        .sheet(isPresented: $showsConsent, onDismiss: {
+            if consentAgreed { consentAgreed = false; showsPhotoPicker = true }
+        }) {
+            PlayerPortraitConsentView(
+                onAgree: {
+                    if let id = feed.currentUserID { PlayerPortraitConsent.give(for: id) }
+                    consentAgreed = true
+                    showsConsent = false
+                },
+                onCancel: { showsConsent = false }
+            )
+            .presentationDetents([.large])
+            .presentationBackground(.black)
+        }
         .photosPicker(isPresented: $showsPhotoPicker, selection: $photoItem, matching: .images)
         .task(id: photoItem) {
             guard let photoItem else { return }
@@ -83,20 +107,36 @@ struct PlayerCardPage: View {
             startedAt = Date()
             move(to: .processing)
             defer { if self.photoItem == photoItem { isImporting = false } }
+            let jpeg: Data
             do {
-                guard let data = try await photoItem.loadTransferable(type: Data.self) else {
+                guard let data = try await photoItem.loadTransferable(type: Data.self),
+                      let image = PlayerCardLibrary.decode(data),
+                      let encoded = image.jpegData(compressionQuality: 0.85) else {
                     throw CocoaError(.fileReadCorruptFile)
                 }
-                try Task.checkCancellation()
-                try accept(data)
-                try await Task.sleep(for: .seconds(delay))
-                try Task.checkCancellation()
-                move(to: .result)
-                Haptics.success()
-            } catch is CancellationError { }
+                jpeg = encoded
+            } catch is CancellationError { return }
             catch {
                 move(to: .photo)
                 errorMessage = String(localized: "تعذّر فتح الصورة. جرّب صورة أخرى أصغر من 25 ميجابايت.")
+                self.photoItem = nil
+                return
+            }
+            do {
+                try Task.checkCancellation()
+                switch try await PlayerPortraitService.shared.start(jpeg: jpeg) {
+                case .noAttempts:
+                    attemptsLeft = 0
+                    move(to: .photo)
+                    self.photoItem = nil
+                case let .started(jobID, left):
+                    attemptsLeft = left
+                    try await follow(jobID)
+                }
+            } catch is CancellationError { }
+            catch {
+                move(to: .photo)
+                errorMessage = String(localized: "تعذّر إرسال الصورة. تأكد من الاتصال وحاول مرة ثانية.")
                 self.photoItem = nil
             }
         }
@@ -156,16 +196,25 @@ struct PlayerCardPage: View {
                 .font(TamrinFont.body).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 16) {
                 instruction("1", String(localized: "اختر صورة واضحة لشخص واحد."))
-                instruction("2", String(localized: "PNG بخلفية شفافة يعطي أفضل نتيجة داخل البطاقة."))
+                instruction("2", String(localized: "نصمّم منها صورة لاعب بإضاءة استوديو داخل بطاقتك."))
                 instruction("3", String(localized: "شاهد بطاقتك ثم شاركها مع أصحابك."))
             }
-            Text("تجربة محلية: نضبط موضع الصورة على جهازك، ولن تُرسل إلى خدمة ذكاء اصطناعي.")
+            Text("نحوّل صورتك بالذكاء الاصطناعي إلى صورة لاعب احترافية. عدد المحاولات محدود، فاختر صورتك بعناية.")
                 .font(TamrinFont.footnote).foregroundStyle(.secondary)
         }.multilineTextAlignment(.center)
     }
 
     private var photoSelection: some View {
         VStack(spacing: 24) {
+            if let attemptsLeft {
+                Text(attemptsLeft == 0
+                     ? String(localized: "استخدمت كل محاولاتك. بطاقتك الحالية هي النهائية.")
+                     : String(localized: "المحاولات المتبقية: \(attemptsLeft)"))
+                    .font(TamrinFont.font(size: 15, weight: .medium))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(.white.opacity(0.06), in: .capsule)
+            }
             VStack(alignment: .leading, spacing: 8) {
                 Text("تعليمات الصورة")
                     .font(TamrinFont.font(size: 16, weight: .bold))
@@ -211,12 +260,13 @@ struct PlayerCardPage: View {
             TimelineView(.periodic(from: startedAt, by: 1)) { context in
                 let elapsed = context.date.timeIntervalSince(startedAt)
                 VStack(spacing: 12) {
-                    Text(elapsed < delay * 0.5 ? String(localized: "نرتّب الصورة داخل البطاقة…") : String(localized: "اللمسات الأخيرة…"))
-                    Text("\(max(0, min(Int(elapsed), Int(delay)))) ثانية من \(Int(delay))")
+                    Text(elapsed < 45 ? String(localized: "نصمّم صورتك بإضاءة الاستوديو…") : String(localized: "اللمسات الأخيرة…"))
+                    Text("\(max(0, Int(elapsed))) ثانية · عادةً دقيقة إلى دقيقتين")
                         .monospacedDigit().font(TamrinFont.footnote)
+                    Text("تقدر تقفل الصفحة، وبتلقى صورتك هنا لما تفتحها.")
+                        .font(TamrinFont.footnote)
                 }.foregroundStyle(.secondary)
             }
-            Button("العودة لاختيار صورة أخرى") { chooseAnotherPhoto() }.font(TamrinFont.footnote)
         }.padding(.top, 35)
     }
 
@@ -271,13 +321,13 @@ struct PlayerCardPage: View {
         Button {
             switch stage {
             case .instructions: move(to: .photo)
-            case .photo: showsPhotoPicker = true
+            case .photo: requestPhoto()
             case .result: finish()
             case .saved: dismiss()
             case .processing: break
             }
         } label: {
-            Text(stage == .instructions ? String(localized: "خلّنا نبدأ") : stage == .photo ? String(localized: "اختر صورة") : stage == .result ? String(localized: "حفظ") : String(localized: "تم"))
+            Text(stage == .instructions ? String(localized: "خلّنا نبدأ") : stage == .photo ? String(localized: "اختر صورة") : stage == .result ? (isPublishing ? String(localized: "نحفظ…") : String(localized: "حفظ")) : String(localized: "تم"))
                 .font(TamrinFont.font(size: 17, weight: .medium))
                 .foregroundStyle(.black)
                 .frame(maxWidth: .infinity)
@@ -286,6 +336,74 @@ struct PlayerCardPage: View {
                 .contentShape(.capsule)
         }
         .buttonStyle(.plain)
+        .disabled(isPublishing)
+    }
+
+    private func requestPhoto() {
+        if let id = feed.currentUserID, !PlayerPortraitConsent.isGiven(for: id) {
+            showsConsent = true
+        } else {
+            showsPhotoPicker = true
+        }
+    }
+
+    /// Picks up a card job that is still running, or finished but unsaved,
+    /// so a closed app or a dropped connection never wastes a try.
+    private func resumeUnsavedPortrait() async {
+        guard let id = feed.currentUserID else { return }
+        attemptsLeft = try? await PlayerPortraitService.shared.attemptsLeft()
+        guard let pending = try? await PlayerPortraitService.shared.latestUnsavedJob(userId: id) else { return }
+        do {
+            switch pending.status {
+            case .running:
+                startedAt = Date()
+                move(to: .processing)
+                try await follow(pending.id)
+            case .done:
+                try await show(pending)
+            case .failed:
+                break
+            }
+        } catch is CancellationError { }
+        catch {
+            move(to: .photo)
+            errorMessage = String(localized: "تعذّر تحميل صورتك. تأكد من الاتصال وحاول مرة ثانية.")
+        }
+    }
+
+    /// Polls the job every few seconds until OpenAI is done or gave up.
+    private func follow(_ jobID: UUID) async throws {
+        while true {
+            let current = try await PlayerPortraitService.shared.job(jobID)
+            switch current.status {
+            case .running:
+                try await Task.sleep(for: .seconds(4))
+            case .done:
+                try await show(current)
+                return
+            case .failed:
+                attemptsLeft = try? await PlayerPortraitService.shared.attemptsLeft()
+                move(to: .photo)
+                errorMessage = String(localized: "ما قدرنا نجهّز صورتك، والمحاولة ما انحسبت. جرّب مرة ثانية.")
+                photoItem = nil
+                return
+            }
+        }
+    }
+
+    /// Downloads the generated portrait, lifts the player off its studio
+    /// background, and opens the framing step.
+    private func show(_ finished: PlayerPortraitJob) async throws {
+        let data = try await PlayerPortraitService.shared.result(finished)
+        guard let generated = UIImage(data: data) else { throw CocoaError(.fileReadCorruptFile) }
+        let cut = await Task.detached(priority: .userInitiated) {
+            (try? PlayerPortraitCutout.cutout(generated)) ?? generated
+        }.value
+        try Task.checkCancellation()
+        accept(cut)
+        job = finished
+        move(to: .result)
+        Haptics.success()
     }
 
     private func chooseAnotherPhoto() {
@@ -314,8 +432,7 @@ struct PlayerCardPage: View {
             Text(text).font(TamrinFont.body).multilineTextAlignment(.leading)
         }
     }
-    private func accept(_ data: Data) throws {
-        guard let image = PlayerCardLibrary.decode(data) else { throw CocoaError(.fileReadCorruptFile) }
+    private func accept(_ image: UIImage) {
         sourcePortrait = image
         let detected = try? PlayerPortraitLayout.detect(in: image)
         placement = detected ?? PlayerPortraitLayout.centered(image)
@@ -353,7 +470,26 @@ struct PlayerCardPage: View {
             portrait = finalPortrait
             Haptics.success()
             move(to: .saved)
+            publish(sourcePortrait, placement: placement, userId: id)
         } catch { errorMessage = String(localized: "تعذّر حفظ البطاقة على الجهاز. حاول مرة ثانية.") }
+    }
+
+    /// Shares the saved card with teammates. 800 pt wide is sharp on any card
+    /// they see and a fraction of the full canvas's download.
+    private func publish(_ source: UIImage, placement: PlayerPortraitLayout.Placement, userId: UUID) {
+        let finished = job
+        isPublishing = true
+        Task {
+            defer { isPublishing = false }
+            guard let png = PlayerPortraitLayout.render(source, placement: placement, width: 800).pngData() else { return }
+            do {
+                try await PlayerPortraitService.shared.publishCard(png: png, userId: userId)
+                if let finished { await PlayerPortraitService.shared.discardResult(finished) }
+                job = nil
+            } catch {
+                errorMessage = String(localized: "حُفظت البطاقة على جهازك، وبنشاركها مع فريقك لما تحفظها مرة ثانية والاتصال متوفر.")
+            }
+        }
     }
     private func export(_ destination: PlayerCardShareDestination) {
         guard let portrait else { return }
@@ -369,7 +505,6 @@ struct PlayerCardPage: View {
         var page = PlayerCardPage(feed: .preview)
         page._stage = State(initialValue: screen == "saved" ? .saved : screen == "result" ? .result : screen == "processing" ? .processing : screen == "photo" ? .photo : .instructions)
         page._portrait = State(initialValue: portrait)
-        page._delay = State(initialValue: 90)
         return page
     }
     #endif
