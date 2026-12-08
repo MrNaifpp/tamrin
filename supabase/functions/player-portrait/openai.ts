@@ -2,6 +2,10 @@
 // Size, quality and format are fixed here (spec: portrait 1024x1536, high, png);
 // the model comes from the OPENAI_IMAGE_MODEL secret so it can change without a deploy.
 
+/// Below the function's wall clock, so a hung call still reaches the code that
+/// records the failure (and gives the try back) instead of dying silently.
+export const OPENAI_TIMEOUT_MS = 150_000;
+
 export class OpenAIError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -32,6 +36,7 @@ export async function editImage(args: EditArgs): Promise<Uint8Array> {
     method: "POST",
     headers: { Authorization: `Bearer ${args.apiKey}` },
     body: form,
+    signal: AbortSignal.timeout(OPENAI_TIMEOUT_MS),
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {

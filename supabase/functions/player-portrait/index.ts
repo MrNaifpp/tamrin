@@ -12,8 +12,11 @@ const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const apiKey = Deno.env.get("OPENAI_API_KEY")!;
 const model = Deno.env.get("OPENAI_IMAGE_MODEL")!;
 
+const MAX_SOURCE_BYTES = 10 * 1024 * 1024;
+
 Deno.serve(makeHandler({
   sharedSecret: Deno.env.get("PLAYER_PORTRAIT_SECRET") ?? "",
+  cardSourcePrefix: `${url}/storage/v1/object/public/player-cards/`,
   now: () => Date.now(),
   async getUserId(auth) {
     if (!auth) return null;
@@ -38,10 +41,13 @@ Deno.serve(makeHandler({
     return (data as Job | null) ?? null;
   },
   async fetchImage(source) {
-    const res = await fetch(source);
+    const res = await fetch(source, { signal: AbortSignal.timeout(20_000) });
     if (!res.ok) throw new Error(`card image returned ${res.status}`);
+    if (Number(res.headers.get("content-length") ?? 0) > MAX_SOURCE_BYTES) throw new Error("card image too large");
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    if (bytes.byteLength > MAX_SOURCE_BYTES) throw new Error("card image too large");
     const mime = (res.headers.get("content-type") ?? "image/png").split(";")[0].trim();
-    return { bytes: new Uint8Array(await res.arrayBuffer()), mime };
+    return { bytes, mime };
   },
   editImage: (args) => editImage({ apiKey, model, ...args }),
   async upload(bucket, path, bytes, opts) {

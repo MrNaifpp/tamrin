@@ -85,6 +85,40 @@ begin
   perform pg_temp.mvp_auth(null);
 end $$;
 
+-- A job that never finished (worker died, OpenAI hung) gives its try back and
+-- frees the player to start again.
+do $$
+declare
+  other uuid := '75000000-0000-0000-0000-000000000002';
+  stuck uuid;
+  r jsonb;
+begin
+  select id into stuck from public.player_portrait_jobs where user_id=other and status='running';
+  update public.player_portrait_jobs set created_at=now()-interval '6 minutes' where id=stuck;
+  perform pg_temp.mvp_assert((select player_card_attempts=1 from public.users where user_id=other), 'fixture: one try spent');
+  r := public.begin_player_card_job(other);
+  perform pg_temp.mvp_assert((select status='failed' and error='timed_out' from public.player_portrait_jobs where id=stuck), 'stale job is closed as timed out');
+  perform pg_temp.mvp_assert(r->>'status'='started' and (r->>'job_id')::uuid<>stuck and (r->>'attempts_left')::int=2, 'stale try is refunded before a new one starts');
+
+  -- The app sweeps its own stale job when the card page opens.
+  update public.player_portrait_jobs set created_at=now()-interval '6 minutes' where id=(r->>'job_id')::uuid;
+  perform pg_temp.mvp_auth(other);
+  perform pg_temp.mvp_assert(public.expire_my_stale_player_card_jobs()=1, 'player can sweep his stale job');
+  perform pg_temp.mvp_auth(null);
+  perform pg_temp.mvp_assert((select player_card_attempts=0 from public.users where user_id=other), 'swept job refunds its try');
+
+  -- A second users row for the same player starts with his real count.
+  update public.users set player_card_attempts=3 where user_id=other;
+  -- The sandbox table has no key on user_id; drop the local one (rolled back
+  -- with everything else) so the second row really goes in.
+  alter table public.users drop constraint users_pkey cascade;
+  perform pg_temp.mvp_auth(other);
+  insert into public.users(user_id,name,player_card_attempts) values (other,'نسخة',0);
+  perform pg_temp.mvp_auth(null);
+  perform pg_temp.mvp_assert((select count(*)=2 and min(player_card_attempts)=3 from public.users where user_id=other), 'second row starts with the real count');
+  perform pg_temp.mvp_assert(public.begin_player_card_job(other)->>'status'='no_attempts', 'a duplicate row does not reset the tries');
+end $$;
+
 -- Man of the match: the winner's image is made before the result is shown.
 insert into public.workspaces(id,name,owner_id) values ('75000000-0000-0000-0001-000000000001','بورتريه','75000000-0000-0000-0000-000000000001');
 insert into public.workspace_members(workspace_id,user_id) values
@@ -136,7 +170,7 @@ begin
   perform public.announce_match_award(e1);
   perform pg_temp.mvp_assert((select count(*)=1 from public.player_portrait_jobs where event_id=e1 and kind='award'), 'one award job per win');
   select * into job from public.player_portrait_jobs where event_id=e1;
-  perform pg_temp.mvp_assert(job.user_id=me and job.source_url='https://x/card.png' and job.status='running', 'award job uses the winner card');
+  perform pg_temp.mvp_assert(job.user_id=me and job.source_url='https://x/card.png?v=1' and job.status='running', 'award job uses the winner''s current card, not the nomination copy');
 
   perform pg_temp.mvp_auth(me);
   perform pg_temp.mvp_assert(public.get_match_award(e1)->>'status'='announcing', 'announcing while the image is made');

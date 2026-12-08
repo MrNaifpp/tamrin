@@ -351,6 +351,7 @@ struct PlayerCardPage: View {
     /// so a closed app or a dropped connection never wastes a try.
     private func resumeUnsavedPortrait() async {
         guard let id = feed.currentUserID else { return }
+        await PlayerPortraitService.shared.expireStaleJobs()
         attemptsLeft = try? await PlayerPortraitService.shared.attemptsLeft()
         guard let pending = try? await PlayerPortraitService.shared.latestUnsavedJob(userId: id) else { return }
         do {
@@ -371,10 +372,30 @@ struct PlayerCardPage: View {
         }
     }
 
-    /// Polls the job every few seconds until OpenAI is done or gave up.
+    /// Polls the job every few seconds until OpenAI is done or gave up. A
+    /// failed poll (no signal, app in the background) just waits and asks
+    /// again; after five minutes the server treats the job as lost and gives
+    /// the try back, and so does the page.
     private func follow(_ jobID: UUID) async throws {
+        let deadline = Date.now.addingTimeInterval(5 * 60 + 10)
         while true {
-            let current = try await PlayerPortraitService.shared.job(jobID)
+            if Date.now > deadline {
+                await PlayerPortraitService.shared.expireStaleJobs()
+                attemptsLeft = try? await PlayerPortraitService.shared.attemptsLeft()
+                move(to: .photo)
+                errorMessage = String(localized: "ما قدرنا نجهّز صورتك، والمحاولة ما انحسبت. جرّب مرة ثانية.")
+                photoItem = nil
+                return
+            }
+            let current: PlayerPortraitJob
+            do {
+                current = try await PlayerPortraitService.shared.job(jobID)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                try await Task.sleep(for: .seconds(4))
+                continue
+            }
             switch current.status {
             case .running:
                 try await Task.sleep(for: .seconds(4))

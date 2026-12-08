@@ -298,9 +298,8 @@ struct PlayerDetailsSheet: View {
         }
         .task(id: member.playerCardURL) {
             guard PlayerCardLibrary.shared.portrait(for: member.userId) == nil,
-                  let raw = member.playerCardURL, let url = URL(string: raw),
-                  let (data, _) = try? await URLSession.shared.data(from: url) else { return }
-            remoteCard = UIImage(data: data)
+                  let raw = member.playerCardURL, let url = URL(string: raw) else { return }
+            remoteCard = await RemoteCardImage.image(for: url)
         }
         .frame(maxWidth: .infinity)
     }
