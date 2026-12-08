@@ -9922,7 +9922,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Not Now"
+            "value" : "Not now"
           }
         }
       }
@@ -12579,6 +12579,206 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Opens"
+          }
+        }
+      }
+    },
+    "قبل ما نرسل صورتك" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Before we send your photo"
+          }
+        }
+      }
+    },
+    "نرسل صورتك إلى OpenAI لتصميم صورة بطاقتك بأسلوب صور اللاعبين الرسمية." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We send your photo to OpenAI to design your card portrait in the style of official player photos."
+          }
+        }
+      }
+    },
+    "تمرين لا يحتفظ بصورتك الأصلية. نحفظ صورة البطاقة فقط بعد ما توافق عليها." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tamrin doesn't keep your original photo. We only save the card portrait once you approve it."
+          }
+        }
+      }
+    },
+    "صورة بطاقتك تظهر لزملائك في مساحة العمل." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your card portrait is visible to your teammates in the workspace."
+          }
+        }
+      }
+    },
+    "موافق، أكمل" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agree and continue"
+          }
+        }
+      }
+    },
+    "نحوّل صورتك بالذكاء الاصطناعي إلى صورة لاعب احترافية. عدد المحاولات محدود، فاختر صورتك بعناية." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI turns your photo into a professional player portrait. Tries are limited, so pick your photo carefully."
+          }
+        }
+      }
+    },
+    "نصمّم منها صورة لاعب بإضاءة استوديو داخل بطاقتك." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We turn it into a studio-lit player portrait on your card."
+          }
+        }
+      }
+    },
+    "استخدمت كل محاولاتك. بطاقتك الحالية هي النهائية." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You've used all your tries. Your current card is final."
+          }
+        }
+      }
+    },
+    "المحاولات المتبقية: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tries left: %lld"
+          }
+        }
+      }
+    },
+    "تعذّر إرسال الصورة. تأكد من الاتصال وحاول مرة ثانية." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't send the photo. Check your connection and try again."
+          }
+        }
+      }
+    },
+    "نصمّم صورتك بإضاءة الاستوديو…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Designing your studio portrait…"
+          }
+        }
+      }
+    },
+    "%lld ثانية · عادةً دقيقة إلى دقيقتين" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld seconds · usually one to two minutes"
+          }
+        }
+      }
+    },
+    "تقدر تقفل الصفحة، وبتلقى صورتك هنا لما تفتحها." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can close this page; your portrait will be here when you come back."
+          }
+        }
+      }
+    },
+    "تعذّر تحميل صورتك. تأكد من الاتصال وحاول مرة ثانية." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't load your portrait. Check your connection and try again."
+          }
+        }
+      }
+    },
+    "ما قدرنا نجهّز صورتك، والمحاولة ما انحسبت. جرّب مرة ثانية." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We couldn't make your portrait, and the try wasn't counted. Please try again."
+          }
+        }
+      }
+    },
+    "نحفظ…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saving…"
+          }
+        }
+      }
+    },
+    "حُفظت البطاقة على جهازك، وبنشاركها مع فريقك لما تحفظها مرة ثانية والاتصال متوفر." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your card is saved on your phone. We'll share it with your team when you save again with a connection."
+          }
+        }
+      }
+    },
+    "نعلن رجل المباراة…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Announcing the man of the match…"
+          }
+        }
+      }
+    },
+    "نعلن النتيجة…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Announcing the result…"
+          }
+        }
+      }
+    },
+    "انتهى التصويت. نجهّز صورة الفائز، وتظهر النتيجة خلال لحظات." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voting has closed. We're preparing the winner's photo; the result will appear in a moment."
           }
         }
       }
