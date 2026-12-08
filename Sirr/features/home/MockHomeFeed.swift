@@ -306,6 +306,8 @@ struct FeedMember: Identifiable {
     var joinedAt: Date? = nil
     /// Profile photo, shown large at the top of the player's detail sheet.
     var avatarUrl: String? = nil
+    /// Their published player card, for teammates' detail sheets.
+    var playerCardURL: String? = nil
     /// The position from their profile, verbatim — the detail sheet leads with
     /// it, and it decides how their rating's Overall is weighted. Empty for a
     /// guest, or for anyone who never picked one.
@@ -1882,6 +1884,7 @@ final class HomeStore {
                        // row shows it without waiting on the roster's copy.
                        avatarUrl: $0.avatarUrl
                            ?? ($0.userId == currentUserID ? avatarUrl : nil),
+                       playerCardURL: $0.playerCardUrl,
                        // Same reasoning as the avatar: my own position is
                        // already loaded with my profile.
                        position: $0.playerPosition

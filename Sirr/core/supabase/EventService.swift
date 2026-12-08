@@ -173,6 +173,9 @@ struct ParticipantRecord: Codable, Identifiable {
     let joinedAt: String?
     let displayName: String?
     let avatarUrl: String?
+    /// The published player card (OpenAI portrait, framed). Nil for a guest,
+    /// for anyone without a card, and on a server that predates the column.
+    let playerCardUrl: String?
     /// The position on the player's profile, verbatim. Nil for a guest, and on
     /// a server that predates the player sheet showing it.
     let playerPosition: String?
@@ -242,6 +245,7 @@ struct ParticipantRecord: Codable, Identifiable {
         case joinedAt = "joined_at"
         case displayName = "display_name"
         case avatarUrl = "avatar_url"
+        case playerCardUrl = "player_card_url"
         case playerPosition = "player_position"
         case paymentStatus = "payment_status"
         case paidToNumber = "paid_to_number"
