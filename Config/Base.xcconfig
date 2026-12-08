@@ -46,7 +46,7 @@ MARKETING_VERSION = 1.10
 // the sandbox in Sirr/core/supabase/SupabaseEnvironment.swift, on top of the
 // banner at the top of Config/Release.xcconfig. Both have to come off before
 // any of this reaches the App Store.
-CURRENT_PROJECT_VERSION = 13
+CURRENT_PROJECT_VERSION = 15
 
 // Here rather than in the target so Staging.xcconfig can override it — a
 // staging build on the home screen has to be tellable from a real one.
