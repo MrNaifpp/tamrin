@@ -11,6 +11,8 @@ struct MatchAwardPlayer: Codable, Identifiable, Equatable {
     /// One of the thirteen Saudi regions (`sa-01`…); the walkout opens on it.
     var regionId: String?
     var votes: Int?
+    /// Set on the winner only, from `MatchAward.winnerAwardImageURL`; never in the JSON.
+    var awardImageURL: String?
 }
 
 /// One per teammate: an emoji, a short note, or both.
@@ -28,7 +30,9 @@ struct MatchAwardCheer: Codable, Identifiable, Equatable {
 }
 
 struct MatchAward: Codable, Identifiable {
-    enum Status: String, Codable { case unavailable, nomination, open, closed }
+    /// `announcing`: voting has closed but the result waits (up to three
+    /// minutes) for the winner's man-of-the-match image. Nothing is revealed yet.
+    enum Status: String, Codable { case unavailable, nomination, open, announcing, closed }
     let eventId: UUID
     let title: String
     var status: Status
@@ -42,19 +46,24 @@ struct MatchAward: Codable, Identifiable {
     var voterCount: Int?
     /// Decided on the server: most votes, and a tie goes to whoever got there first.
     var winnerId: UUID?
+    /// The winner's OpenAI goal-celebration portrait, once it's made.
+    var winnerAwardImageURL: String?
     var canCheer: Bool?
     var cheers: [MatchAwardCheer]?
     var myCheer: MyCheer?
     struct MyCheer: Codable, Equatable { var emoji: String?; var note: String? }
     var id: UUID { eventId }
     var winner: MatchAwardPlayer? {
-        guard status == .closed, let winnerId else { return nil }
-        return players.first { $0.id == winnerId }
+        guard status == .closed, let winnerId,
+              var player = players.first(where: { $0.id == winnerId }) else { return nil }
+        player.awardImageURL = winnerAwardImageURL
+        return player
     }
     var actionTitle: String {
         switch status {
         case .nomination: return String(localized: "رشّح نجوم المباراة")
         case .open: return myVoteId == nil ? String(localized: "صوّت لرجل المباراة") : String(localized: "صوتك محفوظ")
+        case .announcing: return String(localized: "نعلن رجل المباراة…")
         case .closed: return String(localized: "نتيجة رجل المباراة")
         case .unavailable: return String(localized: "رجل المباراة")
         }
