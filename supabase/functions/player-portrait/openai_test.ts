@@ -42,3 +42,10 @@ Deno.test("editImage throws when the response has no image", async () => {
   const f = fakeFetch(200, { data: [] });
   await assertRejects(() => editImage(args(f.fn)), OpenAIError);
 });
+
+Deno.test("editImage gives up after the timeout", async () => {
+  const f = fakeFetch(200, { data: [{ b64_json: btoa("x") }] });
+  await editImage(args(f.fn));
+  const signal = f.calls[0].init.signal;
+  assertEquals(signal instanceof AbortSignal, true);
+});

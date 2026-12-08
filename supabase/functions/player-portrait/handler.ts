@@ -35,6 +35,10 @@ export type BeginResult = {
 
 export type Deps = {
   sharedSecret: string;
+  /// Public URL prefix of the player-cards bucket; an award source must be
+  /// `<prefix><winner's user id>/…`. player_card_url is player-writable, so
+  /// anything else could make the server fetch any URL.
+  cardSourcePrefix: string;
   now(): number;
   getUserId(authHeader: string | null): Promise<string | null>;
   beginCardJob(userId: string): Promise<BeginResult>;
@@ -52,6 +56,8 @@ export type Deps = {
 };
 
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 300);
+/// A retry only if the first try left enough of the wall clock for another.
+const RETRY_BUDGET_MS = 100_000;
 
 export function makeHandler(deps: Deps) {
   async function runCard(userId: string, jobId: string, image: Uint8Array, mime: string) {
@@ -69,10 +75,17 @@ export function makeHandler(deps: Deps) {
 
   async function runAward(job: Job) {
     try {
+      if (!job.source_url!.startsWith(`${deps.cardSourcePrefix}${job.user_id}/`)) {
+        throw new Error("source is not the winner's card");
+      }
       const source = await deps.fetchImage(job.source_url!);
       const edit = () => deps.editImage({ prompt: AWARD_PROMPT, image: source.bytes, mime: source.mime });
-      // One retry: nobody is waiting to tap "try again" for a winner.
-      const png = await edit().catch(() => edit());
+      const started = deps.now();
+      // One retry, time permitting: nobody is waiting to tap "try again" for a winner.
+      const png = await edit().catch((e) => {
+        if (deps.now() - started > RETRY_BUDGET_MS) throw e;
+        return edit();
+      });
       const path = `${job.user_id}/award-${job.event_id}.png`;
       await deps.upload(PUBLIC_BUCKET, path, png, { contentType: "image/png", cacheControl: YEAR });
       const url = `${deps.publicUrl(PUBLIC_BUCKET, path)}?v=${Math.floor(deps.now() / 1000)}`;

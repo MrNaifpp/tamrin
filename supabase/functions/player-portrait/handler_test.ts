@@ -15,6 +15,7 @@ function deps(over: Partial<Deps> = {}) {
   };
   const d: Deps = {
     sharedSecret: "secret-1",
+    cardSourcePrefix: "https://x/",
     now: () => 1_700_000_000_000,
     getUserId: async (auth) => (auth === "Bearer good" ? "user-1" : null),
     beginCardJob: async (uid) => {
@@ -24,7 +25,7 @@ function deps(over: Partial<Deps> = {}) {
     finishJob: async (id, path, error) => { log.finished.push([id, path, error]); },
     loadJob: async (id) => ({
       id, user_id: "user-1", kind: "award", event_id: "event-1", status: "running",
-      source_url: "https://x/card.png",
+      source_url: "https://x/user-1/card.png?v=1",
     } as Job),
     fetchImage: async () => ({ bytes: new Uint8Array([9]), mime: "image/png" }),
     editImage: async ({ prompt }) => { log.prompts.push(prompt); return new Uint8Array([7]); },
@@ -187,4 +188,44 @@ Deno.test("award succeeds on the retry", async () => {
   await settle();
   assertEquals(log.finished.length, 1);
   assertEquals(log.finished[0][2], null);
+});
+
+Deno.test("award refuses a source that is not the winner's own card", async () => {
+  let fetched = false;
+  const { d, log, settle } = deps({
+    loadJob: async (id) => ({
+      id, user_id: "user-1", kind: "award", event_id: "event-1", status: "running",
+      source_url: "https://evil.example/huge.png",
+    }),
+    fetchImage: async () => { fetched = true; return { bytes: new Uint8Array([9]), mime: "image/png" }; },
+  });
+  await makeHandler(d)(award());
+  await settle();
+  assertEquals(fetched, false);
+  assertEquals(log.finished, [["job-9", null, "source is not the winner's card"]]);
+});
+
+Deno.test("award refuses another player's card", async () => {
+  const { d, log, settle } = deps({
+    loadJob: async (id) => ({
+      id, user_id: "user-1", kind: "award", event_id: "event-1", status: "running",
+      source_url: "https://x/user-2/card.png?v=1",
+    }),
+  });
+  await makeHandler(d)(award());
+  await settle();
+  assertEquals(log.finished, [["job-9", null, "source is not the winner's card"]]);
+});
+
+Deno.test("award skips the retry when the first try used most of the time", async () => {
+  let calls = 0;
+  let clock = 0;
+  const { d, log, settle } = deps({
+    now: () => clock,
+    editImage: async () => { calls++; clock += 120_000; throw new Error("timeout"); },
+  });
+  await makeHandler(d)(award());
+  await settle();
+  assertEquals(calls, 1);
+  assertEquals(log.finished, [["job-9", null, "timeout"]]);
 });

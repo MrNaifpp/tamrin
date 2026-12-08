@@ -355,3 +355,9 @@ verify_jwt = false
 # Called by the refunds trigger through pg_net, which cannot present a Supabase
 # JWT. The function's own shared-secret check is the gate.
 verify_jwt = false
+
+[functions.player-portrait]
+# Two callers: the app with a player's JWT (checked inside the function), and
+# post_player_portrait through pg_net with a shared secret, which is not a JWT
+# and would be refused at the gateway. The function's own checks are the gate.
+verify_jwt = false

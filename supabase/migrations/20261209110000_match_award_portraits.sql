@@ -65,11 +65,11 @@ begin
     -- result is shown (get_match_award holds it as 'announcing' meanwhile).
     -- No card, no image: a guest or a player without one shows at once.
     insert into public.player_portrait_jobs(user_id, kind, event_id, source_url)
-      select winner_user, 'award', p_event_id, coalesce(c.portrait_url, u.player_card_url)
+      select winner_user, 'award', p_event_id, coalesce(u.player_card_url, c.portrait_url)
       from public.match_award_candidates c
       left join public.users u on u.user_id = c.user_id
       where c.event_id = p_event_id and c.participant_id = p.winner_participant_id
-        and coalesce(c.portrait_url, u.player_card_url) is not null
+        and coalesce(u.player_card_url, c.portrait_url) is not null
       limit 1
       on conflict do nothing
       returning id into award_job;

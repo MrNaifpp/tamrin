@@ -36,6 +36,50 @@ create policy "Players read their own portrait jobs"
   on public.player_portrait_jobs for select to authenticated
   using (user_id = auth.uid());
 
+-- Closes card jobs that never finished (the worker hit its wall clock,
+-- crashed, or was redeployed before it could record anything) and gives their
+-- tries back. A real generation finishes well inside five minutes: the OpenAI
+-- call times out at 150 s. A late finish after this is ignored, because
+-- finish_player_portrait_job only changes running jobs.
+create or replace function public.expire_stale_player_card_jobs(p_user_id uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_count integer;
+begin
+  with stale as (
+    update public.player_portrait_jobs
+      set status = 'failed', error = 'timed_out', finished_at = now()
+      where user_id = p_user_id and kind = 'card' and status = 'running'
+        and created_at <= now() - interval '5 minutes'
+      returning id
+  )
+  select count(*) into v_count from stale;
+  if v_count > 0 then
+    -- Reached from the player's own session too, where the column guard below
+    -- would undo the refund; this marks the write as the server's.
+    perform set_config('tamrin.player_card_counter', 'server', true);
+    update public.users
+      set player_card_attempts = greatest(player_card_attempts - v_count, 0)
+      where user_id = p_user_id;
+    perform set_config('tamrin.player_card_counter', '', true);
+  end if;
+  return v_count;
+end;
+$$;
+
+-- The card page calls this when it opens, so a stuck job never leaves the
+-- player spinning on the processing screen.
+create or replace function public.expire_my_stale_player_card_jobs()
+returns integer
+language sql
+security definer
+set search_path = public
+as $$ select public.expire_stale_player_card_jobs(auth.uid()) $$;
+
 -- Starts a card generation, or hands back the one already running.
 --
 -- A second tap, or a second phone, while OpenAI is still working must not
@@ -55,10 +99,10 @@ begin
   -- One caller at a time per player, so two requests cannot both miss the
   -- running job and both claim a try.
   perform 1 from public.users where user_id = p_user_id for update;
+  perform public.expire_stale_player_card_jobs(p_user_id);
 
   select * into v_job from public.player_portrait_jobs
     where user_id = p_user_id and kind = 'card' and status = 'running'
-      and created_at > now() - interval '5 minutes'
     order by created_at desc limit 1;
   if v_job.id is not null then
     return jsonb_build_object('status', 'running', 'job_id', v_job.id,
@@ -107,6 +151,9 @@ begin
 end;
 $$;
 
+revoke all on function public.expire_stale_player_card_jobs(uuid) from public, anon, authenticated;
+revoke all on function public.expire_my_stale_player_card_jobs() from public, anon;
+grant execute on function public.expire_my_stale_player_card_jobs() to authenticated;
 revoke all on function public.begin_player_card_job(uuid) from public, anon, authenticated;
 revoke all on function public.finish_player_portrait_job(uuid, text, text) from public, anon, authenticated;
 
@@ -118,7 +165,8 @@ returns trigger
 language plpgsql
 as $$
 begin
-  if coalesce(auth.role(), '') = 'authenticated' then
+  if coalesce(auth.role(), '') = 'authenticated'
+     and coalesce(current_setting('tamrin.player_card_counter', true), '') <> 'server' then
     new.player_card_attempts := old.player_card_attempts;
     new.player_card_generated_at := old.player_card_generated_at;
   end if;
@@ -133,5 +181,29 @@ drop trigger if exists users_guard_player_card on public.users;
 create trigger users_guard_player_card
   before update on public.users
   for each row execute function public.guard_player_card_columns();
+
+-- user_id is not unique on users, so "Users can insert own row" would let a
+-- player add a second row with a fresh counter. A row he inserts starts with
+-- the count he already has.
+create or replace function public.guard_player_card_insert()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if coalesce(auth.role(), '') = 'authenticated' then
+    new.player_card_attempts := coalesce(
+      (select max(player_card_attempts) from public.users where user_id = new.user_id), 0);
+    new.player_card_generated_at := null;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists users_guard_player_card_insert on public.users;
+create trigger users_guard_player_card_insert
+  before insert on public.users
+  for each row execute function public.guard_player_card_insert();
 
 notify pgrst, 'reload schema';

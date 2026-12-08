@@ -132,6 +132,11 @@ struct MatchAwardFlowView: View {
             // The rating needs the workspace; wait for it so the walkout counts to the real number.
             guard let award = model.award, let winner = award.winner,
                   model.isDemo || workspaceID != nil else { return }
+            // The walkout plays once; have the winner's image cut out and framed
+            // before it starts, so it doesn't swap in mid-animation.
+            if let raw = winner.awardImageURL, let url = URL(string: raw) {
+                _ = await AwardPortraitLoader.portrait(for: url)
+            }
             winnerStats = await MatchAwardPlayerStats.load(for: winner, workspaceID: workspaceID, isDemo: model.isDemo)
         }
     }

@@ -38,6 +38,13 @@ final class PlayerPortraitService {
     private static let privateBucket = "player-portraits-private"
     private static let publicBucket = "player-cards"
 
+    /// Closes the player's card job if it never finished (server-side after
+    /// five minutes) and gives its try back.
+    func expireStaleJobs() async {
+        do { _ = try await client.rpc("expire_my_stale_player_card_jobs").execute() }
+        catch { portraitLogger.error("player-portrait: expire failed: \(String(describing: error), privacy: .public)") }
+    }
+
     func attemptsLeft() async throws -> Int {
         try await client.rpc("player_card_attempts_left").execute().value
     }
