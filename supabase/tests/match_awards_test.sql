@@ -41,8 +41,8 @@ begin
  perform pg_temp.mvp_assert((select count(*)=1 from public.push_outbox where event_id=e and type='match_award_nominate'),'one reminder only');
  a := public.get_match_award(e);
  perform pg_temp.mvp_assert((a->>'canNominate')::boolean and jsonb_array_length(a->'players')=3,'unpaid seats and guests can be nominated');
- update public.events set end_date=now()-interval '4 minutes' where id=e;
- perform pg_temp.mvp_assert(public.get_match_award(e)->>'status'='unavailable','five minute guard');
+ update public.events set end_date=now()+interval '1 minute' where id=e;
+ perform pg_temp.mvp_assert(public.get_match_award(e)->>'status'='unavailable','nothing opens before the match ends');
  perform pg_temp.mvp_denied(format('select public.nominate_match_award(%L,ARRAY[%L,%L,%L]::uuid[])',e,p1,p2,p3));
  update public.events set end_date=now()-interval '6 minutes' where id=e;
  perform pg_temp.mvp_denied(format('select public.nominate_match_award(%L,ARRAY[%L,%L,%L]::uuid[])',e,p1,p1,p2));

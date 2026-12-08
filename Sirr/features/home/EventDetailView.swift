@@ -43,7 +43,6 @@ struct EventDetailView: View {
     @State private var actionErrorMessage: String?
     @State private var handledInitialRegistration = false
     @State private var showManualAdd = false
-    @State private var showCreateSession = false
     @State private var scheduleClock = Date.now
     @State private var showMemberReminder = false
     @State private var reminderToast: String?
@@ -789,19 +788,6 @@ struct EventDetailView: View {
                 }
             }
         }
-        .fullScreenCover(isPresented: $showCreateSession) {
-            if let teamID = feed.teamID(for: occurrence) {
-                AddSessionSheet(feed: feed, isPresented: $showCreateSession,
-                                workspaceID: teamID,
-                                initialPlan: feed.newSessionDraft(for: teamID)) { _ in
-                    reminderToast = String(localized: "أُنشئ موعد جديد")
-                    Task {
-                        try? await Task.sleep(for: .seconds(3))
-                        reminderToast = nil
-                    }
-                }
-            }
-        }
         .sheet(isPresented: $showManualAdd) {
             ManualParticipantSheet(isPaid: occurrence.price > 0) { name in
                 let outcome = await feed.addManualParticipant(named: name, to: occurrence)
@@ -911,8 +897,11 @@ struct EventDetailView: View {
                 .padding(.bottom, 6)
         }
 
-        if schedulePresentation == nil, feed.isOwner(of: occurrence), !isHistorical {
-            CreateSessionButton { showCreateSession = true }
+        // First thing on a finished match, while there is something to do:
+        // nominating, voting and the result are what people come back for.
+        if isHistorical, !occurrence.isCancelled {
+            MatchAwardEntryView(eventID: occurrence.id, artName: artName,
+                                endedAt: occurrence.effectiveEndAt) { EmptyView() }
         }
 
         if occurrence.isCancelled {
@@ -947,10 +936,6 @@ struct EventDetailView: View {
         // Nobody can register yet, so a member has no count to read.
         if pendingOpening == nil || feed.isCurrentTeamOwner {
             progressPanel
-        }
-
-        if isHistorical, !occurrence.isCancelled {
-            MatchAwardEntryView(eventID: occurrence.id, artName: artName) { EmptyView() }
         }
 
         // Between the count and the names: the split is what the organizer

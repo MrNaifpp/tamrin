@@ -6,14 +6,18 @@ import Combine
 struct MatchAwardEntryView<Fallback: View>: View {
     let eventID: UUID
     var artName: String
+    /// When the match ended. Inside the server's 48-hour window the card shows
+    /// at once, before the award has loaded, instead of popping in later.
+    var endedAt: Date? = nil
     private let fallback: Fallback
     @State private var award: MatchAward?
     @State private var presented = false
     @Environment(\.scenePhase) private var scenePhase
 
-    init(eventID: UUID, artName: String, @ViewBuilder fallback: () -> Fallback) {
+    init(eventID: UUID, artName: String, endedAt: Date? = nil, @ViewBuilder fallback: () -> Fallback) {
         self.eventID = eventID
         self.artName = artName
+        self.endedAt = endedAt
         self.fallback = fallback()
         #if DEBUG
         if eventID == HomeDebugMemberFixture.matchAwardEventID {
@@ -24,7 +28,7 @@ struct MatchAwardEntryView<Fallback: View>: View {
 
     var body: some View {
         Group {
-            if let award, award.status != .unavailable {
+            if award.map({ $0.status != .unavailable }) ?? isInWindow {
                 Button { presented = true } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "trophy")
@@ -34,7 +38,7 @@ struct MatchAwardEntryView<Fallback: View>: View {
                             Text("رجل المباراة")
                                 .font(TamrinFont.font(size: 14, weight: .bold))
                                 .foregroundStyle(.white)
-                            Text(statusText(award))
+                            Text(award.map(statusText) ?? String(localized: "جارٍ التحميل…"))
                                 .font(TamrinFont.font(size: 13, weight: .regular))
                                 .foregroundStyle(.white.opacity(0.62))
                         }
@@ -66,6 +70,13 @@ struct MatchAwardEntryView<Fallback: View>: View {
         .fullScreenCover(isPresented: $presented, onDismiss: { Task { await reload() } }) {
             MatchAwardFlowView(eventID: eventID, artName: artName)
         }
+    }
+
+    /// Mirrors the server's window: from the end of the match for 48 hours.
+    private var isInWindow: Bool {
+        guard let endedAt else { return false }
+        let now = Date.now
+        return endedAt <= now && now < endedAt.addingTimeInterval(48 * 3600)
     }
 
     private func statusText(_ award: MatchAward) -> String {

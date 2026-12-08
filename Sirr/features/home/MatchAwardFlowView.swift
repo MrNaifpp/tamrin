@@ -191,7 +191,7 @@ struct MatchAwardFlowView: View {
             ballot(award)
         } else {
             ContentUnavailableView("التصويت غير متاح", systemImage: "trophy",
-                description: Text("يبدأ الترشيح بعد نهاية التمرين بخمس دقائق."))
+                description: Text("يبدأ الترشيح بعد نهاية التمرين."))
         }
     }
 

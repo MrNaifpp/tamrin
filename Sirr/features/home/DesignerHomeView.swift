@@ -38,7 +38,7 @@ struct DesignerHomeView: View {
     /// The archive keeps its own position and backdrop. Reusing the upcoming
     /// card id here made switching tabs forget where both pages had been.
     @State private var activePastMonth: PastEventsArchiveMonth?
-    @State private var selected: HomeExerciseDestination?
+    @State private var selected: FeedOccurrence?
     @State private var registrationEntryEventID: UUID?
     // Freeze the visible shelf while details are open: the payment refresh
     // must not remove the zoom source before the cover has returned to it.
@@ -90,21 +90,19 @@ struct DesignerHomeView: View {
     }
 
     @State private var scheduleClock = Date.now
-    private var unscheduledTeams: [FeedTeam] {
-        let scheduledIDs = Set(upcomingShelf.compactMap { feed.teamID(for: $0) })
-        return feed.teams.filter { !scheduledIDs.contains($0.id) }
-    }
+    /// Every date is its own card on Home, so a card is known by its date.
     private func homeCardID(for occurrence: FeedOccurrence) -> UUID {
-        feed.teamID(for: occurrence) ?? occurrence.id
+        occurrence.id
     }
-    private var upcomingIDs: [UUID] { upcomingShelf.map { homeCardID(for: $0) } + unscheduledTeams.map(\.id) }
+    private var upcomingIDs: [UUID] { upcomingShelf.map { homeCardID(for: $0) } }
     private var hasVisibleCards: Bool { showsPast ? !pastShelf.isEmpty : !upcomingIDs.isEmpty }
-    private func art(for team: FeedTeam) -> String {
-        SportArtLibrary.photo(for: team.id, sportKey: team.sport) ?? artName(0)
-    }
 
+    /// Re-read every 30 seconds and on return to the app, so a workout that
+    /// has just ended leaves the shelf without a manual refresh.
     private var liveUpcomingShelf: [FeedOccurrence] {
-        feed.homeScheduleOccurrences(at: scheduleClock)
+        feed.allOccurrences.filter {
+            !$0.isPast(relativeTo: scheduleClock) || $0.requiresPaymentAction
+        }
     }
 
     /// A group event is not automatically this person's workout. Only a held
@@ -152,7 +150,7 @@ struct DesignerHomeView: View {
     }
 
     private var upcomingArtworkNames: [String] {
-        upcomingShelf.map { art(for: $0) } + unscheduledTeams.map { art(for: $0) }
+        upcomingShelf.map { art(for: $0) }
     }
 
     private var shelf: [FeedOccurrence] {
@@ -241,9 +239,6 @@ struct DesignerHomeView: View {
             if let artName = activePastMonth?.artName { return artName }
             return pastShelf.first.map { art(for: $0) } ?? artName(0)
         }
-        if let id = scrolledID ?? settledID,
-           let team = unscheduledTeams.first(where: { $0.id == id }) { return art(for: team) }
-        if upcomingShelf.isEmpty, let team = unscheduledTeams.first { return art(for: team) }
         guard let occurrence = backdropOccurrence else { return artName(0) }
         return art(for: occurrence)
     }
@@ -261,7 +256,6 @@ struct DesignerHomeView: View {
                     .environment(\.layoutDirection, .tamrin)
             }
         }
-        .preferredColorScheme(.dark)
         .task(id: liveActivitySyncKey) {
             guard liveActivitySyncKey.isReady else { return }
             await WorkoutLiveActivityManager.shared.synchronize(
@@ -507,16 +501,12 @@ struct DesignerHomeView: View {
                                                 attendees: feed.roster(for: occurrence)
                                                     .filter { $0.status != .waitlisted },
                                                 currentUserID: feed.currentUserID,
-                                                art: art(for: occurrence),
-                                                scheduleCount: feed.scheduleOccurrences(for: item.id, at: scheduleClock).count,
-                                                exerciseTitle: feed.team(for: occurrence)?.name
+                                                art: art(for: occurrence)
                                             ) {
                                                 Haptics.impact(.light)
                                                 registrationEntryEventID = nil
                                                 feed.focusTeam(for: occurrence)
-                                                if let team = feed.team(for: occurrence) {
-                                                    selected = .workspace(team)
-                                                }
+                                                selected = occurrence
                                             }
                                             // Shorter than the screen on
                                             // purpose: what is left over below
@@ -549,22 +539,6 @@ struct DesignerHomeView: View {
                                             .transition(.opacity.combined(with: .scale(scale: reduceMotion ? 1 : 0.94)))
                                             .id(item.id)
                                             .matchedTransitionSource(id: item.id, in: cardZoom)
-                                        }
-                                        ForEach(unscheduledTeams) { team in
-                                            UnscheduledExercisePoster(
-                                                team: team,
-                                                isOwner: feed.isOwner(ofTeamID: team.id),
-                                                artName: art(for: team)
-                                            ) {
-                                                feed.focusTeam(id: team.id)
-                                                selected = .workspace(team)
-                                            } onCreate: {
-                                                feed.focusTeam(id: team.id)
-                                                selected = .workspace(team, createSession: true)
-                                            }
-                                            .frame(height: max(contentProxy.size.height - Self.posterBottomClearance, 320))
-                                            .id(team.id)
-                                            .matchedTransitionSource(id: team.id, in: cardZoom)
                                         }
                                     }
                                     .scrollTargetLayout()
@@ -683,37 +657,25 @@ struct DesignerHomeView: View {
                     } else {
                         heldPaymentShelf = nil
                     }
-                }) { destination in
-                    switch destination {
-                    case .event(let occ):
-                        if !occ.isPast(), !occ.isCancelled, let team = feed.team(for: occ) {
-                            ExerciseScheduleView(feed: feed, team: team, initialOccurrence: occ,
-                                                 initiallyShowsRegistration: registrationEntryEventID == occ.id)
-                                .navigationTransition(.zoom(sourceID: team.id, in: cardZoom))
-                        } else {
-                            EventDetailView(
-                                feed: feed,
-                                occurrence: occ,
-                                artName: art(for: occ),
-                                onOverduePaymentCompleted: { completed in
-                                    guard !showsPast else { return }
-                                    archivingOccurrence = completed
-                                    scrolledID = homeCardID(for: completed)
-                                    settledID = homeCardID(for: completed)
-                                },
-                                initiallyShowsRegistration: registrationEntryEventID == occ.id
-                            )
-                                .verticalBarHost()
-                                .navigationTransition(.zoom(sourceID: occ.id, in: cardZoom))
-                        }
-                    case .workspace(let team, let createSession):
-                        ExerciseScheduleView(feed: feed, team: team, initiallyCreatesSession: createSession)
-                            .navigationTransition(.zoom(sourceID: team.id, in: cardZoom))
-                    }
+                }) { occ in
+                    EventDetailView(
+                        feed: feed,
+                        occurrence: occ,
+                        artName: art(for: occ),
+                        onOverduePaymentCompleted: { completed in
+                            guard !showsPast else { return }
+                            archivingOccurrence = completed
+                            scrolledID = homeCardID(for: completed)
+                            settledID = homeCardID(for: completed)
+                        },
+                        initiallyShowsRegistration: registrationEntryEventID == occ.id
+                    )
+                        .verticalBarHost()
+                        .navigationTransition(.zoom(sourceID: occ.id, in: cardZoom))
                 }
                 .onChange(of: selected?.id) { _, newValue in
                     if newValue == nil { registrationEntryEventID = nil }
-                    if let selected = selected?.occurrence, !showsPast, selected.isPast() {
+                    if let selected, !showsPast, selected.isPast() {
                         heldPaymentShelf = liveUpcomingShelf
                     }
                 }
@@ -723,7 +685,7 @@ struct DesignerHomeView: View {
                 .onChange(of: feed.requestedOccurrenceID) { _, requested in
                     guard let requested else { return }
                     feed.requestedOccurrenceID = nil
-                    selected = feed.occurrence(withID: requested).map { .event($0) }
+                    selected = feed.occurrence(withID: requested)
                 }
                 // Decode the small palette samples immediately, then prepare
                 // the display-sized photos away from the main actor. LazyVStack
@@ -872,7 +834,7 @@ struct DesignerHomeView: View {
                     Haptics.impact(.light)
                     registrationEntryEventID = nil
                     feed.focusTeam(for: occurrence)
-                    selected = .event(occurrence)
+                    selected = occurrence
                 }
             )
             .refreshable {
@@ -924,7 +886,7 @@ struct DesignerHomeView: View {
         do {
             if let occurrence = try await feed.occurrenceForDeepLink(eventID: eventID) {
                 registrationEntryEventID = nil
-                selected = .event(occurrence)
+                selected = occurrence
                 if appState.deepLinkEventId == eventID { appState.deepLinkEventId = nil }
             } else {
                 actionError = String(localized: "هذا الموعد غير متاح لك أو لم تعد عضوًا في تمرينه.")
@@ -946,8 +908,6 @@ struct DesignerHomeView: View {
     private func focusShelfItem(_ id: UUID) {
         if let occurrence = upcomingShelf.first(where: { homeCardID(for: $0) == id }) {
             feed.focusTeam(for: occurrence)
-        } else if unscheduledTeams.contains(where: { $0.id == id }) {
-            feed.focusTeam(id: id)
         }
     }
 
