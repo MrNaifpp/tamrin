@@ -83,6 +83,7 @@ struct MatchAwardEntryView<Fallback: View>: View {
         switch award.status {
         case .nomination: return award.canNominate ? String(localized: "رشّح ثلاثة لاعبين") : String(localized: "بانتظار الترشيحات")
         case .open: return award.myVoteId == nil ? String(localized: "صوّت للاعبك") : String(localized: "تصويتك · بانتظار النتائج")
+        case .announcing: return String(localized: "نعلن النتيجة…")
         case .closed: return String(localized: "عرض النتيجة")
         case .unavailable: return String(localized: "بانتظار الترشيحات")
         }

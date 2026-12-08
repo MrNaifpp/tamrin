@@ -105,6 +105,15 @@ struct MatchAwardFlowView: View {
             catch { return }
             await model.load()
         }
+        // The result waits for the winner's image (at most three minutes on the
+        // server); check again every ten seconds until it's out.
+        .task(id: model.award?.status) {
+            guard !model.isDemo, model.award?.status == .announcing else { return }
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(10)) } catch { return }
+                await model.load()
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .eventPushReceived)) { _ in
             Task { await model.load() }
         }
@@ -174,6 +183,15 @@ struct MatchAwardFlowView: View {
     private func content(_ award: MatchAward) -> some View {
         if award.status == .nomination {
             nomination(award)
+        } else if award.status == .announcing {
+            // Never the walkout here: it plays once per phone, and the winner's
+            // image isn't ready yet.
+            VStack(spacing: 24) {
+                heading(String(localized: "نعلن رجل المباراة…"),
+                        subtitle: String(localized: "انتهى التصويت. نجهّز صورة الفائز، وتظهر النتيجة خلال لحظات."))
+                ProgressView().tint(accent).controlSize(.large)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let player = chosenPlayer(award) {
             chosenCard(player)
         } else if let winner = award.winner {
