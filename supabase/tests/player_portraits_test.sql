@@ -85,4 +85,93 @@ begin
   perform pg_temp.mvp_auth(null);
 end $$;
 
+-- Man of the match: the winner's image is made before the result is shown.
+insert into public.workspaces(id,name,owner_id) values ('75000000-0000-0000-0001-000000000001','بورتريه','75000000-0000-0000-0000-000000000001');
+insert into public.workspace_members(workspace_id,user_id) values
+('75000000-0000-0000-0001-000000000001','75000000-0000-0000-0000-000000000001'),
+('75000000-0000-0000-0001-000000000001','75000000-0000-0000-0000-000000000002');
+insert into public.events(id,workspace_id,creator_id,name,start_date,end_date,published_at)
+select ('75000000-0000-0000-0002-00000000000'||i)::uuid,'75000000-0000-0000-0001-000000000001','75000000-0000-0000-0000-000000000001',
+  'مباراة '||i,now()-interval '3 hours',now()-interval '2 hours',now()-interval '1 day' from generate_series(1,3) i;
+insert into public.event_participants(id,event_id,user_id,payment_status)
+select ('75000000-0000-0000-0003-0000000000'||i||'1')::uuid,('75000000-0000-0000-0002-00000000000'||i)::uuid,'75000000-0000-0000-0000-000000000001'::uuid,'confirmed' from generate_series(1,3) i
+union all
+select ('75000000-0000-0000-0003-0000000000'||i||'2')::uuid,('75000000-0000-0000-0002-00000000000'||i)::uuid,'75000000-0000-0000-0000-000000000002'::uuid,'confirmed' from generate_series(1,3) i;
+insert into public.event_participants(id,event_id,guest_name,added_by,payment_status)
+select ('75000000-0000-0000-0003-0000000000'||i||'3')::uuid,('75000000-0000-0000-0002-00000000000'||i)::uuid,'ضيف','75000000-0000-0000-0000-000000000001'::uuid,'confirmed' from generate_series(1,3) i;
+insert into public.match_award_polls(event_id,opened_at,closes_at)
+select ('75000000-0000-0000-0002-00000000000'||i)::uuid,now()-interval '2 hours',now()-interval '1 minute' from generate_series(1,3) i;
+insert into public.match_award_candidates(event_id,participant_id,user_id,name,portrait_url,ordinal)
+select ('75000000-0000-0000-0002-00000000000'||i)::uuid,('75000000-0000-0000-0003-0000000000'||i||'1')::uuid,'75000000-0000-0000-0000-000000000001'::uuid,'نجم','https://x/card.png'::text,1 from generate_series(1,3) i
+union all
+select ('75000000-0000-0000-0002-00000000000'||i)::uuid,('75000000-0000-0000-0003-0000000000'||i||'2')::uuid,'75000000-0000-0000-0000-000000000002'::uuid,'زميل',null,2 from generate_series(1,3) i
+union all
+select ('75000000-0000-0000-0002-00000000000'||i)::uuid,('75000000-0000-0000-0003-0000000000'||i||'3')::uuid,null,'ضيف',null,3 from generate_series(1,3) i;
+insert into public.match_award_voters(event_id,user_id)
+select ('75000000-0000-0000-0002-00000000000'||i)::uuid,u from generate_series(1,3) i,
+  unnest(array['75000000-0000-0000-0000-000000000001','75000000-0000-0000-0000-000000000002']::uuid[]) u;
+-- Events 1 and 2: the carded player wins. Event 3: the guest wins.
+insert into public.match_award_votes(event_id,user_id,participant_id) values
+('75000000-0000-0000-0002-000000000001','75000000-0000-0000-0000-000000000002','75000000-0000-0000-0003-000000000011'),
+('75000000-0000-0000-0002-000000000002','75000000-0000-0000-0000-000000000002','75000000-0000-0000-0003-000000000021'),
+('75000000-0000-0000-0002-000000000003','75000000-0000-0000-0000-000000000002','75000000-0000-0000-0003-000000000033');
+
+do $$
+declare
+  me uuid := '75000000-0000-0000-0000-000000000001';
+  e1 uuid := '75000000-0000-0000-0002-000000000001';
+  e2 uuid := '75000000-0000-0000-0002-000000000002';
+  e3 uuid := '75000000-0000-0000-0002-000000000003';
+  a jsonb;
+  job public.player_portrait_jobs;
+begin
+  perform pg_temp.mvp_auth(me);
+  a := public.get_match_award(e1);
+  perform pg_temp.mvp_assert(a->>'status'='announcing' and a->'winnerId'='null'::jsonb and a->'totalVotes'='null'::jsonb,
+    'closed but not yet announced is announcing, with nothing revealed');
+  perform pg_temp.mvp_assert(a->'players'->0->'votes'='null'::jsonb, 'announcing hides vote counts');
+
+  perform pg_temp.mvp_auth(null);
+  perform public.announce_match_award(e1);
+  perform public.announce_match_award(e1);
+  perform pg_temp.mvp_assert((select count(*)=1 from public.player_portrait_jobs where event_id=e1 and kind='award'), 'one award job per win');
+  select * into job from public.player_portrait_jobs where event_id=e1;
+  perform pg_temp.mvp_assert(job.user_id=me and job.source_url='https://x/card.png' and job.status='running', 'award job uses the winner card');
+
+  perform pg_temp.mvp_auth(me);
+  perform pg_temp.mvp_assert(public.get_match_award(e1)->>'status'='announcing', 'announcing while the image is made');
+
+  perform pg_temp.mvp_auth(null);
+  perform public.finish_player_portrait_job(job.id, 'https://x/award.png?v=1', null);
+  perform pg_temp.mvp_auth(me);
+  a := public.get_match_award(e1);
+  perform pg_temp.mvp_assert(a->>'status'='closed' and a->>'winnerAwardImageURL'='https://x/award.png?v=1'
+    and a->>'winnerId'='75000000-0000-0000-0003-000000000011', 'finished image reveals the result');
+
+  -- The image is late: after three minutes the result shows without it.
+  perform pg_temp.mvp_auth(null);
+  perform public.announce_match_award(e2);
+  update public.match_award_polls set result_announced_at=now()-interval '4 minutes' where event_id=e2;
+  perform pg_temp.mvp_auth(me);
+  a := public.get_match_award(e2);
+  perform pg_temp.mvp_assert(a->>'status'='closed' and a->'winnerAwardImageURL'='null'::jsonb, 'a late image does not hold the result past three minutes');
+
+  -- A failed image reveals at once.
+  perform pg_temp.mvp_auth(null);
+  update public.match_award_polls set result_announced_at=now() where event_id=e2;
+  perform public.finish_player_portrait_job((select id from public.player_portrait_jobs where event_id=e2), null, 'openai_error');
+  perform pg_temp.mvp_auth(me);
+  perform pg_temp.mvp_assert(public.get_match_award(e2)->>'status'='closed', 'a failed image reveals at once');
+
+  -- A guest has no account and no card: no job, no wait.
+  perform pg_temp.mvp_auth(null);
+  perform public.announce_match_award(e3);
+  perform pg_temp.mvp_assert(not exists(select 1 from public.player_portrait_jobs where event_id=e3), 'guest winner gets no job');
+  perform pg_temp.mvp_auth(me);
+  a := public.get_match_award(e3);
+  perform pg_temp.mvp_assert(a->>'status'='closed' and a->>'winnerId'='75000000-0000-0000-0003-000000000033'
+    and (a->>'totalVotes')::int=1 and a->'winnerAwardImageURL'='null'::jsonb, 'guest winner shows at once, with counts');
+  perform pg_temp.mvp_auth(null);
+end $$;
+
 rollback;
