@@ -81,7 +81,10 @@
 		</dict>
 
 		<!-- Avatars, group images, and event images picked with PhotosPicker and
-		     uploaded to Supabase Storage (AuthService.swift:178). -->
+		     uploaded to Supabase Storage (AuthService.swift:178). The player card
+		     photo is also sent, after in-app consent, through the player-portrait
+		     Edge Function to OpenAI to generate the card portrait
+		     (PlayerPortraitService.swift); only the generated card is stored. -->
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypePhotosorVideos</string>

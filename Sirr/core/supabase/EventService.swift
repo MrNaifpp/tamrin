@@ -173,6 +173,9 @@ struct ParticipantRecord: Codable, Identifiable {
     let joinedAt: String?
     let displayName: String?
     let avatarUrl: String?
+    /// The published player card (OpenAI portrait, framed). Nil for a guest,
+    /// for anyone without a card, and on a server that predates the column.
+    let playerCardUrl: String?
     /// The position on the player's profile, verbatim. Nil for a guest, and on
     /// a server that predates the player sheet showing it.
     let playerPosition: String?
@@ -242,6 +245,7 @@ struct ParticipantRecord: Codable, Identifiable {
         case joinedAt = "joined_at"
         case displayName = "display_name"
         case avatarUrl = "avatar_url"
+        case playerCardUrl = "player_card_url"
         case playerPosition = "player_position"
         case paymentStatus = "payment_status"
         case paidToNumber = "paid_to_number"
@@ -522,7 +526,8 @@ final class EventService {
         recurrence: String = "none",
         paymentMethodId: UUID? = nil,
         paymentMethodIds: [UUID] = [],
-        capacityPolicy: CapacityPolicy = .waitlist
+        capacityPolicy: CapacityPolicy = .waitlist,
+        playerIds: [UUID] = []
     ) async throws -> EventRecord {
         let session: Session
         do {
@@ -561,10 +566,17 @@ final class EventService {
         if let latitude { params["p_latitude"] = .double(latitude) }
         if let longitude { params["p_longitude"] = .double(longitude) }
 
+        // Picked players are seated, made members and told who added them in
+        // the same transaction that creates the event.
+        let function = playerIds.isEmpty ? "create_event" : "create_event_with_players"
+        if !playerIds.isEmpty {
+            params["p_player_ids"] = .array(playerIds.map { .string($0.uuidString) })
+        }
+
         let response: PostgrestResponse<Void>
         do {
             response = try await client
-                .rpc("create_event", params: params)
+                .rpc(function, params: params)
                 .execute()
         } catch {
             throw Self.translatedPaymentSchemaError(error)

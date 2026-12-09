@@ -66,6 +66,9 @@ struct DesignerHomeView: View {
     init(appState: AppState, feed: HomeStore? = nil) {
         self.appState = appState
         _feed = State(initialValue: feed ?? HomeStore())
+        #if DEBUG
+        _showsPast = State(initialValue: ProcessInfo.processInfo.arguments.contains("-demoMatchAwardJourney"))
+        #endif
     }
 
     /// Which half of the calendar Home is showing. The title is the control:
@@ -86,12 +89,16 @@ struct DesignerHomeView: View {
         return liveUpcomingShelf
     }
 
+    @State private var scheduleClock = Date.now
+    /// Every date is its own card on Home, so a card is known by its date.
+    private func homeCardID(for occurrence: FeedOccurrence) -> UUID {
+        occurrence.id
+    }
+    private var upcomingIDs: [UUID] { upcomingShelf.map { homeCardID(for: $0) } }
+    private var hasVisibleCards: Bool { showsPast ? !pastShelf.isEmpty : !upcomingIDs.isEmpty }
+
     /// Re-read every 30 seconds and on return to the app, so a workout that
     /// has just ended leaves the shelf without a manual refresh.
-    @State private var scheduleClock = Date.now
-    private var upcomingIDs: [UUID] { upcomingShelf.map(\.id) }
-    private var hasVisibleCards: Bool { !shelf.isEmpty }
-
     private var liveUpcomingShelf: [FeedOccurrence] {
         feed.allOccurrences.filter {
             !$0.isPast(relativeTo: scheduleClock) || $0.requiresPaymentAction
@@ -187,9 +194,7 @@ struct DesignerHomeView: View {
     /// folder has any, and otherwise the artwork the app ships with. The sport
     /// is the group's, since that is where it is chosen.
     private func art(for occurrence: FeedOccurrence) -> String {
-        let sportKey = feed.team(for: occurrence)?.sport
-        return SportArtLibrary.photo(for: occurrence.id, sportKey: sportKey)
-            ?? artName(occurrence.artIndex)
+        feed.scheduleArt(for: occurrence)
     }
 
     /// The gap between one card and the next one down. Must stay under
@@ -214,7 +219,7 @@ struct DesignerHomeView: View {
     private var backdropOccurrence: FeedOccurrence? {
         if showsPast { return pastBackdropOccurrence }
         guard let id = scrolledID ?? settledID else { return upcomingShelf.first }
-        return upcomingShelf.first(where: { $0.id == id }) ?? upcomingShelf.first
+        return upcomingShelf.first(where: { homeCardID(for: $0) == id }) ?? upcomingShelf.first
     }
 
     /// A month owns one backdrop: the artwork of its newest exercise. The
@@ -421,7 +426,7 @@ struct DesignerHomeView: View {
             } ?? liveUpcomingShelf.first
             withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .smooth(duration: 0.32)) {
                 heldPaymentShelf = nil
-                scrolledID = next?.id
+                scrolledID = next.map { homeCardID(for: $0) }
                 settledID = scrolledID
                 archiveLanded = false
             }
@@ -477,7 +482,7 @@ struct DesignerHomeView: View {
                             GeometryReader { contentProxy in
                                 let activeIndex = visualCurrentIndex
                                 let indexedOccurrences = upcomingShelf.enumerated().map {
-                                    (index: $0.offset, id: $0.element.id, occurrence: $0.element)
+                                    (index: $0.offset, id: homeCardID(for: $0.element), occurrence: $0.element)
                                 }
 
                                 ScrollView(.vertical, showsIndicators: false) {
@@ -636,7 +641,9 @@ struct DesignerHomeView: View {
                     }
                 }
                 .environment(\.layoutDirection, .tamrin)
-                .toolbar(.hidden, for: .navigationBar)
+                // Hidden everywhere except iPhone Duo's cover screen, where
+                // the header hands its add and profile controls to this bar.
+                .verticalBarAware()
                 .overlay { paymentArchiveOverlay }
                 .onPreferenceChange(PaymentArchiveFrames.self) { archiveFrames = $0 }
                 .allowsHitTesting(!archiveReturned)
@@ -658,11 +665,12 @@ struct DesignerHomeView: View {
                         onOverduePaymentCompleted: { completed in
                             guard !showsPast else { return }
                             archivingOccurrence = completed
-                            scrolledID = completed.id
-                            settledID = completed.id
+                            scrolledID = homeCardID(for: completed)
+                            settledID = homeCardID(for: completed)
                         },
                         initiallyShowsRegistration: registrationEntryEventID == occ.id
                     )
+                        .verticalBarHost()
                         .navigationTransition(.zoom(sourceID: occ.id, in: cardZoom))
                 }
                 .onChange(of: selected?.id) { _, newValue in
@@ -711,7 +719,19 @@ struct DesignerHomeView: View {
                     if let settledID, ids.contains(settledID) {
                         if scrolledID.map({ ids.contains($0) }) != true { scrolledID = settledID }
                     } else {
-                        let next = scrolledID.flatMap { ids.contains($0) ? $0 : nil } ?? first
+                        var next = scrolledID.flatMap { ids.contains($0) ? $0 : nil } ?? first
+                        #if DEBUG
+                        if settledID == nil, CommunityScheduleFixture.isEnabled {
+                            if ProcessInfo.processInfo.arguments.contains("-demoCommunityEmpty") {
+                                next = CommunityScheduleFixture.id(2)
+                            } else if ProcessInfo.processInfo.arguments.contains("-demoCommunityMember") {
+                                next = CommunityScheduleFixture.id(3)
+                            } else if ProcessInfo.processInfo.arguments.contains("-demoCommunityFootball"),
+                                      let football = upcomingShelf.first(where: { feed.teamID(for: $0) == CommunityScheduleFixture.id(4) }) {
+                                next = homeCardID(for: football)
+                            }
+                        }
+                        #endif
                         scrolledID = next
                         settledID = next
                         focusShelfItem(next)
@@ -886,7 +906,7 @@ struct DesignerHomeView: View {
     }
 
     private func focusShelfItem(_ id: UUID) {
-        if let occurrence = upcomingShelf.first(where: { $0.id == id }) {
+        if let occurrence = upcomingShelf.first(where: { homeCardID(for: $0) == id }) {
             feed.focusTeam(for: occurrence)
         }
     }
@@ -1130,8 +1150,109 @@ private struct HomeTopBar: View {
     let openPlan: () -> Void
     let openProfile: () -> Void
 
+    @Environment(\.hasVerticalBar) private var hasVerticalBar
+
     /// One size for both controls, so they read as a pair.
     private static let controlDiameter: CGFloat = 52
+
+    /// The avatar's size as a toolbar item in iPhone Duo's vertical bar.
+    private static let toolbarAvatarDiameter: CGFloat = 32
+
+    /// Drawn as the header's glass disc here, and as a plain symbol when the
+    /// system places it in the vertical bar.
+    private var addButton: some View {
+        Button(action: openAdd) {
+            Label("إضافة تمرين", systemImage: "plus")
+        }
+        .accessibilityLabel("إضافة تمرين")
+    }
+
+    /// The vertical bar takes only image items: a custom view (the avatar
+    /// drawn by `MemberAvatar`) stays behind in a horizontal bar. So in the
+    /// bar the photo travels as an already-cropped image.
+    @State private var toolbarAvatar: UIImage?
+
+    private var toolbarAvatarSource: String {
+        "\(hasVerticalBar)|\(profileImageData?.count ?? 0)|\(profileImageUrl ?? "")"
+    }
+
+    private var profileToolbarButton: some View {
+        Button(action: openProfile) {
+            Label {
+                Text("الملف الشخصي والإعدادات")
+            } icon: {
+                toolbarAvatar.map { Image(uiImage: $0).renderingMode(.original) }
+                    ?? Image(systemName: "person.crop.circle")
+            }
+        }
+        .accessibilityLabel("الملف الشخصي والإعدادات")
+    }
+
+    private func loadToolbarAvatar() async {
+        var photo: UIImage?
+        if let profileImageData {
+            photo = UIImage(data: profileImageData)
+        } else if let profileImageUrl, let url = URL(string: profileImageUrl) {
+            if url.isFileURL {
+                photo = UIImage(contentsOfFile: url.path)
+            } else if let (data, _) = try? await URLSession.shared.data(from: url) {
+                photo = UIImage(data: data)
+            }
+        }
+        toolbarAvatar = photo.map { Self.circular($0, diameter: Self.toolbarAvatarDiameter) }
+    }
+
+    private static func circular(_ image: UIImage, diameter: CGFloat) -> UIImage {
+        let size = CGSize(width: diameter, height: diameter)
+        return UIGraphicsImageRenderer(size: size).image { _ in
+            UIBezierPath(ovalIn: CGRect(origin: .zero, size: size)).addClip()
+            // Fill the circle, cropping the longer side, as the avatar does.
+            let scale = max(diameter / image.size.width, diameter / image.size.height)
+            let drawn = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+            image.draw(in: CGRect(
+                x: (diameter - drawn.width) / 2,
+                y: (diameter - drawn.height) / 2,
+                width: drawn.width,
+                height: drawn.height
+            ))
+        }
+    }
+
+    private func profileButton(diameter: CGFloat) -> some View {
+        Button(action: openProfile) {
+            Group {
+                if profileImageData != nil || profileImageUrl != nil {
+                    MemberAvatar(
+                        name: profileName,
+                        size: diameter,
+                        imageData: profileImageData,
+                        imageUrl: profileImageUrl
+                    )
+                } else {
+                    Circle()
+                        .fill(
+                            isOnArtwork
+                                ? Color.white.opacity(0.92)
+                                : Color(uiColor: .secondarySystemBackground)
+                        )
+                        .frame(width: diameter, height: diameter)
+                        .overlay {
+                            if profileName.isEmpty {
+                                Image(systemName: "person.fill")
+                                    .font(.system(size: diameter * 18 / Self.controlDiameter, weight: .semibold))
+                                    .foregroundStyle(TamrinTheme.ink.opacity(0.7))
+                            } else {
+                                Text(String(profileName.prefix(1)))
+                                    .font(TamrinFont.font(size: diameter * 18 / Self.controlDiameter, weight: .bold))
+                                    .foregroundStyle(TamrinTheme.ink)
+                            }
+                        }
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("الملف الشخصي والإعدادات")
+    }
 
     var body: some View {
         // The section title sits on the leading edge (the right in Arabic,
@@ -1180,60 +1301,53 @@ private struct HomeTopBar: View {
 
             Spacer(minLength: 12)
 
-            // The system's own glass, not a tinted disc with a hairline drawn
-            // round it: it picks up what is behind it, and `interactive` gives
-            // it the platform's press response rather than a spring of ours.
-            //
-            // The material applied to a fixed frame, not `buttonStyle(.glass)`:
-            // that style pads its own label, so the control came out 57pt
-            // against the avatar's 44 and the two stopped reading as a pair.
-            Button(action: openAdd) {
-                Image(systemName: "plus")
-                    .font(.system(size: 22, weight: .semibold))
-                    .frame(width: Self.controlDiameter, height: Self.controlDiameter)
-                    .glassEffect(.regular.interactive(), in: .circle)
-                    .contentShape(.circle)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("إضافة تمرين")
+            // On iPhone Duo's cover screen both controls would sit under the
+            // camera, so they move to the toolbar below and the system places
+            // them in its vertical bar. The title stays where it is.
+            if !hasVerticalBar {
+                // The system's own glass, not a tinted disc with a hairline drawn
+                // round it: it picks up what is behind it, and `interactive` gives
+                // it the platform's press response rather than a spring of ours.
+                //
+                // The material applied to a fixed frame, not `buttonStyle(.glass)`:
+                // that style pads its own label, so the control came out 57pt
+                // against the avatar's 44 and the two stopped reading as a pair.
+                addButton
+                    .labelStyle(HomeGlassControlLabelStyle(diameter: Self.controlDiameter))
+                    .buttonStyle(.plain)
 
-            Button(action: openProfile) {
-                Group {
-                    if profileImageData != nil || profileImageUrl != nil {
-                        MemberAvatar(
-                            name: profileName,
-                            size: Self.controlDiameter,
-                            imageData: profileImageData,
-                            imageUrl: profileImageUrl
-                        )
-                    } else {
-                        Circle()
-                            .fill(
-                                isOnArtwork
-                                    ? Color.white.opacity(0.92)
-                                    : Color(uiColor: .secondarySystemBackground)
-                            )
-                            .frame(width: Self.controlDiameter, height: Self.controlDiameter)
-                            .overlay {
-                                if profileName.isEmpty {
-                                    Image(systemName: "person.fill")
-                                        .font(.system(size: 18, weight: .semibold))
-                                        .foregroundStyle(TamrinTheme.ink.opacity(0.7))
-                                } else {
-                                    Text(String(profileName.prefix(1)))
-                                        .font(TamrinFont.font(size: 18, weight: .bold))
-                                        .foregroundStyle(TamrinTheme.ink)
-                                }
-                            }
-                    }
-                }
+                profileButton(diameter: Self.controlDiameter)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("الملف الشخصي والإعدادات")
+        }
+        .toolbar {
+            if hasVerticalBar {
+                // Two separate controls, each on its own glass, with the
+                // photo right after the add button.
+                ToolbarItem(placement: .primaryAction) { addButton }
+                ToolbarSpacer(.fixed, placement: .primaryAction)
+                ToolbarItem(placement: .primaryAction) { profileToolbarButton }
+            }
+        }
+        .task(id: toolbarAvatarSource) {
+            guard hasVerticalBar else { return }
+            await loadToolbarAvatar()
         }
         .environment(\.layoutDirection, .tamrin)
         .contentTransition(.opacity)
         .animation(.easeInOut(duration: 0.25), value: sectionTitle)
+    }
+}
+
+/// The header's `+` as a glass disc the same size as the avatar beside it.
+private struct HomeGlassControlLabelStyle: LabelStyle {
+    let diameter: CGFloat
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.icon
+            .font(.system(size: 22, weight: .semibold))
+            .frame(width: diameter, height: diameter)
+            .glassEffect(.regular.interactive(), in: .circle)
+            .contentShape(.circle)
     }
 }
 
