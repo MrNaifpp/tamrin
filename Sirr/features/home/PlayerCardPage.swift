@@ -1,7 +1,7 @@
 import SwiftUI
 import PhotosUI
 
-/// The player card flow. His photo goes (after consent, once per account) to
+/// The player card flow. His photo goes to
 /// the player-portrait Edge Function, which spends one of his three tries and
 /// has OpenAI make a studio portrait. The page follows the job, cuts the player
 /// out on the phone, lets him frame it, saves it locally and publishes it for
@@ -26,8 +26,6 @@ struct PlayerCardPage: View {
     @State private var errorMessage: String?
     @State private var attemptsLeft: Int?
     @State private var job: PlayerPortraitJob?
-    @State private var showsConsent = false
-    @State private var consentAgreed = false
     @State private var isPublishing = false
     @State private var startedAt = Date()
     @State private var share: PlayerCardSharePayload?
@@ -85,20 +83,6 @@ struct PlayerCardPage: View {
         .interactiveDismissDisabled(stage == .processing)
         .task { summary = try? await feed.myPlayerRating() }
         .task { await resumeUnsavedPortrait() }
-        .sheet(isPresented: $showsConsent, onDismiss: {
-            if consentAgreed { consentAgreed = false; showsPhotoPicker = true }
-        }) {
-            PlayerPortraitConsentView(
-                onAgree: {
-                    if let id = feed.currentUserID { PlayerPortraitConsent.give(for: id) }
-                    consentAgreed = true
-                    showsConsent = false
-                },
-                onCancel: { showsConsent = false }
-            )
-            .presentationDetents([.large])
-            .presentationBackground(.black)
-        }
         .photosPicker(isPresented: $showsPhotoPicker, selection: $photoItem, matching: .images)
         .task(id: photoItem) {
             guard let photoItem else { return }
@@ -340,11 +324,7 @@ struct PlayerCardPage: View {
     }
 
     private func requestPhoto() {
-        if let id = feed.currentUserID, !PlayerPortraitConsent.isGiven(for: id) {
-            showsConsent = true
-        } else {
-            showsPhotoPicker = true
-        }
+        showsPhotoPicker = true
     }
 
     /// Picks up a card job that is still running, or finished but unsaved,
