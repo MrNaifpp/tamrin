@@ -492,10 +492,9 @@ struct MatchAwardFlowView: View {
                 let player = award.players.first { $0.id == focusedID } ?? award.players.first
                 let alreadySelected = award.myVoteId == player?.id
                 let playerName = player?.name ?? String(localized: "اللاعب")
-                MatchAwardHoldButton(
-                    title: alreadySelected ? String(localized: "تصويتك ✓") : String(localized: "صوّت لـ \(playerName)"),
-                    disabled: !award.canVote || alreadySelected || player == nil,
-                    isSaving: model.isSaving
+                actionButton(
+                    alreadySelected ? String(localized: "تصويتك ✓") : String(localized: "صوّت لـ \(playerName)"),
+                    disabled: !award.canVote || alreadySelected || player == nil
                 ) {
                     if let player {
                         Task {

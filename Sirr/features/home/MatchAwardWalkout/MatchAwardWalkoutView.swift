@@ -219,6 +219,9 @@ struct MatchAwardWalkoutView: View {
                     .fill(.white.opacity(0.2 + 0.72 * zoom))
                     .shadow(color: .white.opacity(0.35 * zoom), radius: 24)
             }
+            // A map is geography, not reading order: in Arabic the shapes
+            // were drawn mirrored, with the Red Sea on the right.
+            .environment(\.layoutDirection, .leftToRight)
             .frame(width: canvas.width, height: canvas.height)
             .scaleEffect(lerp(0.96, 1, appear) * (1 + 0.06 * dissolve))
             .blur(radius: lerp(10, 0, appear) + dissolve * 12)
@@ -554,7 +557,14 @@ private struct CardFloat: ViewModifier {
                                startPoint: UnitPoint(x: -0.6 + sweep, y: 0),
                                endPoint: UnitPoint(x: sweep, y: 1))
                     .blendMode(.plusLighter)
-                    .mask(content)
+                    // The card's own outline, not `content`: masking with
+                    // content drew a second full card (portrait, blurs and
+                    // all) every frame, for as long as the card stays up.
+                    .mask {
+                        GeometryReader { proxy in
+                            RoundedRectangle(cornerRadius: proxy.size.width * 0.125, style: .continuous)
+                        }
+                    }
                     .opacity(k)
             }
             .rotation3DEffect(.degrees(sin(t * 0.8) * 2.5 * k), axis: (x: 1, y: 0, z: 0), perspective: 0.35)

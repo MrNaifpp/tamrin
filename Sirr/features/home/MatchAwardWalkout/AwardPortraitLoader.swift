@@ -20,14 +20,18 @@ enum AwardPortraitLoader {
         }
         guard let (data, _) = try? await URLSession.shared.data(from: url),
               let generated = UIImage(data: data) else { return nil }
-        guard let cut = await Task.detached(priority: .userInitiated, operation: {
-            try? PlayerPortraitCutout.cutout(generated)
+        // All of it off the main thread: Vision and drawing here would stall
+        // the walkout and every tap while they run.
+        let zoom = fistRoom
+        guard let framed = await Task.detached(priority: .userInitiated, operation: { () -> UIImage? in
+            guard let cut = try? PlayerPortraitCutout.cutout(generated) else { return nil }
+            var placement = (try? PlayerPortraitLayout.detect(in: cut)) ?? PlayerPortraitLayout.centered(cut)
+            placement.zoom = zoom
+            let framed = PlayerPortraitLayout.render(cut, placement: placement, width: 800)
+            if let file { try? framed.pngData()?.write(to: file, options: .atomic) }
+            return framed
         }).value else { return nil }
-        var placement = (try? PlayerPortraitLayout.detect(in: cut)) ?? PlayerPortraitLayout.centered(cut)
-        placement.zoom = fistRoom
-        let framed = PlayerPortraitLayout.render(cut, placement: placement, width: 800)
         memory[url] = framed
-        if let file { try? framed.pngData()?.write(to: file, options: .atomic) }
         return framed
     }
 

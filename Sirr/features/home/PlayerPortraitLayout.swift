@@ -2,10 +2,10 @@ import UIKit
 import Vision
 
 /// The saved portrait uses the card's complete 8:11 canvas, never an implicit crop.
-enum PlayerPortraitLayout {
+nonisolated enum PlayerPortraitLayout {
     static let size = CGSize(width: 1600, height: 2200)
 
-    struct Placement: Equatable {
+    nonisolated struct Placement: Equatable {
         var rect: CGRect
         var zoom: CGFloat = 1
         var horizontal: CGFloat = 0
@@ -63,7 +63,7 @@ enum PlayerPortraitLayout {
     }
 
     /// Preserve the position of portraits saved before full-canvas framing existed.
-    static func migrateLegacy(_ image: UIImage) -> UIImage {
+    @MainActor static func migrateLegacy(_ image: UIImage) -> UIImage {
         let card = PlayerCardView.designSize
         let scale = max(278 / image.size.width, 372 / image.size.height)
         let drawn = CGSize(width: image.size.width * scale, height: image.size.height * scale)
