@@ -835,6 +835,7 @@ enum HomeDebugMemberFixture {
     static func isFixturePlayer(_ id: UUID) -> Bool {
         guard isEnabled else { return false }
         return CommunityScheduleFixture.isPlayer(id)
+            || isCardPlayer(id)
             || volleyPlayerIndex(id) != nil
             || (0..<rosterSeed.count).contains { playerID(at: $0) == id }
             || (0..<ownerAccountSeed.count).contains { ownerPlayerID(at: $0) == id }
@@ -870,6 +871,7 @@ enum HomeDebugMemberFixture {
                 return scores
             }
         }
+        if let card = cardPlayerRatings(for: player) { return card }
         if CommunityScheduleFixture.isPlayer(player) {
             return [CommunityScheduleFixture.scores(70), CommunityScheduleFixture.scores(70)]
         }

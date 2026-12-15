@@ -87,8 +87,14 @@ final class MatchAwardModel {
         defer { isSaving = false }
         do {
             if isDemo {
-                if award?.myVoteId == nil { award?.votedCount = (award?.votedCount ?? 0) + 1 }
-                award?.myVoteId = id
+                // Change a copy, then assign once: writing `award?.votedCount`
+                // while reading `award` on the same line is a simultaneous access
+                // on this @Observable property and traps in Debug.
+                if var updated = award {
+                    if updated.myVoteId == nil { updated.votedCount = (updated.votedCount ?? 0) + 1 }
+                    updated.myVoteId = id
+                    award = updated
+                }
             }
             else { award = try await MatchAwardService.shared.vote(eventID, player: id) }
             confirmation = String(localized: "صوتك محفوظ، واختيارك يبقى سرّيًا")
