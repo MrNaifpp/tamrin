@@ -44,6 +44,13 @@ struct PlayerDetailsSheet: View {
     var onRemove: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
+    /// The sheet's own width. A sheet reports a compact size class even on
+    /// iPhone Duo's open screen, so the width itself decides.
+    @State private var sheetWidth: CGFloat = 0
+
+    /// iPhone Duo open: the card is the point of this sheet, so it takes
+    /// the room the wide screen gives it.
+    private var cardWidth: CGFloat { sheetWidth >= 560 ? 230 : 150 }
 
     /// A teammate's published card, fetched from `member.playerCardURL`.
     @State private var remoteCard: UIImage?
@@ -265,7 +272,8 @@ struct PlayerDetailsSheet: View {
                     scores: rating?.average ?? .neutral,
                     portrait: portrait,
                     showsScores: revealsRating,
-                    change: rating?.change
+                    change: rating?.change,
+                    width: cardWidth
                 )
             } else if let remoteCard {
                 // A teammate's card lives on the server; my own is on my phone.
@@ -276,7 +284,8 @@ struct PlayerDetailsSheet: View {
                     scores: rating?.average ?? .neutral,
                     portrait: remoteCard,
                     showsScores: revealsRating,
-                    change: rating?.change
+                    change: rating?.change,
+                    width: cardWidth
                 )
             } else {
                 PlayerPortrait(
@@ -302,6 +311,7 @@ struct PlayerDetailsSheet: View {
             remoteCard = await RemoteCardImage.image(for: url)
         }
         .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sheetWidth = $0 }
     }
 
     // MARK: - Rating
@@ -622,6 +632,9 @@ private struct LockedRatingPanel: View {
                         }
                         Text(hasRated ? String(localized: "عدّل تقييمك") : String(localized: "قيّم اللاعب"))
                     }
+                    // The prominent style draws white text, and this tint is
+                    // a light grey: without the ink the label vanished.
+                    .foregroundStyle(TamrinTheme.ink)
                     .frame(maxWidth: .infinity)
                 }
                 .tamrinPrimaryAction(tint: ratingActionTint)

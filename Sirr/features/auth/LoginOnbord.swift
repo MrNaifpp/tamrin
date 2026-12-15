@@ -149,7 +149,10 @@ struct LoginOnbord: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color(red: 248/255.0, green: 248/255.0, blue: 247/255.0))
             }
-            .ignoresSafeArea()
+            // Top and bottom only: the text and the sign-in buttons keep the
+            // side insets, which on iPhone Duo's cover screen hold the camera.
+            .ignoresSafeArea(edges: .vertical)
+            .background(Color(red: 248/255.0, green: 248/255.0, blue: 247/255.0).ignoresSafeArea())
         }
     }
 }

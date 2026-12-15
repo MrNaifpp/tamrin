@@ -33,6 +33,9 @@ struct ProfileSettingsView: View {
     @State private var showsCardCreation = false
     @State private var cardSummary: PlayerRatingSummary?
     @FocusState private var nameFocused: Bool
+    /// The window the sheet is shown in: its width decides how many position
+    /// tags fit on a row, and its height caps the sheet.
+    @State private var hostWindow: HostWindowMetrics?
 
     /// Stored values, sent to the server as-is. Shown through `positionLabel`.
     private let positions = PlayerPosition.football.map(\.rawValue)
@@ -63,6 +66,7 @@ struct ProfileSettingsView: View {
                         .scrollBounceBehavior(.basedOnSize)
                 }
                 .presentationDetents([.height(initialSheetHeight)])
+                .onHostWindowChange { hostWindow = $0 }
                 .presentationBackground(TamrinTheme.sheet)
                 .presentationDragIndicator(.visible)
                 .sheetPresentationHaptic()
@@ -108,8 +112,7 @@ struct ProfileSettingsView: View {
     // Resolve the initial detent before presentation. Measuring the expanding
     // NavigationStack after it appears made the sheet open tall, then shrink.
     private var initialSheetHeight: CGFloat {
-        let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow
-        let width = window?.bounds.width ?? 402
+        let width = hostWindow?.size.width ?? 402
         let columns = max(1, Int((width - 44 + 8) / (88 + 8)))
         let rows = CGFloat((positions.count + columns - 1) / columns)
         let labelHeight = TamrinFont.uiFont(size: 13, weight: .medium).lineHeight
@@ -123,7 +126,7 @@ struct ProfileSettingsView: View {
         let contentHeight = 150 / PlayerCardView.aspectRatio + createHeight
             + nameHeight + positionHeight + settingsHeight + 60 + 30
         let navigationHeight = UINavigationBar().sizeThatFits(CGSize(width: width, height: 100)).height
-        return min(contentHeight + navigationHeight, (window?.bounds.height ?? 874) * 0.92)
+        return min(contentHeight + navigationHeight, (hostWindow?.size.height ?? 874) * 0.92)
     }
 
     private var form: some View {

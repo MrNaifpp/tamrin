@@ -106,7 +106,14 @@ struct UnscheduledExerciseView: View {
     @State private var showsDetails = false
     let onCreate: () -> Void
 
-    var body: some View { emptyContent }
+    /// Measured outside the full-bleed canvas, where it still reads true: on
+    /// iPhone Duo's cover screen one side holds the camera and vertical bar.
+    @State private var safeArea = EdgeInsets()
+
+    var body: some View {
+        ZStack { emptyContent }
+            .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { safeArea = $0 }
+    }
 
     /// The details page drawn over this one brings its own toolbar items, so
     /// these step aside while it is open.
@@ -164,11 +171,14 @@ struct UnscheduledExerciseView: View {
                     }
                     .foregroundStyle(.white)
                     .padding(.horizontal, 20).padding(.bottom, 40)
+                    .padding(.leading, safeArea.leading)
+                    .padding(.trailing, safeArea.trailing)
                 }
                 if showsDetails {
                     Color.black.opacity(0.25).background(.ultraThinMaterial)
                     ExerciseDetailsOverlayPage(feed: feed, occurrence: nil, teamID: team.id,
                                                screenTopInset: proxy.safeAreaInsets.top,
+                                               screenSideInsets: safeArea,
                                                onLeave: { dismiss() },
                                                onClose: { showsDetails = false })
                 }

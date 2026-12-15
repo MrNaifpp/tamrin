@@ -836,6 +836,7 @@ enum HomeDebugMemberFixture {
         guard isEnabled else { return false }
         return CommunityScheduleFixture.isPlayer(id)
             || volleyPlayerIndex(id) != nil
+            || cardsPlayerIndex(id) != nil
             || (0..<rosterSeed.count).contains { playerID(at: $0) == id }
             || (0..<ownerAccountSeed.count).contains { ownerPlayerID(at: $0) == id }
     }
@@ -873,6 +874,7 @@ enum HomeDebugMemberFixture {
         if CommunityScheduleFixture.isPlayer(player) {
             return [CommunityScheduleFixture.scores(70), CommunityScheduleFixture.scores(70)]
         }
+        if let cards = cardsSeededRatings(for: player) { return cards }
         // Nobody in the organizer group has been rated yet: that group is for
         // running an exercise end to end, and a lineup built from unrated
         // players is the ordinary case it has to handle.

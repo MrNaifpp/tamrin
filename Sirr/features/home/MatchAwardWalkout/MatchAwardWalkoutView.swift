@@ -25,17 +25,25 @@ struct MatchAwardWalkoutView: View {
     @State private var run = 0
     /// Which control the toolbar carries on iPhone Duo's cover screen.
     @State private var barControl: WalkoutControl?
+    /// The screen's safe area, read outside the full-bleed scene. On iPhone
+    /// Duo's cover screen one side holds the camera and the vertical bar, so
+    /// the words keep clear of it while the artwork still fills the screen.
+    @State private var safeArea = EdgeInsets()
+    private var sideClearance: CGFloat { max(safeArea.leading, safeArea.trailing) }
 
     private var timeline: WalkoutTimeline { WalkoutTimeline(hasMap: SaudiRegionMap.shared.region(player.regionId) != nil) }
 
     var body: some View {
-        GeometryReader { proxy in
-            TimelineView(.animation(minimumInterval: 1 / 60)) { context in
-                let t = max(0, context.date.timeIntervalSince(start))
-                scene(t: t, size: proxy.size)
+        ZStack {
+            GeometryReader { proxy in
+                TimelineView(.animation(minimumInterval: 1 / 60)) { context in
+                    let t = max(0, context.date.timeIntervalSince(start))
+                    scene(t: t, size: proxy.size)
+                }
             }
+            .ignoresSafeArea()
         }
-        .ignoresSafeArea()
+        .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { safeArea = $0 }
         .overlay(alignment: .topTrailing) {
             if !hasVerticalBar { controls }
         }
@@ -232,7 +240,7 @@ struct MatchAwardWalkoutView: View {
                 .font(TamrinFont.font(size: min(56, size.width * 0.14), weight: .bold))
                 .foregroundStyle(.white)
                 .lineLimit(1).minimumScaleFactor(0.5)
-                .padding(.horizontal, 24)
+                .padding(.horizontal, 24 + sideClearance)
                 .offset(y: size.height * 0.29 + lerp(14, 0, labelIn))
                 .blur(radius: lerp(6, 0, labelIn))
                 .opacity(labelIn * (1 - dissolve))
@@ -242,7 +250,7 @@ struct MatchAwardWalkoutView: View {
                 .font(TamrinFont.font(size: 9, weight: .regular))
                 .foregroundStyle(.white.opacity(0.25 * appear * (1 - dissolve)))
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                .padding(.leading, 16).padding(.bottom, 40)
+                .padding(.leading, 16 + safeArea.leading).padding(.bottom, 40)
         }
         .allowsHitTesting(false)
     }
@@ -256,7 +264,7 @@ struct MatchAwardWalkoutView: View {
             .font(TamrinFont.font(size: fontSize, weight: .bold))
             .foregroundStyle(.white)
             .lineLimit(1).minimumScaleFactor(0.4)
-            .padding(.horizontal, 24)
+            .padding(.horizontal, 24 + sideClearance)
             .scaleEffect(lerp(0.92, 1, enter) * (1 + 0.05 * exit))
             .blur(radius: lerp(8, 0, enter) + exit * 10)
             .offset(y: lerp(16, 0, enter))

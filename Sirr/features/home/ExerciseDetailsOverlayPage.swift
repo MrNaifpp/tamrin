@@ -12,6 +12,9 @@ struct ExerciseDetailsOverlayPage: View {
     /// the physical display corners. Preserve the host's original top inset so
     /// the header itself still clears the status bar and Dynamic Island.
     let screenTopInset: CGFloat
+    /// The host's side insets, for the same reason: on iPhone Duo's cover
+    /// screen one side holds the camera and the vertical bar.
+    var screenSideInsets = EdgeInsets()
     let onLeave: () -> Void
     let onClose: () -> Void
 
@@ -173,6 +176,8 @@ struct ExerciseDetailsOverlayPage: View {
                 }
             }
             .padding(.horizontal, 20)
+            .padding(.leading, screenSideInsets.leading)
+            .padding(.trailing, screenSideInsets.trailing)
             .padding(.top, 8)
             .padding(.bottom, 44)
         }
@@ -313,6 +318,8 @@ struct ExerciseDetailsOverlayPage: View {
             }
         }
         .padding(.horizontal, 20)
+        .padding(.leading, screenSideInsets.leading)
+        .padding(.trailing, screenSideInsets.trailing)
         .padding(.top, 4)
         .padding(.bottom, 16)
         .background {

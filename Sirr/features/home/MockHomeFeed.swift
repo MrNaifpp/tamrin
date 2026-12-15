@@ -504,6 +504,7 @@ final class HomeStore {
         #if DEBUG
         return occurrencesByTeam.contains { isDebugMemberFixtureTeam($0.key) && $0.value.contains { $0.id == eventID } }
             || eventID == HomeDebugMemberFixture.matchAwardEventID
+            || eventID == HomeDebugMemberFixture.cardsEventID
             || eventID == HomeDebugMemberFixture.paymentReviewPastEventID
             || eventID == HomeDebugMemberFixture.eventID
             || eventID == HomeDebugMemberFixture.paidMemberEventID
@@ -974,6 +975,13 @@ final class HomeStore {
                                            second: Array(roster.suffix(8).map(\.id))),
                                  positions: LineupPositions(), eventID: awardExercise.id)
             }
+        }
+
+        let cardsExercise = HomeDebugMemberFixture.cardsOccurrence()
+        if !(occurrencesByTeam[ownerTeamID] ?? []).contains(where: { $0.id == cardsExercise.id }) {
+            occurrencesByTeam[ownerTeamID, default: []].append(cardsExercise)
+            rosterCache[cardsExercise.id] = HomeDebugMemberFixture.cardsRoster()
+            myEventStatus[cardsExercise.id] = .registered
         }
 
         let paymentReview = HomeDebugMemberFixture.paymentReviewPastOccurrence()

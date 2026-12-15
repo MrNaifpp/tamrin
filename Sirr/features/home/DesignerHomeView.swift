@@ -35,6 +35,8 @@ struct DesignerHomeView: View {
     /// gesture itself. The visual backdrop deliberately stays live.
     @State private var settledID: UUID?
     @State private var shelfScrollPhase: ScrollPhase = .idle
+    /// True while the shelf runs sideways (iPhone Duo open and turned).
+    @State private var shelfIsWide = false
     /// The archive keeps its own position and backdrop. Reusing the upcoming
     /// card id here made switching tabs forget where both pages had been.
     @State private var activePastMonth: PastEventsArchiveMonth?
@@ -203,6 +205,73 @@ struct DesignerHomeView: View {
     /// below the fold and the stack reads as one card on an empty page.
     /// The difference between the two is what actually peeks.
     private static let shelfSpacing: CGFloat = 80
+
+    /// One poster on the shelf, with everything it carries in both shapes of
+    /// the shelf: the tap, the archive frame and the zoom source.
+    @ViewBuilder
+    private func shelfCard(_ item: (index: Int, id: UUID, occurrence: FeedOccurrence),
+                           isBelowActiveCard: Bool) -> some View {
+        let occurrence = item.occurrence
+        EventPosterCard(
+            occurrence: occurrence,
+            registeredCount: feed.registeredCount(for: occurrence),
+            showsSupervisorTag: feed.isOwner(of: occurrence),
+            profileName: feed.profileName,
+            profileImageData: feed.avatarData,
+            profileImageUrl: feed.avatarUrl,
+            attendees: feed.roster(for: occurrence)
+                .filter { $0.status != .waitlisted },
+            currentUserID: feed.currentUserID,
+            art: art(for: occurrence)
+        ) {
+            Haptics.impact(.light)
+            registrationEntryEventID = nil
+            feed.focusTeam(for: occurrence)
+            selected = occurrence
+        }
+        // Shorter than the screen on
+        // purpose: what is left over below
+        // is the next card's edge, which is
+        // the only thing that says the
+        // stack goes on.
+        // Only future cards beneath the
+        // live snap target are translucent.
+        // `scrolledID` changes by identity,
+        // not on every geometry frame, so
+        // this responds immediately while
+        // staying on the compositor path.
+        .opacity(isBelowActiveCard ? 0.5 : 1)
+        .animation(
+            reduceMotion ? nil : .easeOut(duration: 0.14),
+            value: isBelowActiveCard
+        )
+        .background {
+            GeometryReader { proxy in
+                Color.clear.preference(
+                    key: PaymentArchiveFrames.self,
+                    value: [occurrence.id.uuidString: proxy.frame(in: .global)]
+                )
+            }
+        }
+        .opacity(archiveReturned && archivingOccurrence?.id == occurrence.id ? 0 : 1)
+        .transition(.opacity.combined(with: .scale(scale: reduceMotion ? 1 : 0.94)))
+        .id(item.id)
+        .matchedTransitionSource(id: item.id, in: cardZoom)
+    }
+
+    /// Wide only when the window is landscape with room to spare: iPhone Duo
+    /// open and turned sideways.
+    private func isWideShelf(_ size: CGSize) -> Bool {
+        size.width > size.height && size.width >= 700
+    }
+
+    private static let wideShelfSpacing: CGFloat = 20
+    private static let wideShelfBottomClearance: CGFloat = 24
+
+    /// Posters stay poster-shaped: as many as fit at roughly 360 points each.
+    private static func wideShelfColumns(_ width: CGFloat) -> Int {
+        max(2, Int((width + wideShelfSpacing) / 380))
+    }
     /// Every poster ends on the same horizontal line, regardless of whether
     /// the one- or two-line section title is above it. The clearance has to
     /// grow with the spacing above, or widening the gap just eats the peek.
@@ -485,29 +554,40 @@ struct DesignerHomeView: View {
                                     (index: $0.offset, id: homeCardID(for: $0.element), occurrence: $0.element)
                                 }
 
+                                if isWideShelf(contentProxy.size) {
+                                    // Unfolded and held sideways: a shelf of
+                                    // posters side by side, each at a poster's
+                                    // own shape, instead of one card stretched
+                                    // across the whole width.
+                                    ScrollView(.horizontal, showsIndicators: false) {
+                                        LazyHStack(spacing: Self.wideShelfSpacing) {
+                                            ForEach(indexedOccurrences, id: \.id) { item in
+                                                shelfCard(item, isBelowActiveCard: false)
+                                                    .containerRelativeFrame(.horizontal,
+                                                                            count: Self.wideShelfColumns(contentProxy.size.width),
+                                                                            spacing: Self.wideShelfSpacing)
+                                                    .frame(height: max(contentProxy.size.height - Self.wideShelfBottomClearance, 280))
+                                                    .frame(maxHeight: .infinity, alignment: .top)
+                                            }
+                                        }
+                                        .scrollTargetLayout()
+                                    }
+                                    // Margins, not padding: the column width
+                                    // is measured inside them, so the outer
+                                    // posters keep the page's 20-point edge.
+                                    .contentMargins(.horizontal, 20, for: .scrollContent)
+                                    .modifier(ShelfScrolling(scrolledID: $scrolledID,
+                                                             phase: $shelfScrollPhase,
+                                                             settle: settleVisibleOccurrence,
+                                                             refresh: { await feed.refresh() }))
+                                    .onAppear { shelfIsWide = true }
+                                } else {
                                 ScrollView(.vertical, showsIndicators: false) {
                                     LazyVStack(spacing: Self.shelfSpacing) {
                                         ForEach(indexedOccurrences, id: \.id) { item in
-                                            let occurrence = item.occurrence
                                             let isBelowActiveCard = item.index > activeIndex
 
-                                            EventPosterCard(
-                                                occurrence: occurrence,
-                                                registeredCount: feed.registeredCount(for: occurrence),
-                                                showsSupervisorTag: feed.isOwner(of: occurrence),
-                                                profileName: feed.profileName,
-                                                profileImageData: feed.avatarData,
-                                                profileImageUrl: feed.avatarUrl,
-                                                attendees: feed.roster(for: occurrence)
-                                                    .filter { $0.status != .waitlisted },
-                                                currentUserID: feed.currentUserID,
-                                                art: art(for: occurrence)
-                                            ) {
-                                                Haptics.impact(.light)
-                                                registrationEntryEventID = nil
-                                                feed.focusTeam(for: occurrence)
-                                                selected = occurrence
-                                            }
+                                            shelfCard(item, isBelowActiveCard: isBelowActiveCard)
                                             // Shorter than the screen on
                                             // purpose: what is left over below
                                             // is the next card's edge, which is
@@ -516,29 +596,6 @@ struct DesignerHomeView: View {
                                             .containerRelativeFrame(.vertical, alignment: .top) { length, _ in
                                                 max(length - Self.posterBottomClearance, 320)
                                             }
-                                            // Only future cards beneath the
-                                            // live snap target are translucent.
-                                            // `scrolledID` changes by identity,
-                                            // not on every geometry frame, so
-                                            // this responds immediately while
-                                            // staying on the compositor path.
-                                            .opacity(isBelowActiveCard ? 0.5 : 1)
-                                            .animation(
-                                                reduceMotion ? nil : .easeOut(duration: 0.14),
-                                                value: isBelowActiveCard
-                                            )
-                                            .background {
-                                                GeometryReader { proxy in
-                                                    Color.clear.preference(
-                                                        key: PaymentArchiveFrames.self,
-                                                        value: [occurrence.id.uuidString: proxy.frame(in: .global)]
-                                                    )
-                                                }
-                                            }
-                                            .opacity(archiveReturned && archivingOccurrence?.id == occurrence.id ? 0 : 1)
-                                            .transition(.opacity.combined(with: .scale(scale: reduceMotion ? 1 : 0.94)))
-                                            .id(item.id)
-                                            .matchedTransitionSource(id: item.id, in: cardZoom)
                                         }
                                     }
                                     .scrollTargetLayout()
@@ -550,25 +607,11 @@ struct DesignerHomeView: View {
                                     // card's snap point and can never reach it.
                                     .padding(.bottom, Self.posterBottomClearance)
                                 }
-                                .scrollTargetBehavior(
-                                    .viewAligned(limitBehavior: .alwaysByOne)
-                                )
-                                .scrollPosition(id: $scrolledID)
-                                .onScrollPhaseChange { _, phase in
-                                    shelfScrollPhase = phase
-                                    if phase == .idle { settleVisibleOccurrence() }
-                                }
-                                .onChange(of: scrolledID) { _, _ in
-                                    // Depending on the release velocity, the
-                                    // final target can publish just before or
-                                    // just after the phase becomes idle. This
-                                    // covers both orders without a delayed Task.
-                                    if shelfScrollPhase == .idle {
-                                        settleVisibleOccurrence()
-                                    }
-                                }
-                                .refreshable {
-                                    await feed.refresh()
+                                .modifier(ShelfScrolling(scrolledID: $scrolledID,
+                                                         phase: $shelfScrollPhase,
+                                                         settle: settleVisibleOccurrence,
+                                                         refresh: { await feed.refresh() }))
+                                .onAppear { shelfIsWide = false }
                                 }
                             }
                         }
@@ -588,7 +631,8 @@ struct DesignerHomeView: View {
                     // header reveal: the hint stays crisp rather than entering
                     // the progressive mask with the posters.
                     .overlay(alignment: .bottom) {
-                        if !showsPast, upcomingIDs.count > 1, currentIndex == 0 {
+                        // A downward hint means nothing on the sideways shelf.
+                        if !showsPast, !shelfIsWide, upcomingIDs.count > 1, currentIndex == 0 {
                             ScrollHintChevron()
                                 .padding(.bottom, 2)
                                 .transition(.opacity)
@@ -1456,5 +1500,31 @@ private struct PaymentArchiveFrames: PreferenceKey {
     static var defaultValue: [String: CGRect] { [:] }
     static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
         value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}
+
+/// The shelf's snapping and its bookkeeping, shared by the tall stack and the
+/// wide row so both settle on the same card the same way.
+private struct ShelfScrolling: ViewModifier {
+    @Binding var scrolledID: UUID?
+    @Binding var phase: ScrollPhase
+    let settle: () -> Void
+    let refresh: () async -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
+            .scrollPosition(id: $scrolledID)
+            .onScrollPhaseChange { _, newPhase in
+                phase = newPhase
+                if newPhase == .idle { settle() }
+            }
+            .onChange(of: scrolledID) { _, _ in
+                // Depending on the release velocity, the final target can
+                // publish just before or just after the phase becomes idle.
+                // This covers both orders without a delayed Task.
+                if phase == .idle { settle() }
+            }
+            .refreshable { await refresh() }
     }
 }

@@ -22,6 +22,9 @@ final class PlayerCardLibrary {
                       let data = try? Data(contentsOf: url), let image = UIImage(data: data) {
                 portraits[id] = PlayerPortraitLayout.migrateLegacy(image)
             }
+            #if DEBUG
+            if portraits[id] == nil { portraits[id] = HomeDebugMemberFixture.cardsPortrait(for: id) }
+            #endif
         }
         return portraits[id]
     }
@@ -62,6 +65,8 @@ struct PlayerCardThumbnail: View {
     var showsScores: Bool = true
     var change: PlayerRatingChange? = nil
     var create: (() -> Void)?
+    /// The resting card's width. Wider where the screen has room for it.
+    var width: CGFloat = 150
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isExpanded = false
     @State private var hidesThumbnail = false
@@ -77,8 +82,8 @@ struct PlayerCardThumbnail: View {
                 if portrait == nil, let create { create() } else { isExpanded = true }
             } label: {
                 card
-                    .frame(width: 150, height: 150 / PlayerCardView.aspectRatio)
-                    .modifier(PlayerCardIdleMotion(paused: isExpanded || reduceMotion))
+                    .frame(width: width, height: width / PlayerCardView.aspectRatio)
+                    .modifier(PlayerCardIdleMotion(paused: isExpanded || reduceMotion, width: width))
                     .opacity(hidesThumbnail ? 0 : 1)
                     .transaction { $0.animation = nil }
             }
@@ -103,6 +108,7 @@ struct PlayerCardThumbnail: View {
 
 private struct PlayerCardIdleMotion: ViewModifier {
     let paused: Bool
+    var width: CGFloat = 150
     @State private var origin = Date()
 
     func body(content: Content) -> some View {
@@ -112,7 +118,7 @@ private struct PlayerCardIdleMotion: ViewModifier {
                 .overlay {
                     LinearGradient(colors: [.clear, .white.opacity(0.045 + 0.035 * sin(t * 0.65)), .clear],
                                    startPoint: .topLeading, endPoint: .bottomTrailing)
-                        .clipShape(.rect(cornerRadius: 150 * 46.3527 / PlayerCardView.designSize.width))
+                        .clipShape(.rect(cornerRadius: width * 46.3527 / PlayerCardView.designSize.width))
                         .allowsHitTesting(false)
                 }
                 .rotation3DEffect(.degrees(sin(t * 0.72) * 1.6), axis: (x: 1, y: 0, z: 0), perspective: 0.3)
