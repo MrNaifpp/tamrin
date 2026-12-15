@@ -900,12 +900,14 @@ final class HomeStore {
             profileName: profileName
         )
 
+        // The upcoming shelf holds only the feature tryouts: see
+        // HomeDebugMemberFixture+FeatureTryouts.swift.
         if occurrencesByTeam[teamID] == nil {
-            let free = HomeDebugMemberFixture.occurrence()
+            let free = HomeDebugMemberFixture.ratingTryout()
             occurrencesByTeam[teamID] = [free]
             plansByTeam[teamID] = [HomeDebugMemberFixture.plan(for: free)]
             paymentMethodsByTeam[teamID] = []
-            rosterCache[free.id] = HomeDebugMemberFixture.roster()
+            rosterCache[free.id] = HomeDebugMemberFixture.ratingTryoutRoster()
             myEventStatus[free.id] = nil
             memberResponseByEvent[free.id] = .invited
         }
@@ -920,11 +922,11 @@ final class HomeStore {
             profileName: profileName
         )
         if occurrencesByTeam[paidMemberTeamID] == nil {
-            let paid = HomeDebugMemberFixture.paidMemberOccurrence()
+            let paid = HomeDebugMemberFixture.lineupTryout()
             occurrencesByTeam[paidMemberTeamID] = [paid]
             plansByTeam[paidMemberTeamID] = [HomeDebugMemberFixture.plan(for: paid)]
             paymentMethodsByTeam[paidMemberTeamID] = []
-            rosterCache[paid.id] = HomeDebugMemberFixture.paidMemberRoster(
+            rosterCache[paid.id] = HomeDebugMemberFixture.lineupTryoutRoster(
                 currentUserID: fixtureUserID,
                 profileName: profileName
             )
@@ -955,12 +957,12 @@ final class HomeStore {
             profileName: profileName
         )
 
+        // No upcoming exercise of its own any more; it keeps the past ones
+        // below (man of the match, payment review).
         if occurrencesByTeam[ownerTeamID] == nil {
-            let mine = HomeDebugMemberFixture.ownerOccurrence()
-            occurrencesByTeam[ownerTeamID] = [mine]
-            plansByTeam[ownerTeamID] = [HomeDebugMemberFixture.plan(for: mine)]
+            occurrencesByTeam[ownerTeamID] = []
+            plansByTeam[ownerTeamID] = []
             paymentMethodsByTeam[ownerTeamID] = []
-            rosterCache[mine.id] = HomeDebugMemberFixture.ownerRoster()
         }
 
         let awardExercise = HomeDebugMemberFixture.matchAwardOccurrence()
@@ -998,8 +1000,7 @@ final class HomeStore {
             HomeDebugMemberFixture.volleyTeam,
             fixtureUserID: fixtureUserID,
             occurrences: [
-                (HomeDebugMemberFixture.volleyOpenOccurrence(), HomeDebugMemberFixture.volleyOpenRoster()),
-                (HomeDebugMemberFixture.volleyLeagueOccurrence(), HomeDebugMemberFixture.volleyLeagueRoster()),
+                (HomeDebugMemberFixture.volleyRatingTryout(), HomeDebugMemberFixture.volleyOpenRoster()),
                 (HomeDebugMemberFixture.volleyPastOccurrence(), HomeDebugMemberFixture.volleyLeagueRoster())
             ]
         )
@@ -1007,8 +1008,7 @@ final class HomeStore {
             HomeDebugMemberFixture.basketTeam,
             fixtureUserID: fixtureUserID,
             occurrences: [
-                (HomeDebugMemberFixture.withOrganizerOpening(HomeDebugMemberFixture.basketOccurrence()),
-                 HomeDebugMemberFixture.basketRoster()),
+                (HomeDebugMemberFixture.reactionsTryout(), HomeDebugMemberFixture.basketRoster()),
                 (HomeDebugMemberFixture.basketPastOccurrence(), HomeDebugMemberFixture.basketRoster())
             ]
         )
@@ -1016,38 +1016,9 @@ final class HomeStore {
             HomeDebugMemberFixture.padelTeam,
             fixtureUserID: fixtureUserID,
             occurrences: [
-                (HomeDebugMemberFixture.withManualApproval(HomeDebugMemberFixture.padelOccurrence()),
-                 HomeDebugMemberFixture.padelRoster()),
                 (HomeDebugMemberFixture.padelPastOccurrence(), HomeDebugMemberFixture.padelRoster())
             ]
         )
-        if requestsByEvent[HomeDebugMemberFixture.padelEventID] == nil {
-            requestsByEvent[HomeDebugMemberFixture.padelEventID] = HomeDebugMemberFixture.organizerRequests
-        }
-
-        // Registration settings, seen from a member's seat.
-        for (team, occurrence, seated) in [
-            (HomeDebugMemberFixture.opensLaterTeam, HomeDebugMemberFixture.opensLaterOccurrence(), 0),
-            (HomeDebugMemberFixture.manualTeam, HomeDebugMemberFixture.manualOccurrence(), 6)
-        ] {
-            if !teams.contains(where: { $0.id == team.id }) {
-                teams.append(team)
-            }
-            ownerByTeam[team.id] = HomeDebugMemberFixture.organizerID
-            membersByTeam[team.id] = HomeDebugMemberFixture.memberTeamMembers(
-                currentUserID: fixtureUserID,
-                profileName: profileName
-            )
-            guard occurrencesByTeam[team.id] == nil else { continue }
-            occurrencesByTeam[team.id] = [occurrence]
-            plansByTeam[team.id] = [HomeDebugMemberFixture.plan(for: occurrence)]
-            rosterCache[occurrence.id] = HomeDebugMemberFixture.registrationRoster(count: seated)
-        }
-
-        if memberResponseRecordsByEvent[HomeDebugMemberFixture.ownerEventID] == nil {
-            memberResponseRecordsByEvent[HomeDebugMemberFixture.ownerEventID] =
-                HomeDebugMemberFixture.ownerDeclines()
-        }
 
         // Every fixture venue gets a pin in Riyadh, so the directions buttons
         // behave the way they do on a real exercise picked from the map.
