@@ -48,17 +48,43 @@ enum RatingTint {
 
 /// The colour this flow moves forward on, shared by its progress track and its
 /// primary button so they read as one motion.
-private let ratingForward = Color(red: 0.20, green: 0.47, blue: 0.96)
+let playerRatingActionTint = Color(red: 0.20, green: 0.47, blue: 0.96)
 
-/// The rating flow as its own surface: a half sheet over the player's sheet,
-/// fixed at that height and never scrolling. Every step is built to fit it, so
-/// the flow reads as one screen you answer rather than a page you hunt through
-/// — which is why it cannot share the player's sheet, that one grows and
-/// scrolls.
+/// One session shared by the card and the bottom sheet. The published
+/// summary stays untouched until the server accepts the submission.
+@MainActor @Observable
+final class PlayerRatingDraft: Identifiable {
+    let position: PlayerPosition
+    let hasCard: Bool
+    var scores: PlayerRatingScores
+    var stepIndex: Int {
+        didSet { furthestStep = max(furthestStep, stepIndex) }
+    }
+    private var furthestStep: Int
+    var isSubmitting = false
+
+    init(position: PlayerPosition, initial: PlayerRatingScores?, hasCard: Bool) {
+        self.position = position
+        self.hasCard = hasCard
+        scores = initial ?? .neutral
+        // With a card, editing starts on the first field with the rater's
+        // previous values in place. Keep the summary shortcut without a card.
+        let count = position.sport.attributes.count
+        stepIndex = initial != nil && !hasCard ? count : 0
+        furthestStep = initial == nil ? 0 : count
+    }
+
+    var attributes: [PlayerAttribute] { position.sport.attributes }
+    var attribute: PlayerAttribute? {
+        attributes.indices.contains(stepIndex) ? attributes[stepIndex] : nil
+    }
+    var overall: Int { scores.overall(for: position) }
+    var visibleAttributes: Set<PlayerAttribute> { Set(attributes.prefix(furthestStep + 1)) }
+}
+
 struct PlayerRatingSheet: View {
     let playerName: String
-    let position: PlayerPosition
-    var initial: PlayerRatingScores?
+    let draft: PlayerRatingDraft
     let submit: @MainActor (PlayerRatingScores) async throws -> SubmitRatingResult
     let onFinish: (PlayerRatingSummary) -> Void
 
@@ -68,78 +94,52 @@ struct PlayerRatingSheet: View {
         NavigationStack {
             PlayerRatingFlowView(
                 playerName: playerName,
-                position: position,
-                initial: initial,
-                submit: submit,
+                draft: draft,
+                submit: { try await submit($0) },
                 onFinish: onFinish
             )
             .padding(.horizontal, 20)
             .padding(.top, 4)
             .padding(.bottom, 12)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background {
+                if draft.hasCard {
+                    Color.black.opacity(0.06).ignoresSafeArea()
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    // Leaving the flow is a step back to the player's sheet
-                    // underneath, not out of the player altogether.
                     Button("إلغاء") { dismiss() }
                         .fontWeight(.semibold)
+                        .disabled(draft.isSubmitting)
                 }
             }
         }
         .environment(\.layoutDirection, .tamrin)
-        // One detent, no scroll view anywhere inside: the six steps and the
-        // summary are each sized to sit inside a half sheet.
         .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
+        // Keep the card bright. The parent blocks its own actions while editing.
+        .presentationBackgroundInteraction(draft.hasCard ? .enabled : .automatic)
+        .interactiveDismissDisabled(draft.isSubmitting)
     }
 }
 
-/// Rating a player, six attributes at a time, without ever leaving the player's
-/// sheet. One attribute fills the sheet at a time — a number that large is hard
-/// to answer carelessly — and the seventh screen is the Overall those six blend
-/// into, with every one of them still reachable for a second thought.
 struct PlayerRatingFlowView: View {
     let playerName: String
-    /// Decides the weights the Overall is blended with, so the number the rater
-    /// sees before submitting is the number the server will store.
-    let position: PlayerPosition
-    /// A previous rating by this rater, when they are revising one.
-    var initial: PlayerRatingScores?
+    let draft: PlayerRatingDraft
     let submit: @MainActor (PlayerRatingScores) async throws -> SubmitRatingResult
     let onFinish: (PlayerRatingSummary) -> Void
 
-    @State private var scores: PlayerRatingScores
-    @State private var stepIndex: Int
-    @State private var isSubmitting = false
     @State private var errorMessage: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(
-        playerName: String,
-        position: PlayerPosition,
-        initial: PlayerRatingScores? = nil,
-        submit: @escaping @MainActor (PlayerRatingScores) async throws -> SubmitRatingResult,
-        onFinish: @escaping (PlayerRatingSummary) -> Void
-    ) {
-        self.playerName = playerName
-        self.position = position
-        self.initial = initial
-        self.submit = submit
-        self.onFinish = onFinish
-        _scores = State(initialValue: initial ?? .neutral)
-        // Revising an existing rating opens on the summary: the rater already
-        // answered the six and is usually here to change one of them.
-        _stepIndex = State(initialValue: initial == nil ? 0 : Self.summaryIndex)
-    }
-
-    /// Every rated sport has six attributes, so the summary is always the seventh step.
-    private static var summaryIndex: Int { RatingSport.football.attributes.count }
-    private var attributes: [PlayerAttribute] { position.sport.attributes }
-
-    private var isSummary: Bool { stepIndex >= Self.summaryIndex }
-    private var attribute: PlayerAttribute? {
-        isSummary ? nil : attributes[stepIndex]
-    }
-    private var overall: Int { scores.overall(for: position) }
+    private var position: PlayerPosition { draft.position }
+    private var scores: PlayerRatingScores { draft.scores }
+    private var attributes: [PlayerAttribute] { draft.attributes }
+    private var stepIndex: Int { draft.stepIndex }
+    private var isSummary: Bool { draft.attribute == nil }
+    private var overall: Int { draft.overall }
+    private var isSubmitting: Bool { draft.isSubmitting }
 
     var body: some View {
         VStack(spacing: 12) {
@@ -148,7 +148,7 @@ struct PlayerRatingFlowView: View {
             // No scroll view anywhere in here: both steps are sized to fit the
             // half sheet, and each takes the room the sheet offers so the
             // primary button stays on its bottom edge.
-            if let attribute {
+            if let attribute = draft.attribute {
                 attributeStep(attribute)
                     .frame(maxHeight: .infinity)
             } else {
@@ -166,7 +166,8 @@ struct PlayerRatingFlowView: View {
 
             controls
         }
-        .animation(.smooth(duration: 0.28), value: stepIndex)
+        .disabled(isSubmitting)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.32), value: stepIndex)
         .animation(.smooth(duration: 0.25), value: errorMessage)
     }
 
@@ -228,10 +229,15 @@ struct PlayerRatingFlowView: View {
             RatingRuler(
                 value: Binding(
                     get: { scores[attribute] },
-                    set: { scores[attribute] = $0 }
+                    set: { value in
+                        guard draft.attribute == attribute else { return }
+                        draft.scores[attribute] = value
+                    }
                 ),
                 label: attribute.title
             )
+            // A decelerating ruler must never write into the next criterion.
+            .id(attribute)
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 14)
@@ -265,7 +271,7 @@ struct PlayerRatingFlowView: View {
 
             AttributeGrid(scores: scores, sport: position.sport, onSelect: { attribute in
                 Haptics.selection()
-                stepIndex = attributes.firstIndex(of: attribute) ?? 0
+                draft.stepIndex = attributes.firstIndex(of: attribute) ?? 0
             })
 
             Label(
@@ -291,7 +297,7 @@ struct PlayerRatingFlowView: View {
                 // produced a ball taller than the primary beside it.
                 Button {
                     Haptics.selection()
-                    stepIndex -= 1
+                    draft.stepIndex -= 1
                 } label: {
                     Image(systemName: "chevron.backward")
                         .font(.system(size: 15, weight: .semibold))
@@ -315,7 +321,7 @@ struct PlayerRatingFlowView: View {
                 .frame(maxWidth: .infinity)
             }
             // Blue: the same forward motion the registration flow uses.
-            .tamrinPrimaryAction(tint: ratingForward)
+            .tamrinPrimaryAction(tint: playerRatingActionTint)
             .disabled(isSubmitting)
         }
     }
@@ -329,16 +335,16 @@ struct PlayerRatingFlowView: View {
     private func advance() {
         guard !isSubmitting else { return }
         if isSummary {
+            draft.isSubmitting = true
             Task { await send() }
         } else {
             Haptics.impact(.light)
-            stepIndex += 1
+            draft.stepIndex += 1
         }
     }
 
     @MainActor
     private func send() async {
-        isSubmitting = true
         errorMessage = nil
         do {
             switch try await submit(scores) {
@@ -358,7 +364,7 @@ struct PlayerRatingFlowView: View {
             Haptics.error()
             errorMessage = ServerErrorMessage.arabic(for: error)
         }
-        isSubmitting = false
+        draft.isSubmitting = false
     }
 }
 
@@ -374,7 +380,7 @@ private struct StepTrack: View {
         HStack(spacing: 5) {
             ForEach(0..<total, id: \.self) { index in
                 Capsule()
-                    .fill(index <= current ? ratingForward : Color.primary.opacity(0.12))
+                    .fill(index <= current ? playerRatingActionTint : Color.primary.opacity(0.12))
                     .frame(height: 5)
             }
         }
@@ -503,7 +509,7 @@ struct RatingRuler: View {
 #Preview {
     PlayerRatingFlowView(
         playerName: "أبو صقر",
-        position: .midfielder,
+        draft: PlayerRatingDraft(position: .midfielder, initial: nil, hasCard: false),
         submit: { _ in .isSelf },
         onFinish: { _ in }
     )

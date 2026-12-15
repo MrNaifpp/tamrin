@@ -15,6 +15,7 @@ enum AuthScreen: Hashable {
 }
 
 struct ContentView: View {
+    var isLaunching = false
     @StateObject private var appState = AppState()
     @StateObject private var updateGate = AppUpdateGate()
     #if DEBUG
@@ -94,6 +95,9 @@ struct ContentView: View {
                     // Designer Home feed, now wired to Supabase via HomeStore
                     // (workspaces / events / participants / profile).
                     DesignerHomeView(appState: appState)
+                        .environment(\.canPromptForNotifications,
+                                     !isLaunching && updateGate.required == nil
+                                     && appState.deepLinkJoinCode == nil && appState.deepLinkEventId == nil)
                 } else {
                     NavigationStack(path: $authPath) {
                         LoginOnbord(vm: appState.authVM, onNavigateToLogin: { authPath.append(AuthScreen.login) })

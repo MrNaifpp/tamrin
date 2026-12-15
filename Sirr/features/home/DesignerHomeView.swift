@@ -28,6 +28,7 @@ struct DesignerHomeView: View {
     /// It announces something new, and an announcement waits for nobody to go
     /// looking for it.
     @State private var showRatingOnboarding = false
+    @State private var readyForNotifications = false
     @State private var scrolledID: UUID?
     /// `scrolledID` follows the live scroll target. The heavier group state
     /// (header team and store focus) follows this settled value only after
@@ -334,14 +335,12 @@ struct DesignerHomeView: View {
         // Presented from out here, not from inside the NavigationStack. Three
         // `fullScreenCover`s stacked on the same view is one more than SwiftUI
         // reliably honours — the third simply never opened.
-        .fullScreenCover(isPresented: $showRatingOnboarding) {
-            RatingOnboardingSheet {
-                showRatingOnboarding = false
-                // Now, with the page out of the way — the ask it was holding
-                // back still has to happen.
-                Task { await requestPushAuthorization() }
-            }
+        .fullScreenCover(isPresented: $showRatingOnboarding, onDismiss: {
+            readyForNotifications = true
+        }) {
+            RatingOnboardingSheet { showRatingOnboarding = false }
         }
+        .modifier(HomeNotificationPrompt(ready: canPresentNotificationPrompt))
         .task {
             guard !booted else { return }
             feed.onSelectWorkspace = { appState.currentWorkspaceId = $0 }
@@ -355,14 +354,7 @@ struct DesignerHomeView: View {
             let introducesRating = !RatingOnboarding.hasSeen && !feed.teams.isEmpty
             if introducesRating { showRatingOnboarding = true }
             await openDeepLinkedEventIfNeeded()
-            // The system's notification prompt waits for the introduction to
-            // finish. Both want the screen at the same moment on the launch
-            // after an update, and the prompt is the one that wins — it lands
-            // on top of the page the person is still reading, and it is the
-            // question they are least prepared to answer there.
-            if !introducesRating {
-                await requestPushAuthorization()
-            }
+            if !introducesRating { readyForNotifications = true }
         }
         .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { now in
             scheduleClock = now
@@ -943,10 +935,10 @@ struct DesignerHomeView: View {
         }
     }
 
-    /// Asked once, on first Home load — so it does not depend on completing a
-    /// paid registration to ever be requested.
-    private func requestPushAuthorization() async {
-        await PushManager.shared.requestAuthorizationAndRegister()
+    private var canPresentNotificationPrompt: Bool {
+        readyForNotifications && selected == nil && actionError == nil
+            && !showProfile && !showPlanDetails && !showCreateTeam && !showJoinTeam
+            && !showQuickAdd && pendingQuickAddDestination == nil && declineOccurrence == nil
     }
 
     private func focusShelfItem(_ id: UUID) {

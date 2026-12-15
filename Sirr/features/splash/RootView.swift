@@ -10,7 +10,7 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
-            ContentView()
+            ContentView(isLaunching: showSplash)
                 .opacity(showSplash ? 0 : 1)
 
             if showSplash {

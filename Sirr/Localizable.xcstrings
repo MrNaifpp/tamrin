@@ -5266,6 +5266,16 @@
     "تحديد الكل" : {
 
     },
+    "تفعيل التنبيهات" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enable notifications"
+          }
+        }
+      }
+    },
     "تُحذف المناسبة وجميع المشاركين نهائيًا. لا يمكن التراجع عن هذا الإجراء." : {
       "localizations" : {
         "en" : {
@@ -9578,6 +9588,16 @@
         }
       }
     },
+    "لا يفوتك التمرين" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Never miss a session"
+          }
+        }
+      }
+    },
     "لا يمكن إزالة منظّم التمرين من قائمته." : {
       "localizations" : {
         "en" : {
@@ -11209,6 +11229,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copy"
+          }
+        }
+      }
+    },
+    "ننبّهك إذا فتح التسجيل وقبل موعد التمرين." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Get a heads-up when registration opens and a reminder before your session."
           }
         }
       }
