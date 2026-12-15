@@ -11,10 +11,14 @@ struct PlayerCardView: View {
     let scores: PlayerRatingScores
     var portrait: Image?
     var showsScores: Bool = true
+    var blursScores: Bool = false
     var change: PlayerRatingChange? = nil
     /// Optional normalized placement for a cutout source; saved portraits
     /// already contain the full canvas and keep the default behavior.
     var portraitRect: CGRect? = nil
+
+    /// Only set on the live card in the player sheet.
+    var draft: PlayerRatingDraft? = nil
 
     static let designSize = CGSize(width: 370.8218078613281, height: 509.8800048828125)
     static let aspectRatio = designSize.width / designSize.height
@@ -73,7 +77,7 @@ struct PlayerCardView: View {
 
     private var header: some View {
         ZStack(alignment: .topLeading) {
-            Text(showsScores ? overall.tamrinNumber : "—")
+            Text(showsScores && draft?.attribute == nil ? overall.tamrinNumber : "—")
                 .font(Self.font("IBMPlexSansArabic-Medium", size: 69.529))
                 .foregroundStyle(Color(hex: 0xAA9252).opacity(0.65)
                     .shadow(.inner(color: .black.opacity(0.25), radius: 4.635272979736328 / 2,
@@ -81,6 +85,7 @@ struct PlayerCardView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .frame(width: 84, height: 104, alignment: .trailing)
+                .modifier(ScorePrivacy(locked: blursScores, radius: 12))
                 .offset(x: 28.969703674316406, y: 12.748406410217285)
 
             if let change {
@@ -146,13 +151,15 @@ struct PlayerCardView: View {
                 .blur(radius: 46.353)
                 .offset(y: -Self.panelTop)
             Color(white: 0.9895344972610474).opacity(0.8)
-            HStack(alignment: .top, spacing: 55.62327575683594) {
+            HStack(alignment: .top, spacing: Self.columnSpacing) {
                 let columns = Self.statColumns(for: sport)
-                statColumn(columns[0].0, columns[0].1, width: 67, alignment: .trailing)
-                statColumn(columns[1].0, columns[1].1, width: 51, alignment: .center)
-                statColumn(columns[2].0, columns[2].1, width: 50, alignment: .center)
+                ForEach(columns.indices, id: \.self) { index in
+                    statColumn(columns[index].0, columns[index].1,
+                               width: Self.columnWidths[index],
+                               alignment: index == 0 ? .trailing : .center)
+                }
             }
-            .offset(x: 45.20746994018555, y: 27.071353912353516)
+            .offset(x: Self.gridOrigin.x, y: Self.gridOrigin.y)
         }
         .frame(width: Self.designSize.width, height: Self.panelHeight, alignment: .topLeading)
         .clipShape(panelShape)
@@ -163,27 +170,70 @@ struct PlayerCardView: View {
         }
     }
 
+    private static let gridOrigin = CGPoint(x: 45.20747, y: 27.07135)
+    private static let columnWidths: [CGFloat] = [67, 51, 50]
+    private static let columnSpacing: CGFloat = 55.62328
+    private static let rowSpacing: CGFloat = 23.17636
+    private static let labelHeight: CGFloat = 28
+    private static let numberHeight: CGFloat = 33
+    private static let labelSpacing: CGFloat = 4.63527
+
+    /// Use the artwork's actual columns, not the step number. Blocking and
+    /// serving, for example, are visited in a different order on the card.
+    static func center(of attribute: PlayerAttribute) -> CGPoint? {
+        let columns = statColumns(for: attribute.sport)
+        guard let index = columns.firstIndex(where: { $0.0 == attribute || $0.1 == attribute }) else { return nil }
+        let height = labelHeight + labelSpacing + numberHeight
+        let x = gridOrigin.x + columnWidths.prefix(index).reduce(0, +)
+            + CGFloat(index) * columnSpacing + columnWidths[index] / 2
+        let y = panelTop + gridOrigin.y + height / 2
+            + (columns[index].0 == attribute ? 0 : height + rowSpacing)
+        return CGPoint(x: x, y: y)
+    }
+
     private func statColumn(_ top: PlayerAttribute, _ bottom: PlayerAttribute,
                             width: CGFloat, alignment: HorizontalAlignment) -> some View {
-        VStack(alignment: alignment, spacing: 23.17636) {
-            stat(top)
-            stat(bottom)
+        VStack(alignment: alignment, spacing: Self.rowSpacing) {
+            stat(top).frame(width: draft == nil ? nil : width)
+            stat(bottom).frame(width: draft == nil ? nil : width)
         }
         .frame(width: width)
     }
 
     private func stat(_ attribute: PlayerAttribute) -> some View {
-        VStack(spacing: 4.63527297973633) {
+        let focused = draft?.attribute == attribute
+        let visible = draft?.visibleAttributes.contains(attribute) ?? showsScores
+        let score = scores[attribute]
+        return VStack(spacing: Self.labelSpacing) {
             Text(Self.label(attribute))
                 .font(Self.font("TheYearofHandicrafts-Regular", size: 18.541))
                 .foregroundStyle(.black.opacity(0.4))
                 .fixedSize()
-                .frame(height: 28)
-            Text(showsScores ? scores[attribute].tamrinNumber : "—")
+                .frame(height: Self.labelHeight)
+            Text(visible ? score.tamrinNumber : "—")
                 .font(Self.font("IBMPlexSansArabic-SemiBold", size: 27.812))
                 .foregroundStyle(.black.opacity(0.75))
                 .fixedSize()
-                .frame(height: 33)
+                .frame(height: Self.numberHeight)
+                .contentTransition(.numericText(value: Double(score)))
+                .modifier(ScorePrivacy(locked: blursScores, radius: 7))
+                .animation(focused ? .smooth(duration: 0.20) : nil, value: score)
+        }
+        .opacity(draft?.attribute == nil || focused ? 1 : 0.48)
+    }
+
+    /// A separate branch keeps the group average blurred throughout the
+    /// transition to and from the rater's own editable numbers.
+    private struct ScorePrivacy: ViewModifier {
+        let locked: Bool
+        let radius: CGFloat
+
+        func body(content: Content) -> some View {
+            if locked {
+                content.blur(radius: radius).accessibilityHidden(true)
+            } else {
+                content
+            }
         }
     }
 

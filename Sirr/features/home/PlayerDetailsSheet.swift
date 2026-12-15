@@ -59,7 +59,8 @@ struct PlayerDetailsSheet: View {
     @State private var rating: PlayerRatingSummary?
     @State private var isLoadingRating = true
     @State private var ratingLoadFailed = false
-    @State private var isRatingFlowOpen = false
+    @State private var draft: PlayerRatingDraft?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Shown once, ahead of the first rating anyone gives.
     ///
     /// A wrong mental model here produces wrong numbers rather than a confused
@@ -148,69 +149,70 @@ struct PlayerDetailsSheet: View {
         return String(format: "%02d:%02d", total / 60, total % 60)
     }
 
+    private var cardPortrait: UIImage? {
+        PlayerCardLibrary.shared.portrait(for: member.userId) ?? remoteCard
+    }
+
+    private var editingCard: Bool { draft?.hasCard == true }
+
     var body: some View {
         NavigationStack {
-            details
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-                .padding(.bottom, 20)
-                .frame(maxWidth: .infinity)
-                .scrollableSheetContent()
-                .frame(maxHeight: .infinity, alignment: .top)
-                .background(Color.clear)
+            GeometryReader { viewport in
+                ScrollView {
+                    details(in: viewport.size)
+                        .padding(.horizontal, 20)
+                        .padding(.top, 8)
+                        .padding(.bottom, 20)
+                        .frame(maxWidth: .infinity)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollDisabled(editingCard)
+                .scrollClipDisabled()
+                .coordinateSpace(name: "player-details-viewport")
+                // Retain the bar's layout while its action fades out. Removing
+                // the bar would shift the card before the zoom starts.
+                .toolbar(.visible, for: .navigationBar)
+                .toolbarBackground(editingCard ? .hidden : .automatic, for: .navigationBar)
                 .animation(.smooth(duration: 0.3), value: justSent)
                 .animation(.smooth(duration: 0.28), value: errorMessage)
                 .animation(.smooth(duration: 0.3), value: rating?.ratingsCount)
                 .onReceive(ticker) { now = $0 }
                 .task { await fetchRating() }
+                .task(id: member.playerCardURL) {
+                    guard PlayerCardLibrary.shared.portrait(for: member.userId) == nil,
+                          let raw = member.playerCardURL, let url = URL(string: raw) else { return }
+                    let image = await RemoteCardImage.image(for: url)
+                    guard !Task.isCancelled else { return }
+                    withAnimation(.smooth(duration: 0.32)) { remoteCard = image }
+                }
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("تم") { dismiss() }
-                            .fontWeight(.semibold)
+                    if !editingCard {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("تم") { dismiss() }
+                                .fontWeight(.semibold)
+                        }
                     }
                 }
-        }
-        .environment(\.layoutDirection, .tamrin)
-        // The system's own half sheet, left entirely to the system: at a
-        // non-large detent iOS insets it from the screen edges and paints its
-        // own translucent material. Overriding the presentation background —
-        // which `fittedSheet` does — is what flattened it into an opaque panel
-        // spanning the full width.
-        // Opens at half and pulls up to full: a player's details run longer
-        // than a half sheet once the money and the rating panel are both on it.
-        // Left at the system's default content interaction — `.scrolls` gave
-        // the scroll view first claim on an upward drag, so pulling the sheet
-        // open did nothing and only the grabber could resize it.
-        // Opens full rather than at half. Everything worth reading here — the
-        // player, the rating panel, the money — sits below the fold at the
-        // medium detent, so opening there showed the header and asked for a
-        // drag before the sheet said anything. Both detents stay: pulling it
-        // back down is still allowed, it is just no longer where it starts.
-        .presentationDetents([.medium, .large], selection: $detent)
-        .presentationDragIndicator(.visible)
-        // The rating flow is its own sheet on top of this one, not a second
-        // face of it: it is a fixed half sheet that never scrolls, while this
-        // one scrolls and expands. One surface could not be both.
-        // Full screen, not a sheet: the first card plays the feature running,
-        // and a clip in a half sheet is a thumbnail.
-        .fullScreenCover(isPresented: $isRatingOnboardingOpen) {
-            RatingOnboardingSheet {
-                isRatingOnboardingOpen = false
-                // Straight into the thing it just explained, rather than back
-                // to the button to press again.
-                isRatingFlowOpen = true
             }
         }
-        .sheet(isPresented: $isRatingFlowOpen) {
-            if let submitRating, let ratingPosition {
+        .allowsHitTesting(!editingCard)
+        .accessibilityHidden(editingCard)
+        .interactiveDismissDisabled(editingCard)
+        .environment(\.layoutDirection, .tamrin)
+        .presentationDetents(editingCard ? [.large] : [.medium, .large], selection: $detent)
+        .presentationDragIndicator(editingCard ? .hidden : .visible)
+        .fullScreenCover(isPresented: $isRatingOnboardingOpen, onDismiss: beginRating) {
+            RatingOnboardingSheet { isRatingOnboardingOpen = false }
+        }
+        .sheet(item: $draft) { session in
+            if let submitRating {
                 PlayerRatingSheet(
                     playerName: member.name,
-                    position: ratingPosition,
-                    initial: rating?.mine,
-                    submit: submitRating,
+                    draft: session,
+                    submit: { try await submitRating($0) },
                     onFinish: { summary in
                         rating = summary
-                        isRatingFlowOpen = false
+                        draft = nil
                     }
                 )
             }
@@ -219,20 +221,47 @@ struct PlayerDetailsSheet: View {
 
     private func openRating() {
         if RatingOnboarding.hasSeen {
-            isRatingFlowOpen = true
+            beginRating()
         } else {
             isRatingOnboardingOpen = true
         }
     }
 
+    private func beginRating() {
+        guard let ratingPosition, canSubmitRating else { return }
+        let hasCard = cardPortrait != nil
+        if hasCard { detent = .large }
+        draft = PlayerRatingDraft(position: ratingPosition, initial: rating?.mine, hasCard: hasCard)
+    }
+
     // MARK: - Details
 
-    private var details: some View {
+    private func details(in viewport: CGSize) -> some View {
         VStack(spacing: 22) {
-            identity
+            if let portrait = cardPortrait {
+                ratingCard(portrait, viewport: viewport)
+            } else {
+                identity
+            }
 
-            if canViewRating { ratingPanel }
+            VStack(spacing: 22) {
+                if canViewRating {
+                    if cardPortrait != nil {
+                        cardRatingActions
+                    } else {
+                        ratingPanel
+                    }
+                }
 
+                additionalDetails
+            }
+            .opacity(editingCard ? 0 : 1)
+            .animation(.easeOut(duration: 0.2), value: editingCard)
+        }
+    }
+
+    private var additionalDetails: some View {
+        VStack(spacing: 22) {
             facts
 
             if let errorMessage {
@@ -253,55 +282,100 @@ struct PlayerDetailsSheet: View {
 
     // MARK: - Identity
 
-    /// The photo, with the player's position pinned to its lower edge the way
-    /// a squad list marks a shirt, then the name.
     private var identity: some View {
         VStack(spacing: 10) {
-            if let portrait = PlayerCardLibrary.shared.portrait(for: member.userId) {
-                PlayerCardThumbnail(
-                    name: member.name,
-                    position: positionText,
-                    overall: rating?.averageOverall ?? LineupStrength.neutral,
-                    scores: rating?.average ?? .neutral,
-                    portrait: portrait,
-                    showsScores: revealsRating,
-                    change: rating?.change
-                )
-            } else if let remoteCard {
-                // A teammate's card lives on the server; my own is on my phone.
-                PlayerCardThumbnail(
-                    name: member.name,
-                    position: positionText,
-                    overall: rating?.averageOverall ?? LineupStrength.neutral,
-                    scores: rating?.average ?? .neutral,
-                    portrait: remoteCard,
-                    showsScores: revealsRating,
-                    change: rating?.change
-                )
-            } else {
-                PlayerPortrait(
-                    name: member.name,
-                    avatarData: avatarImageData,
-                    avatarUrl: member.avatarUrl
-                )
-            }
-
+            PlayerPortrait(name: member.name, avatarData: avatarImageData, avatarUrl: member.avatarUrl)
             Text(member.name)
                 .font(TamrinFont.font(size: 24, weight: .bold))
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.7)
-
             if !positionText.isEmpty {
                 PositionTag(position: positionText)
             }
         }
-        .task(id: member.playerCardURL) {
-            guard PlayerCardLibrary.shared.portrait(for: member.userId) == nil,
-                  let raw = member.playerCardURL, let url = URL(string: raw) else { return }
-            remoteCard = await RemoteCardImage.image(for: url)
-        }
         .frame(maxWidth: .infinity)
+    }
+
+    /// The same artwork stays mounted as the ruler appears. Its unscaled
+    /// frame remains in the scroll view, so closing restores the scroll position.
+    private func ratingCard(_ portrait: UIImage, viewport: CGSize) -> some View {
+        let session = editingCard ? draft : nil
+        let hasAverage = rating?.isUnrated == false && rating?.average != nil && rating?.averageOverall != nil
+        let width = min(360, max(1, viewport.width - 40))
+        let size = PlayerCardView.designSize
+        return GeometryReader { slot in
+            let origin = slot.frame(in: .named("player-details-viewport")).minY
+            // Reserve room for the system medium sheet and its top margin.
+            let visibleHeight = max(1, viewport.height * 0.43)
+            let focus = reduceMotion ? nil : session?.attribute
+            let target = focus.flatMap { PlayerCardView.center(of: $0) }
+                ?? CGPoint(x: size.width / 2, y: size.height / 2)
+            let fit = width / size.width
+            let overview = min(fit, (max(1, visibleHeight - 16)) / size.height)
+            let zoom = min(2.35, viewport.width / 185, visibleHeight / 120)
+            let scale = session == nil ? fit : (focus == nil ? overview : zoom)
+            // Let the card occupy the space vacated by the Done button,
+            // leaving clearance above the sheet's drag indicator on small phones.
+            let centerY = session == nil ? slot.size.height / 2 : visibleHeight / 2 - origin - 32
+            PlayerCardView(
+                name: member.name, position: positionText,
+                overall: session?.overall ?? rating?.averageOverall ?? LineupStrength.neutral,
+                scores: session?.scores ?? rating?.average ?? .neutral,
+                portrait: Image(uiImage: portrait),
+                showsScores: session != nil || hasAverage,
+                blursScores: session == nil && hasAverage && !revealsRating,
+                change: session == nil && hasAverage && revealsRating ? rating?.change : nil,
+                draft: session
+            )
+            .frame(width: size.width, height: size.height)
+            .scaleEffect(scale)
+            .position(x: slot.size.width / 2 + (size.width / 2 - target.x) * scale,
+                      y: centerY + (size.height / 2 - target.y) * scale)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.54, extraBounce: 0.04), value: session?.stepIndex)
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .frame(width: width, height: width / PlayerCardView.aspectRatio)
+    }
+
+    @ViewBuilder
+    private var cardRatingActions: some View {
+        let loading = isLoadingRating && rating == nil
+        let hasRated = rating?.hasRated == true
+        VStack(spacing: 12) {
+            if canSubmitRating, ratingPosition != nil {
+                Button(action: openRating) {
+                    Label(hasRated ? String(localized: "عدّل تقييمك") : String(localized: "قيّم اللاعب"),
+                          systemImage: hasRated ? "slider.horizontal.3" : "star.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .tamrinPrimaryAction(tint: playerRatingActionTint)
+                .disabled(loading)
+            }
+
+            if revealsRating, let rating, let overall = rating.averageOverall {
+                HStack(spacing: 8) {
+                    Text(RatingBand.label(for: overall))
+                    Text("من \(rating.ratingsCount.ratingsCounted)")
+                    if let mine = rating.myOverall {
+                        Text("تقييمك: \(mine.tamrinNumber)")
+                    }
+                }
+                .font(TamrinFont.font(size: 14, weight: .medium))
+                .foregroundStyle(.secondary)
+            } else {
+                LockedRatingPanel(
+                    isUnrated: rating?.isUnrated ?? true,
+                    ratersCount: rating?.ratingsCount ?? 0,
+                    hasRated: hasRated,
+                    isLoading: loading,
+                    loadFailed: ratingLoadFailed,
+                    canSubmit: canSubmitRating,
+                    positionRequired: canSubmitRating && ratingPosition == nil,
+                    captionOnly: true
+                )
+            }
+        }
     }
 
     // MARK: - Rating
@@ -590,8 +664,20 @@ private struct LockedRatingPanel: View {
     let canSubmit: Bool
     let positionRequired: Bool
     var onRate: (() -> Void)?
+    var captionOnly = false
 
     var body: some View {
+        if captionOnly {
+            Text(caption)
+                .font(TamrinFont.font(size: 14, weight: .regular))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        } else {
+            panel
+        }
+    }
+
+    private var panel: some View {
         VStack(spacing: 14) {
             HStack(spacing: 14) {
                 VStack(spacing: 0) {
