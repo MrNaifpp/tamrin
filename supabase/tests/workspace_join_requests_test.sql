@@ -117,9 +117,12 @@ begin
      or not public.is_workspace_member(v_open_ws, FAHD) then
     raise exception 'FAIL: the open join answered %', v_result;
   end if;
+  -- No request. Since 20261217100000 the owner hears about the join, once.
   if exists (select 1 from public.workspace_join_requests where workspace_id = v_open_ws)
-     or exists (select 1 from public.push_outbox where workspace_id = v_open_ws) then
-    raise exception 'FAIL: an open join left a request or a push behind';
+     or pg_temp.join_pushes(v_open_ws, O, 'member_joined_workspace') <> 1
+     or exists (select 1 from public.push_outbox
+                where workspace_id = v_open_ws and type <> 'member_joined_workspace') then
+    raise exception 'FAIL: an open join left a request behind, or did not tell the owner once';
   end if;
 
   -- -------------------------------------------------------------------

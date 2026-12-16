@@ -94,12 +94,22 @@ Deno.serve(async (req) => {
     workspaceName = workspace?.name ?? null;
   }
 
+  // 4d. The reserve player who took a withdrawn seat (member_declined,
+  // seat_refilled since 20261217100000).
+  let subjectName: string | null = null;
+  if (row.subject_id) {
+    const { data: subject } = await admin
+      .from("users").select("name").eq("user_id", row.subject_id).single();
+    subjectName = subject?.name ?? null;
+  }
+
   // 5. Copy.
   const copy = copyFor(row.type, eventName, {
     actorName,
     guestCount: row.guest_count ?? null,
     fillPct: row.fill_pct ?? null,
     workspaceName,
+    subjectName,
   });
   if (!copy) return await fail(`no copy for type ${row.type}`);
 

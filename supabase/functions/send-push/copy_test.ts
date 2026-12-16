@@ -435,3 +435,34 @@ Deno.test("the rating pushes carry no em dash and no «تم»", () => {
     }
   }
 });
+
+// 20261217100000: the four roster pushes Faris's PR left out.
+
+Deno.test("member_declined names the member and who took the seat", () => {
+  const plain = copyFor("member_declined", "تمرين الخميس", { actorName: "أحمد" });
+  assertEquals(plain?.body, "أحمد اعتذر عن تمرين الخميس.");
+  const swapped = copyFor("member_declined", "تمرين الخميس", {
+    actorName: "أحمد",
+    subjectName: "سالم",
+  });
+  assertEquals(swapped?.body, "أحمد اعتذر عن تمرين الخميس، ودخل مكانه سالم من الاحتياط.");
+});
+
+Deno.test("member_declined without an actor keeps the old wording", () => {
+  const c = copyFor("member_declined", "تمرين الخميس", {});
+  assertEquals(c?.body, "اعتذر أحد اللاعبين عن تمرين الخميس، افتح التمرين لمراجعة القائمة.");
+});
+
+Deno.test("seat_refilled says who left and who came in", () => {
+  const c = copyFor("seat_refilled", "تمرين الخميس", { actorName: "أحمد", subjectName: "سالم" });
+  assertEquals(c?.title, "تغيير في القائمة 🔁");
+  assertEquals(c?.body, "أحمد اعتذر عن تمرين الخميس، ودخل مكانه سالم من الاحتياط.");
+});
+
+Deno.test("member_joined_workspace names the player and the group", () => {
+  const c = copyFor("member_joined_workspace", "", { actorName: "فهد", workspaceName: "شباب الحي" });
+  assertEquals(c?.title, "عضو جديد 👋");
+  assertEquals(c?.body, "فهد انضم إلى شباب الحي.");
+  const noGroup = copyFor("member_joined_workspace", "", { actorName: "فهد" });
+  assertEquals(noGroup?.body, "فهد انضم إلى مجموعتك.");
+});

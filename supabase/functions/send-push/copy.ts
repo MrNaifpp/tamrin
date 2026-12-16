@@ -138,10 +138,37 @@ export function copyFor(
         title: "لاعب اعتذر، أنت في القائمة✨",
         body: `انضممت إلى القائمة الرئيسية في ${eventName}. لا تنسَ تدفع القطة 💳`,
       };
-    case "member_declined":
+    // Named since 20261217100000, with the reserve player who took the seat
+    // when one did. Older rows carry no actor and keep the old wording.
+    case "member_declined": {
+      const name = details.actorName?.trim();
+      if (!name) {
+        return {
+          title: "اعتذر لاعب 🏳️",
+          body: `اعتذر أحد اللاعبين عن ${eventName}، افتح التمرين لمراجعة القائمة.`,
+        };
+      }
+      const sub = details.subjectName?.trim();
       return {
         title: "اعتذر لاعب 🏳️",
-        body: `اعتذر أحد اللاعبين عن ${eventName}، افتح التمرين لمراجعة القائمة.`,
+        body: sub
+          ? `${name} اعتذر عن ${eventName}، ودخل مكانه ${sub} من الاحتياط.`
+          : `${name} اعتذر عن ${eventName}.`,
+      };
+    }
+    // To the players already seated, when the reserve list filled a full
+    // exercise straight back up (20261217100000).
+    case "seat_refilled":
+      return {
+        title: "تغيير في القائمة 🔁",
+        body: `${playerName(details)} اعتذر عن ${eventName}، ودخل مكانه ${details.subjectName?.trim() || "لاعب"} من الاحتياط.`,
+      };
+    // To the owner, when somebody joins an open group through its link
+    // (20261217100000). Approval groups send workspace_join_requested instead.
+    case "member_joined_workspace":
+      return {
+        title: "عضو جديد 👋",
+        body: `${playerName(details)} انضم إلى ${groupName(details) || "مجموعتك"}.`,
       };
     // A reserve place is not a seat, so it is not a «تسجيل جديد»: the
     // organizer watches the queue grow without mistaking it for a registration.
@@ -248,6 +275,8 @@ export type CopyDetails = {
   fillPct?: number | null;
   // The group, for the pushes about joining it rather than an exercise.
   workspaceName?: string | null;
+  // The reserve player who took a withdrawn seat.
+  subjectName?: string | null;
 };
 
 // A profile with no name still reads as a sentence.

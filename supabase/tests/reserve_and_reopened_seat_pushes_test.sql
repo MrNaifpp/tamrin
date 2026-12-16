@@ -237,10 +237,12 @@ begin
     raise exception 'FAIL: seat_reopened carried a name';
   end if;
 
-  -- The mark is only read. A withdrawal must not re-arm «اكتمل العدد».
+  -- Since 20261217100000 a seat left free re-arms «اكتمل العدد» at commit
+  -- (the set constraints above): the mark drops to 75 after seat_reopened
+  -- has read it.
   select fill_notified_pct into v_mark from public.events where id = v_small;
-  if v_mark <> 100 then
-    raise exception 'FAIL: a withdrawal moved the fill mark to %', v_mark;
+  if v_mark <> 75 then
+    raise exception 'FAIL: a freed seat left the fill mark at %', v_mark;
   end if;
 
   -- -------------------------------------------------------------------
@@ -292,7 +294,7 @@ begin
   end if;
 
   -- 9. It fills again and empties again: the same words go out again, and
-  --    «اكتمل العدد» does not.
+  --    since 20261217100000 so does «اكتمل العدد».
   v_count := pg_temp.kind(v_four, 'event_full');
   perform pg_temp.set_auth(A);
   v_result := public.register_event_seat(p_event_id => v_four);
@@ -303,8 +305,9 @@ begin
   set constraints all immediate;
   set constraints all deferred;
 
-  if pg_temp.kind(v_four, 'event_full') <> v_count then
-    raise exception 'FAIL: refilling announced «اكتمل العدد» a second time';
+  -- kind() counts one row per member, so: more rows than before.
+  if pg_temp.kind(v_four, 'event_full') <= v_count then
+    raise exception 'FAIL: refilling did not announce «اكتمل العدد» again';
   end if;
 
   perform pg_temp.set_auth(C);
