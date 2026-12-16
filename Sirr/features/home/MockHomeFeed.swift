@@ -397,8 +397,20 @@ final class HomeStore {
     @ObservationIgnored var scheduleArtworkDecks: [UUID: ScheduleArtworkDeck] = [:]
     var plansByTeam: [UUID: [FeedPlan]] = [:]
     var membersByTeam: [UUID: [FeedTeamMember]] = [:]
+    /// Joining by the admin's approval (HomeStore+JoinRequests.swift). Keyed
+    /// by group rather than hung on FeedTeam: `teams` is rebuilt on every
+    /// workspace load, and a field on the team would be wiped each time.
+    var joinPolicyByTeam: [UUID: GroupJoinPolicy] = [:]
+    /// The admin's list, once it has been read.
+    var joinRequestsByTeam: [UUID: [FeedJoinRequest]] = [:]
+    /// How many are waiting, as the group itself reports it. Arrives with the
+    /// workspaces, so the dot can show before any list is read.
+    var pendingJoinCountByTeam: [UUID: Int] = [:]
     var profileName: String = ""
     var playerPosition: String = ""
+    /// Where I am from, as I put it on my profile. Also kept on the device, so
+    /// it survives without a server (previews, the demo fixtures, offline).
+    var hometown: Hometown? = HomeStore.cachedHometown
     /// Sports I added on my profile and my position in each. Football's
     /// position also lives in `playerPosition`; see `HomeStore+Sports`.
     var mySports: [MySport] = []
@@ -490,6 +502,7 @@ final class HomeStore {
             || teamID == HomeDebugMemberFixture.padelTeamID
             || teamID == HomeDebugMemberFixture.opensLaterTeamID
             || teamID == HomeDebugMemberFixture.manualTeamID
+            || teamID == HomeDebugMemberFixture.guestsOffTeamID
         #else
         return false
         #endif
@@ -498,6 +511,12 @@ final class HomeStore {
     /// Lineup talk on a preview or fixture exercise never reaches the server.
     func usesLocalLineupTalk(for eventID: UUID) -> Bool {
         isPreview || isDebugMemberFixtureEvent(eventID)
+    }
+
+    /// The same question about a group: its join policy and the people
+    /// waiting on it are answered here, never by the server.
+    func usesLocalGroupData(for teamID: UUID) -> Bool {
+        isPreview || isDebugMemberFixtureTeam(teamID)
     }
 
     private func isDebugMemberFixtureEvent(_ eventID: UUID) -> Bool {
@@ -719,6 +738,9 @@ final class HomeStore {
         guard let uid = currentUserID else { return .failure(String(localized: "يجب تسجيل الدخول أولاً.")) }
         if isPreview || isDebugMemberFixtureEvent(occurrence.id) {
             myEventStatus[occurrence.id] = .waitlisted
+            #if DEBUG
+            if !isPreview { previewReservePush(for: occurrence) }
+            #endif
             return .success
         }
         do {
@@ -912,6 +934,18 @@ final class HomeStore {
             memberResponseByEvent[free.id] = .invited
         }
 
+        // A full exercise that has no seat for me, so the reserve button and
+        // the pushes behind it can be tried. Added if missing rather than
+        // seeded with the group, so it reaches a store that already holds it.
+        // See HomeDebugMemberFixture+ReserveTryout.swift.
+        let reserve = HomeDebugMemberFixture.reserveTryout()
+        if !(occurrencesByTeam[teamID] ?? []).contains(where: { $0.id == reserve.id }) {
+            occurrencesByTeam[teamID, default: []].append(reserve)
+            plansByTeam[teamID, default: []].append(HomeDebugMemberFixture.plan(for: reserve))
+            rosterCache[reserve.id] = HomeDebugMemberFixture.reserveTryoutRoster()
+            memberResponseByEvent[reserve.id] = .invited
+        }
+
         let paidMemberTeamID = HomeDebugMemberFixture.paidMemberTeamID
         if !teams.contains(where: { $0.id == paidMemberTeamID }) {
             teams.append(HomeDebugMemberFixture.paidMemberTeam)
@@ -957,12 +991,16 @@ final class HomeStore {
             profileName: profileName
         )
 
-        // No upcoming exercise of its own any more; it keeps the past ones
-        // below (man of the match, payment review).
+        // Its tryout on the upcoming shelf is «تجربة: من سجّل الضيف»: every way
+        // of being registered by someone else, on a list I run. See
+        // HomeDebugMemberFixture+GuestTryouts.swift. The player-cards exercise
+        // and the past ones (man of the match, payment review) follow below.
         if occurrencesByTeam[ownerTeamID] == nil {
-            occurrencesByTeam[ownerTeamID] = []
-            plansByTeam[ownerTeamID] = []
+            let attribution = HomeDebugMemberFixture.guestAttributionTryout()
+            occurrencesByTeam[ownerTeamID] = [attribution]
+            plansByTeam[ownerTeamID] = [HomeDebugMemberFixture.plan(for: attribution)]
             paymentMethodsByTeam[ownerTeamID] = []
+            rosterCache[attribution.id] = HomeDebugMemberFixture.guestAttributionRoster()
         }
 
         let awardExercise = HomeDebugMemberFixture.matchAwardOccurrence()
@@ -1016,9 +1054,35 @@ final class HomeStore {
             HomeDebugMemberFixture.padelTeam,
             fixtureUserID: fixtureUserID,
             occurrences: [
+                // The upcoming one is where joining by approval is tried: the
+                // padel group asks for it and has people waiting.
+                (HomeDebugMemberFixture.joinRequestsTryout(), Array(HomeDebugMemberFixture.padelRoster().prefix(5))),
                 (HomeDebugMemberFixture.padelPastOccurrence(), HomeDebugMemberFixture.padelRoster())
             ]
         )
+        installJoinRequestsFixture()
+
+        // One more member-side group, whose organizer switched guests off. The
+        // tester cannot flip that switch in a group he does not run, so the
+        // exercise arrives with it off: «تجربة: تسجيل بدون ضيوف».
+        let guestsOffTeamID = HomeDebugMemberFixture.guestsOffTeamID
+        if !teams.contains(where: { $0.id == guestsOffTeamID }) {
+            teams.append(HomeDebugMemberFixture.guestsOffTeam)
+        }
+        ownerByTeam[guestsOffTeamID] = HomeDebugMemberFixture.organizerID
+        membersByTeam[guestsOffTeamID] = HomeDebugMemberFixture.memberTeamMembers(
+            currentUserID: fixtureUserID,
+            profileName: profileName
+        )
+        if occurrencesByTeam[guestsOffTeamID] == nil {
+            let guestsOff = HomeDebugMemberFixture.guestsOffTryout()
+            occurrencesByTeam[guestsOffTeamID] = [guestsOff]
+            plansByTeam[guestsOffTeamID] = [HomeDebugMemberFixture.plan(for: guestsOff)]
+            paymentMethodsByTeam[guestsOffTeamID] = []
+            rosterCache[guestsOff.id] = HomeDebugMemberFixture.registrationRoster(count: 6)
+            myEventStatus[guestsOff.id] = nil
+            memberResponseByEvent[guestsOff.id] = .invited
+        }
 
         // Every fixture venue gets a pin in Riyadh, so the directions buttons
         // behave the way they do on a real exercise picked from the map.
@@ -1030,6 +1094,10 @@ final class HomeStore {
                 occurrencesByTeam[teamID]?[index].longitude = 46.7386 + offset
             }
         }
+
+        // Last, once every fixture group exists: `-demoPush <kind>` names its
+        // exercise and group from what was installed above.
+        previewLaunchPushIfAsked()
     }
 
     /// One sport group and its exercises. Owned by the signed-in tester, so
@@ -1054,6 +1122,23 @@ final class HomeStore {
         paymentMethodsByTeam[team.id] = []
         for (occurrence, roster) in occurrences {
             rosterCache[occurrence.id] = roster
+        }
+    }
+
+    /// A group the tester joined by one of the fixture's invite codes. Local
+    /// like the rest, and here because the bookkeeping it touches is private.
+    func installFixtureJoinedGroup(_ team: FeedTeam, ownerID: UUID, members: [FeedTeamMember]) {
+        guard HomeDebugMemberFixture.isEnabled else { return }
+        debugLocalTeamIDs.insert(team.id)
+        if !teams.contains(where: { $0.id == team.id }) {
+            teams.append(team)
+        }
+        ownerByTeam[team.id] = ownerID
+        membersByTeam[team.id] = members
+        if occurrencesByTeam[team.id] == nil {
+            occurrencesByTeam[team.id] = []
+            plansByTeam[team.id] = []
+            paymentMethodsByTeam[team.id] = []
         }
     }
     static func communityFixture() -> HomeStore {
@@ -1324,6 +1409,7 @@ final class HomeStore {
             playerPosition = profile.position
             stcPayNumber = profile.stcPayNumber
             avatarUrl = profile.avatarUrl
+            if let place = profile.hometown { hometown = place; Self.cachedHometown = place }
         }
         if let sports = try? await RatingService.shared.mySports() { mySports = sports }
     }
@@ -1356,6 +1442,7 @@ final class HomeStore {
             )
             teams = records.map { mapTeam($0, fallbackMemberCount: priorCounts[$0.id]) }
             ownerByTeam = Dictionary(uniqueKeysWithValues: records.map { ($0.id, $0.ownerId) })
+            applyJoinState(from: records)
             #if DEBUG
             installDebugMemberFixtureIfNeeded()
             #endif
@@ -1364,8 +1451,8 @@ final class HomeStore {
                teams.contains(where: { isDebugMemberFixtureTeam($0.id) }) {
                 // The flag was passed to test the fixture, so open on it rather
                 // than on whichever real workspace happens to sort first.
-                selectedTeamID = HomeDebugMemberFixture.teamID
-                onSelectWorkspace?(HomeDebugMemberFixture.teamID)
+                selectedTeamID = HomeDebugMemberFixture.launchTeamID
+                onSelectWorkspace?(HomeDebugMemberFixture.launchTeamID)
                 hasAuthoritativeUpcomingSnapshot = true
                 return
             }
@@ -1390,8 +1477,8 @@ final class HomeStore {
             installDebugMemberFixtureIfNeeded()
             if HomeDebugMemberFixture.isEnabled,
                teams.contains(where: { $0.id == HomeDebugMemberFixture.teamID }) {
-                selectedTeamID = HomeDebugMemberFixture.teamID
-                onSelectWorkspace?(HomeDebugMemberFixture.teamID)
+                selectedTeamID = HomeDebugMemberFixture.launchTeamID
+                onSelectWorkspace?(HomeDebugMemberFixture.launchTeamID)
             } else if let preferred,
                teams.contains(where: { $0.id == preferred }) {
                 selectedTeamID = preferred
@@ -1687,7 +1774,10 @@ final class HomeStore {
 
         if let detail = try? await WorkspaceService.shared.getWorkspace(id: id) {
             membersByTeam[id] = detail.members.map(mapMember)
+            applyJoinState(from: [detail.workspace])
         }
+        // The people waiting belong on the same page as the members.
+        await reloadJoinRequestsIfExpected(id)
     }
 
     func loadTeamData(_ id: UUID) async {
@@ -1729,7 +1819,9 @@ final class HomeStore {
 
         if let detail = try? await WorkspaceService.shared.getWorkspace(id: id) {
             membersByTeam[id] = detail.members.map(mapMember)
+            applyJoinState(from: [detail.workspace])
         }
+        await reloadJoinRequestsIfExpected(id)
 
         // Home is an unbounded horizontal shelf, so every card needs an
         // authoritative roster and participation state before it is shown.
@@ -1934,6 +2026,13 @@ final class HomeStore {
         exhaustedPastTeamIDs.remove(id)
         plansByTeam[id] = nil
         membersByTeam[id] = nil
+        joinPolicyByTeam[id] = nil
+        joinRequestsByTeam[id] = nil
+        pendingJoinCountByTeam[id] = nil
+        #if DEBUG
+        // A fixture group joined by its code can be left and joined again.
+        HomeDebugMemberFixture.forgetJoinedGroup(id)
+        #endif
         paymentMethodsByTeam[id] = nil
         eventRecordsByID = eventRecordsByID.filter { $0.value.workspaceId != id }
         ownerByTeam[id] = nil
@@ -1958,17 +2057,21 @@ final class HomeStore {
         return try? await WorkspaceService.shared.getInvitePreview(code: c)
     }
 
-    /// Joins a workspace by invite code. Returns false on an invalid/unknown code.
+    /// Uses an invite code. Nil on an invalid/unknown code. A group that asks
+    /// for approval answers `.requested`: nothing was joined, so there is no
+    /// group to load and Home stays where it is.
     @discardableResult
-    func join(code rawCode: String) async -> Bool {
+    func join(code rawCode: String) async -> JoinWorkspaceOutcome? {
         let code = rawCode.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !code.isEmpty, !isPreview else { return false }
+        guard !code.isEmpty, !isPreview else { return nil }
         do {
-            let wsId = try await WorkspaceService.shared.joinWorkspace(code: code)
-            await loadWorkspaces(preferred: wsId)
-            return true
+            let outcome = try await WorkspaceService.shared.joinWorkspace(code: code)
+            if case .joined(let wsId) = outcome {
+                await showJoinedTeam(wsId)
+            }
+            return outcome
         } catch {
-            return false
+            return nil
         }
     }
 
@@ -2525,6 +2628,10 @@ final class HomeStore {
         reasonText: String?
     ) async -> RegistrationOutcome {
         if isPreview || isDebugMemberFixtureEvent(occurrence.id) {
+            #if DEBUG
+            // Before the roster forgets what was given up: see HomeStore+PushPreview.swift.
+            if !isPreview { previewWithdrawalPush(for: occurrence) }
+            #endif
             removeMe(from: occurrence)
             memberResponseByEvent[occurrence.id] = .declined
             updateOccurrence(occurrence.id) { $0.memberResponse = .declined }
@@ -2794,20 +2901,29 @@ final class HomeStore {
 
     /// Removes someone from the current group. The list is updated first so the
     /// sheet it was invoked from closes onto a roster that already reflects it.
-    func removeMember(_ userId: UUID) async {
-        let teamID = selectedTeamID
+    ///
+    /// - Parameter group: The group to remove him from; the selected one when
+    ///   nil. The exercise details page names its own, which need not be the
+    ///   one selected on Home.
+    /// - Returns: Why it failed, or nil once he is out.
+    @discardableResult
+    func removeMember(_ userId: UUID, from group: UUID? = nil) async -> String? {
+        let teamID = group ?? selectedTeamID
         let previous = membersByTeam[teamID] ?? []
         membersByTeam[teamID] = previous.filter { $0.id != userId }
 
-        guard !isPreview, !isDebugMemberFixtureTeam(teamID) else { return }
+        guard !isPreview, !isDebugMemberFixtureTeam(teamID) else { return nil }
         do {
             try await WorkspaceService.shared.removeMember(
                 workspaceId: teamID,
                 userId: userId
             )
+            return nil
         } catch {
             membersByTeam[teamID] = previous
-            errorMessage = ServerErrorMessage.arabic(for: error)
+            let message = ServerErrorMessage.arabic(for: error)
+            errorMessage = message
+            return message
         }
     }
 
@@ -3013,6 +3129,9 @@ final class HomeStore {
                 ? .awaitingPayment
                 : .registered
             appendMe(to: occurrence, as: localStatus)
+            // A full exercise seats nobody: the place is on the reserve list,
+            // and the organizer hears of it. See HomeStore+PushPreview.swift.
+            previewReservePush(for: occurrence)
             appendGuests(cleanGuests, to: occurrence.id, as: localStatus, capacity: occurrence.capacity)
             memberResponseByEvent[occurrence.id] = nil
             updateOccurrence(occurrence.id) { $0.memberResponse = nil }
@@ -3659,7 +3778,8 @@ final class HomeStore {
     @discardableResult
     func loadMapLink(for eventID: UUID) async -> String? {
         if let cached = mapLinksByEventID[eventID] { return cached.isEmpty ? nil : cached }
-        guard !isPreview else { return nil }
+        // A fixture exercise is on no server, so there is no link to ask for.
+        guard !isPreview, !isDebugMemberFixtureEvent(eventID) else { return nil }
         do {
             let link = try await EventService.shared.eventMapLink(eventId: eventID)
             mapLinksByEventID[eventID] = link ?? ""
@@ -3686,11 +3806,16 @@ final class HomeStore {
     func occurrenceForDeepLink(eventID: UUID) async throws -> FeedOccurrence? {
         if let cached = occurrences.first(where: { $0.id == eventID }) { return cached }
         #if DEBUG
+        // Any fixture group, not only the member one: a push preview can point
+        // at an exercise in a group the tester runs, and looking that up on
+        // the server would fail for an id no server has.
         if isDebugMemberFixtureEvent(eventID),
-           let fixtureOccurrence = occurrencesByTeam[HomeDebugMemberFixture.teamID]?
-            .first(where: { $0.id == eventID }) {
-            selectedTeamID = HomeDebugMemberFixture.teamID
-            onSelectWorkspace?(HomeDebugMemberFixture.teamID)
+           let fixtureHome = occurrencesByTeam.first(where: { entry in
+               isDebugMemberFixtureTeam(entry.key) && entry.value.contains { $0.id == eventID }
+           }),
+           let fixtureOccurrence = fixtureHome.value.first(where: { $0.id == eventID }) {
+            selectedTeamID = fixtureHome.key
+            onSelectWorkspace?(fixtureHome.key)
             return fixtureOccurrence
         }
         #endif
@@ -3710,6 +3835,7 @@ final class HomeStore {
         )
         teams = workspaceRecords.map { mapTeam($0, fallbackMemberCount: priorCounts[$0.id]) }
         ownerByTeam = Dictionary(uniqueKeysWithValues: workspaceRecords.map { ($0.id, $0.ownerId) })
+        applyJoinState(from: workspaceRecords)
         selectedTeamID = workspaceID
         onSelectWorkspace?(workspaceID)
 
@@ -3767,6 +3893,20 @@ final class HomeStore {
                 await AuthService.shared.deleteAvatar(userId: uid)
             }
         }
+    }
+
+    func saveHometown(_ place: Hometown?) {
+        guard place != hometown else { return }
+        hometown = place
+        Self.cachedHometown = place
+        guard !isPreview else { return }
+        Task { try? await AuthService.shared.updateHometown(place) }
+    }
+
+    private static let hometownKey = "profile.hometown"
+    static var cachedHometown: Hometown? {
+        get { UserDefaults.standard.data(forKey: hometownKey).flatMap { try? JSONDecoder().decode(Hometown.self, from: $0) } }
+        set { UserDefaults.standard.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: hometownKey) }
     }
 
     // MARK: Mappers
@@ -3861,6 +4001,7 @@ final class HomeStore {
     // MARK: Preview seed (no network) — used by #Previews and HomeStore.preview
     private func seedPreview() {
         profileName = "نايف"
+        playerPosition = "وسط"
         currentUserID = UUID()
         let cal = Calendar(identifier: .gregorian)
         let now = Date()

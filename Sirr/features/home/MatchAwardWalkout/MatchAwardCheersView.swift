@@ -52,7 +52,9 @@ struct MatchAwardCheersView: View {
                 HStack(spacing: -8) {
                     ForEach(cheers.prefix(3)) { cheer in
                         MemberAvatar(name: cheer.name, size: 26, imageUrl: cheer.avatarURL)
-                            .overlay(Circle().stroke(Color(white: 0.035), lineWidth: 2))
+                            // The page's own tone, so the overlapping faces
+                            // read as cut apart rather than outlined.
+                            .overlay(Circle().stroke(MatchAwardStage.ground, lineWidth: 2))
                     }
                 }
                 VStack(alignment: .leading, spacing: 1) {

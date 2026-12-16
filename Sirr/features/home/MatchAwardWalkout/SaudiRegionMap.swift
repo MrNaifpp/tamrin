@@ -1,7 +1,12 @@
 import SwiftUI
 
-/// The thirteen Saudi regions, simplified from OpenStreetMap boundaries
-/// (© OpenStreetMap contributors, ODbL). Points are Web Mercator in 0…1.
+/// The kingdom's outline and its thirteen regions, simplified from
+/// OpenStreetMap boundaries (© OpenStreetMap contributors, ODbL). Points are
+/// Web Mercator in 0…1.
+///
+/// The walkout draws the outline and lands on a player's own place. The
+/// regions are what a place is filed under (its second line, the profile's
+/// hint), and what the map falls back to for awards that carry nothing else.
 struct SaudiRegionMap: Sendable {
     struct Region: Identifiable, Sendable {
         let id: String
@@ -32,21 +37,25 @@ struct SaudiRegionMap: Sendable {
               let file = try? JSONDecoder().decode(File.self, from: data) else {
             return SaudiRegionMap(country: [], countryBounds: .zero, regions: [])
         }
-        let country = file.country.map(project)
+        let country = file.country.map(projectRing)
         return SaudiRegionMap(
             country: country, countryBounds: bounds(country),
             regions: file.regions.map { item in
-                let rings = item.rings.map(project)
+                let rings = item.rings.map(projectRing)
                 return Region(id: item.id, label: item.label, rings: rings, bounds: bounds(rings))
             })
     }
 
-    private static func project(_ ring: [[Double]]) -> [CGPoint] {
-        ring.map { point in
-            let lat = min(max(point[1], -85.05), 85.05) * .pi / 180
-            return CGPoint(x: (point[0] + 180) / 360,
-                           y: (1 - log(tan(lat) + 1 / cos(lat)) / .pi) / 2)
-        }
+    /// The one projection everything on the map goes through, so a place's
+    /// marker and the outline under it can never drift apart.
+    static func project(longitude: Double, latitude: Double) -> CGPoint {
+        let lat = min(max(latitude, -85.05), 85.05) * .pi / 180
+        return CGPoint(x: (longitude + 180) / 360,
+                       y: (1 - log(tan(lat) + 1 / cos(lat)) / .pi) / 2)
+    }
+
+    private static func projectRing(_ ring: [[Double]]) -> [CGPoint] {
+        ring.map { project(longitude: $0[0], latitude: $0[1]) }
     }
 
     private static func bounds(_ rings: [[CGPoint]]) -> CGRect {
@@ -92,5 +101,17 @@ extension SaudiRegionMap {
         let width = max(bounds.width, 0.000001), height = max(bounds.height, 0.000001)
         return (CGPoint(x: bounds.midX, y: bounds.midY),
                 min(size.width * fill / width, size.height * fill / height))
+    }
+
+    /// The shot part of the way from `wide` to `close`. Mixed in screen
+    /// space, so whatever `close` is centred on travels straight to the
+    /// middle instead of swinging in on a curve.
+    static func camera(from wide: (center: CGPoint, scale: CGFloat), to close: (center: CGPoint, scale: CGFloat),
+                       progress: CGFloat) -> (center: CGPoint, scale: CGFloat) {
+        let scale = wide.scale + (close.scale - wide.scale) * progress
+        guard scale > 0 else { return wide }
+        let x = wide.center.x * wide.scale + (close.center.x * close.scale - wide.center.x * wide.scale) * progress
+        let y = wide.center.y * wide.scale + (close.center.y * close.scale - wide.center.y * wide.scale) * progress
+        return (CGPoint(x: x / scale, y: y / scale), scale)
     }
 }

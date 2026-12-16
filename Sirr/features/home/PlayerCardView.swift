@@ -11,7 +11,10 @@ struct PlayerCardView: View {
     let scores: PlayerRatingScores
     var portrait: Image?
     var showsScores: Bool = true
-    var blursScores: Bool = false
+    /// Draws the card as locked: a lock where the Overall sits and a quiet
+    /// capsule in place of each of the six numbers. Only the player sheet sets
+    /// it, for a player I have not rated yet.
+    var locksScores: Bool = false
     var change: PlayerRatingChange? = nil
     /// Optional normalized placement for a cutout source; saved portraits
     /// already contain the full canvas and keep the default behavior.
@@ -19,9 +22,19 @@ struct PlayerCardView: View {
 
     /// Only set on the live card in the player sheet.
     var draft: PlayerRatingDraft? = nil
+    /// The sport to letter the ratings for when the position can't say yet.
+    var sportHint: RatingSport? = nil
+    /// How much of the card's writing shows: the bare card is drawn first,
+    /// and its writing comes in after.
+    var lettering: Double = 1
+    /// Lets the card's maker draw the portrait's place itself, in the card's
+    /// design units, with the rest of the card untouched. It is handed the
+    /// placed portrait, or nothing while there is none.
+    var portraitLayer: ((AnyView) -> AnyView)? = nil
 
     static let designSize = CGSize(width: 370.8218078613281, height: 509.8800048828125)
     static let aspectRatio = designSize.width / designSize.height
+    static let cornerRadius: CGFloat = 46.352725982666
     private static let panelHeight: CGFloat = 208.5872802734375
     private static let panelTop: CGFloat = 301.29412841796875
 
@@ -47,7 +60,7 @@ struct PlayerCardView: View {
                 .offset(y: Self.panelTop)
         }
         .frame(width: Self.designSize.width, height: Self.designSize.height)
-        .clipShape(.rect(cornerRadius: 46.352725982666, style: .continuous))
+        .clipShape(.rect(cornerRadius: Self.cornerRadius, style: .continuous))
         .compositingGroup()
         // Figma's drop-shadow blur is a diameter; SwiftUI takes its radius.
         .shadow(color: .black.opacity(0.05), radius: 69.529 / 2)
@@ -56,20 +69,30 @@ struct PlayerCardView: View {
     private var backdrop: some View {
         ZStack(alignment: .topLeading) {
             Color(white: 0.9599999785423279)
-            if let portrait {
-                if let rect = portraitRect {
-                    portrait.resizable().scaledToFit()
-                        .frame(width: Self.designSize.width * rect.width,
-                               height: Self.designSize.height * rect.height)
-                        .position(x: Self.designSize.width * rect.midX,
-                                  y: Self.designSize.height * rect.midY)
-                } else {
-                    portrait
-                        .resizable()
-                        .frame(width: Self.designSize.width, height: Self.designSize.height)
-                        .clipped()
-                        .shadow(color: .black.opacity(0.05), radius: 69.529 / 2, y: 4.635)
-                }
+            if let portraitLayer {
+                // The maker has the portrait's place even before there is one.
+                portraitLayer(AnyView(portrait.map { placedPortrait($0) }))
+            } else if let portrait {
+                placedPortrait(portrait)
+            }
+        }
+        .frame(width: Self.designSize.width, height: Self.designSize.height)
+    }
+
+    private func placedPortrait(_ portrait: Image) -> some View {
+        ZStack(alignment: .topLeading) {
+            if let rect = portraitRect {
+                portrait.resizable().scaledToFit()
+                    .frame(width: Self.designSize.width * rect.width,
+                           height: Self.designSize.height * rect.height)
+                    .position(x: Self.designSize.width * rect.midX,
+                              y: Self.designSize.height * rect.midY)
+            } else {
+                portrait
+                    .resizable()
+                    .frame(width: Self.designSize.width, height: Self.designSize.height)
+                    .clipped()
+                    .shadow(color: .black.opacity(0.05), radius: 69.529 / 2, y: 4.635)
             }
         }
         .frame(width: Self.designSize.width, height: Self.designSize.height)
@@ -77,21 +100,26 @@ struct PlayerCardView: View {
 
     private var header: some View {
         ZStack(alignment: .topLeading) {
-            Text(showsScores && draft?.attribute == nil ? overall.tamrinNumber : "—")
-                .font(Self.font("IBMPlexSansArabic-Medium", size: 69.529))
-                .foregroundStyle(Color(hex: 0xAA9252).opacity(0.65)
-                    .shadow(.inner(color: .black.opacity(0.25), radius: 4.635272979736328 / 2,
-                                   y: 1.158818244934082)))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .frame(width: 84, height: 104, alignment: .trailing)
-                .modifier(ScorePrivacy(locked: blursScores, radius: 12))
-                .offset(x: 28.969703674316406, y: 12.748406410217285)
+            ZStack {
+                if locksScores {
+                    lockedOverall
+                } else {
+                    Text(showsScores && draft?.attribute == nil ? overall.tamrinNumber : "—")
+                        .font(Self.font("IBMPlexSansArabic-Medium", size: 69.529))
+                        .foregroundStyle(Self.overallGold)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .frame(width: 84, height: 104, alignment: .trailing)
+                        .transition(.blurReplace)
+                }
+            }
+            .opacity(lettering)
+            .offset(x: 28.969703674316406, y: 12.748406410217285)
 
             if let change {
                 RatingChangeIndicator(change: change, compact: true, onLightArtwork: true, interactive: false)
                     .frame(width: 84)
-                    .offset(x: 28.97, y: 109)
+                    .offset(x: 28.97, y: 93)
             }
 
             VStack(alignment: .trailing, spacing: 13.90582275390625) {
@@ -115,6 +143,7 @@ struct PlayerCardView: View {
                     .frame(height: 42)
             }
             .multilineTextAlignment(.trailing)
+            .opacity(lettering)
             .frame(width: 149.487548828125, alignment: .trailing)
             .offset(x: 193.521484375, y: 22.1796875)
         }
@@ -155,8 +184,7 @@ struct PlayerCardView: View {
                 let columns = Self.statColumns(for: sport)
                 ForEach(columns.indices, id: \.self) { index in
                     statColumn(columns[index].0, columns[index].1,
-                               width: Self.columnWidths[index],
-                               alignment: index == 0 ? .trailing : .center)
+                               width: Self.columnWidths[index])
                 }
             }
             .offset(x: Self.gridOrigin.x, y: Self.gridOrigin.y)
@@ -191,9 +219,11 @@ struct PlayerCardView: View {
         return CGPoint(x: x, y: y)
     }
 
+    /// Both ratings centre on the column's axis, so a short label over a long
+    /// one («التسديد» over «وعي كروي») still stands number under number.
     private func statColumn(_ top: PlayerAttribute, _ bottom: PlayerAttribute,
-                            width: CGFloat, alignment: HorizontalAlignment) -> some View {
-        VStack(alignment: alignment, spacing: Self.rowSpacing) {
+                            width: CGFloat) -> some View {
+        VStack(spacing: Self.rowSpacing) {
             stat(top).frame(width: draft == nil ? nil : width)
             stat(bottom).frame(width: draft == nil ? nil : width)
         }
@@ -204,43 +234,79 @@ struct PlayerCardView: View {
         let focused = draft?.attribute == attribute
         let visible = draft?.visibleAttributes.contains(attribute) ?? showsScores
         let score = scores[attribute]
+        // While it is being rated, a number that has been set wears the colour
+        // of its band, so the card answers the ruler under it. The card as
+        // published, shared and exported keeps the artwork's ink.
+        let ink: Color = draft != nil && visible
+            ? RatingBand.cardColor(for: score)
+            : .black.opacity(0.75)
         return VStack(spacing: Self.labelSpacing) {
             Text(Self.label(attribute))
-                .font(Self.font("TheYearofHandicrafts-Regular", size: 18.541))
+                .font(TamrinFont.font(size: 18.541, weight: .medium, brandAlternates: false))
                 .foregroundStyle(.black.opacity(0.4))
                 .fixedSize()
                 .frame(height: Self.labelHeight)
-            Text(visible ? score.tamrinNumber : "—")
-                .font(Self.font("IBMPlexSansArabic-SemiBold", size: 27.812))
-                .foregroundStyle(.black.opacity(0.75))
-                .fixedSize()
-                .frame(height: Self.numberHeight)
-                .contentTransition(.numericText(value: Double(score)))
-                .modifier(ScorePrivacy(locked: blursScores, radius: 7))
-                .animation(focused ? .smooth(duration: 0.20) : nil, value: score)
+            ZStack {
+                if locksScores {
+                    lockedScore
+                } else {
+                    Text(visible ? score.tamrinNumber : "—")
+                        .font(Self.font("IBMPlexSansArabic-SemiBold", size: 27.812))
+                        .foregroundStyle(ink)
+                        .fixedSize()
+                        .contentTransition(.numericText(value: Double(score)))
+                        .animation(focused ? .smooth(duration: 0.20) : nil, value: score)
+                        .transition(.blurReplace)
+                }
+            }
+            .frame(height: Self.numberHeight)
         }
-        .opacity(draft?.attribute == nil || focused ? 1 : 0.48)
+        .opacity((draft?.attribute == nil || focused ? 1 : 0.48) * lettering)
     }
 
-    /// A separate branch keeps the group average blurred throughout the
-    /// transition to and from the rater's own editable numbers.
-    private struct ScorePrivacy: ViewModifier {
-        let locked: Bool
-        let radius: CGFloat
+    // MARK: Locked
 
-        func body(content: Content) -> some View {
-            if locked {
-                content.blur(radius: radius).accessibilityHidden(true)
-            } else {
-                content
-            }
-        }
+    // Locked and open are two branches, never one view dressed two ways.
+    // While the card is locked the group's numbers are not drawn at all and
+    // there is nothing for VoiceOver to read; a blur over the real digits, or
+    // a cover fading across them, would show the average sharp for a few
+    // frames on the way into and out of the rater's own numbers.
+    //
+    // The lock is drawn, not frosted: plain fills in the card's own units, so
+    // it keeps its shape at any scale and never depends on a system material.
+    // Each branch blur-replaces the other, which is what lets the numbers
+    // arrive when the player sheet opens the lock.
+
+    private static var overallGold: some ShapeStyle {
+        Color(hex: 0xAA9252).opacity(0.65)
+            .shadow(.inner(color: .black.opacity(0.25), radius: 4.635272979736328 / 2,
+                           y: 1.158818244934082))
+    }
+
+    /// Where the Overall sits, in the Overall's gold.
+    private var lockedOverall: some View {
+        Image(systemName: "lock.fill")
+            .font(.system(size: 44, weight: .semibold))
+            .foregroundStyle(Self.overallGold)
+            .frame(width: 84, height: 104)
+            .accessibilityLabel("التقييم مقفل")
+            .transition(.blurReplace)
+    }
+
+    /// Where one of the six sits: about the footprint of two digits, quiet
+    /// enough that the label above it is still the thing read.
+    private var lockedScore: some View {
+        Capsule()
+            .fill(.black.opacity(0.09))
+            .frame(width: 36, height: 14)
+            .accessibilityHidden(true)
+            .transition(.blurReplace)
     }
 
     private static func label(_ attribute: PlayerAttribute) -> String { attribute.cardLabel }
 
     /// The sport is the position's: a volleyball position draws volleyball's six.
-    private var sport: RatingSport { PlayerPosition.exact(from: position)?.sport ?? .football }
+    private var sport: RatingSport { PlayerPosition.exact(from: position)?.sport ?? sportHint ?? .football }
 
     /// Three columns of two, read right to left the way the card is lettered.
     static func statColumns(for sport: RatingSport) -> [(PlayerAttribute, PlayerAttribute)] {

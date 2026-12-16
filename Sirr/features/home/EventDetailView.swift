@@ -48,10 +48,6 @@ struct EventDetailView: View {
     @State private var reminderToast: String?
     @State private var memberAwaitingRemoval: FeedMember?
     @State private var memberInDetails: FeedMember?
-    /// The seat whose emoji row is open, WhatsApp style.
-    @State private var reactingSeatID: UUID?
-    /// The seat whose reactions are listed in a sheet.
-    @State private var reactionsSeat: FeedMember?
     @State private var removalInFlight: UUID?
     @State private var showDeclinedResponses = false
     @State private var showExerciseSettings = false
@@ -204,7 +200,7 @@ struct EventDetailView: View {
             loadRating: ratingLoader(for: member),
             submitRating: ratingSubmitter(for: member),
             ratingSport: feed.currentRatingSport,
-            registeredByName: registeredByName(for: member),
+            registeredByLine: rosterSubtitle(for: member),
             // A free exercise has nothing to chase, a guest or a manually
             // seated player has no account to notify, and nobody needs to
             // be reminded of their own share.
@@ -233,28 +229,26 @@ struct EventDetailView: View {
         return { try await feed.submitPlayerRating($0, for: member) }
     }
 
-    /// Guests carry the account id that registered them. Resolve it through
-    /// the exercise membership list so every viewer sees a human name without
-    /// exposing an opaque UUID in the roster.
-    private func registeredByName(for member: FeedMember) -> String? {
-        guard member.isGuest, !member.isManual, let addedBy = member.addedBy else {
-            return nil
-        }
-        if let registrar = feed.teamMembers.first(where: { $0.id == addedBy }) {
-            return registrar.displayName
-        }
-        guard addedBy == feed.currentUserID else { return nil }
-        let ownName = feed.profileName.trimmingCharacters(in: .whitespacesAndNewlines)
-        return ownName.isEmpty ? nil : ownName
-    }
-
     private var removalCandidateName: String {
         memberAwaitingRemoval?.name ?? String(localized: "اللاعب")
     }
 
+    /// Who put this player on the list when it was not himself: «سجّله فلان»
+    /// under a guest, «سجّله المشرف» under a typed-in seat. The store resolves
+    /// it against this exercise's own group, and the seated list, the reserve
+    /// list, the lineup list and the player sheet all read this one answer.
     private func rosterSubtitle(for member: FeedMember) -> String? {
-        if member.isManual { return String(localized: "سجّله المشرف") }
-        return registeredByName(for: member).map { String(localized: "سجّله \($0)") }
+        feed.registeredByLine(for: member, in: occurrence)
+    }
+
+    /// The reserve list's line. The first in the queue is told so, and a
+    /// guest waiting there still says whose guest he is, the same as a seated
+    /// one: the two facts share the line rather than one hiding the other.
+    private func waitlistSubtitle(for member: FeedMember, at index: Int) -> String? {
+        let registeredBy = rosterSubtitle(for: member)
+        guard index == 0 else { return registeredBy }
+        let next = String(localized: "التالي على الدور")
+        return registeredBy.map { "\(next) · \($0)" } ?? next
     }
 
     private var detailCanvas: some View {
@@ -414,12 +408,18 @@ struct EventDetailView: View {
             Label("تفاصيل التمرين", systemImage: "list.bullet.rectangle.portrait")
                 .labelStyle(.iconOnly)
                 .font(.system(size: 18, weight: .semibold))
+                // The admin's cue that someone asked to join the group. On
+                // the glyph, so it goes with the button into the Duo toolbar.
+                .attentionDot(feed.hasPendingJoinRequests(behind: occurrence))
                 .frame(
                     width: TamrinControlMetrics.roundButton,
                     height: TamrinControlMetrics.roundButton
                 )
         }
         .accessibilityLabel("تفاصيل التمرين")
+        .accessibilityValue(
+            feed.hasPendingJoinRequests(behind: occurrence) ? String(localized: "فيه طلبات انضمام تنتظرك") : ""
+        )
         .accessibilityHint("يفتح قالب التمرين وأعضاءه وطرق الدفع")
         .disabled(feed.teamID(for: occurrence) == nil)
     }
@@ -459,6 +459,7 @@ struct EventDetailView: View {
                 ToolbarItem(placement: .primaryAction) { exerciseDetailsButton }
             }
         }
+        .watchesJoinRequests(feed: feed, teamID: feed.teamID(for: occurrence))
         .overlay(alignment: .top) {
             if let reminderToast {
                 Label(reminderToast, systemImage: "checkmark.circle.fill")
@@ -632,24 +633,13 @@ struct EventDetailView: View {
                 Task { await feed.markCardPaid(for: occurrence) }
             }
         }
-        .task(id: seatedRoster.map(\.id)) {
-            await feed.loadRegistrationReactions(for: occurrence)
-        }
-        .sheet(item: $reactionsSeat) { seat in
-            if let entry = feed.registrationReactions(for: occurrence)[seat.id] {
-                RegistrationReactionsSheet(
-                    name: seat.name,
-                    entry: entry,
-                    myUserID: feed.currentUserID,
-                    onRemoveMine: entry.reaction(by: feed.currentUserID) != nil
-                        && feed.canReactToRegistrations(in: occurrence)
-                        ? { react(nil, to: seat) } : nil
-                )
-            }
-        }
         .task {
             await feed.reloadOccurrence(occurrence.id)
             await feed.reloadRoster(occurrence.id)
+            // «سجّله فلان» needs the group's member list, which Home's one
+            // request does not bring. Asked for only when a guest here has
+            // nobody to name him.
+            await feed.loadRegistrarNamesIfNeeded(for: occurrence)
             await feed.reloadMemberResponses(occurrence.id)
             await feed.loadMapLink(for: occurrence.id)
             // Once, to the organizer, on the first workout of theirs they open.
@@ -2129,7 +2119,7 @@ struct EventDetailView: View {
                 ForEach(Array(waitingRoster.enumerated()), id: \.element.id) { index, person in
                     MemberRowCard(
                         name: person.name,
-                        subtitle: index == 0 ? String(localized: "التالي على الدور") : nil,
+                        subtitle: waitlistSubtitle(for: person, at: index),
                         avatarImageData: avatarData(for: person),
                         avatarImageUrl: person.avatarUrl
                     ) {
@@ -2153,61 +2143,13 @@ struct EventDetailView: View {
         reduceMotion ? nil : .smooth(duration: 0.42, extraBounce: 0)
     }
 
-    /// The card, the emoji row above it while it is held, and the reactions it
-    /// has collected hanging off its lower edge.
+    /// Reactions on a registration were taken out (Faris, 16 Dec 2026): the
+    /// row is the card alone again.
     private func rosterRow(for person: FeedMember) -> some View {
-        let entry = feed.registrationReactions(for: occurrence)[person.id]
-        let mine = entry?.reaction(by: feed.currentUserID)
-        let hasReactions = !(entry?.reactions.isEmpty ?? true)
-        let canReact = feed.canReactToRegistrations(in: occurrence)
-        return VStack(alignment: .leading, spacing: 8) {
-            if reactingSeatID == person.id, canReact {
-                RegistrationReactionBar(entry: entry, mine: mine) { emoji in
-                    react(emoji, to: person)
-                }
-                .transition(.asymmetric(
-                    insertion: .scale(scale: 0.6, anchor: .bottomLeading).combined(with: .opacity),
-                    removal: .opacity
-                ))
-                .zIndex(2)
-            }
-
-            rosterCard(for: person, onHold: canReact ? {
-                Haptics.impact(.medium)
-                withAnimation(.snappy(duration: 0.26)) {
-                    reactingSeatID = reactingSeatID == person.id ? nil : person.id
-                }
-            } : nil)
-                .accessibilityAction(named: Text("تفاعل مع التسجيل")) {
-                    guard canReact else { return }
-                    reactingSeatID = person.id
-                }
-                .overlay(alignment: .bottomLeading) {
-                    if let entry, hasReactions {
-                        RegistrationReactionPill(entry: entry, mine: mine) {
-                            reactionsSeat = person
-                        }
-                        .padding(.leading, 14)
-                        .offset(y: 14)
-                        .transition(.scale.combined(with: .opacity))
-                    }
-                }
-                .padding(.bottom, hasReactions ? 12 : 0)
-        }
-        .animation(.snappy(duration: 0.24), value: entry)
+        rosterCard(for: person)
     }
 
-    private func react(_ emoji: String?, to person: FeedMember) {
-        withAnimation(.snappy(duration: 0.22)) { reactingSeatID = nil }
-        Task {
-            if let failure = await feed.reactToRegistration(emoji, seat: person, in: occurrence) {
-                Haptics.error()
-                actionErrorMessage = failure
-            }
-        }
-    }
-
-    private func rosterCard(for person: FeedMember, onHold: (() -> Void)? = nil) -> some View {
+    private func rosterCard(for person: FeedMember) -> some View {
         let isReviewing = showsPaymentReview(for: person)
         return VStack(spacing: 0) {
             MemberRowCard(
@@ -2227,21 +2169,7 @@ struct EventDetailView: View {
             }
 
             .contentShape(.rect)
-            // Holding is tried first; only a touch that lifts before the hold
-            // completes becomes the tap that opens the player. Two separate
-            // modifiers let the tap win every time.
-            .gesture(
-                LongPressGesture(minimumDuration: 0.3)
-                    .onEnded { _ in onHold?() }
-                    .exclusively(before: TapGesture().onEnded {
-                        // An open emoji row closes on the next tap on the list.
-                        if reactingSeatID != nil {
-                            withAnimation(.snappy(duration: 0.22)) { reactingSeatID = nil }
-                        } else {
-                            memberInDetails = person
-                        }
-                    })
-            )
+            .onTapGesture { memberInDetails = person }
             .accessibilityAddTraits(.isButton)
             .accessibilityHint("يفتح تفاصيل اللاعب وتقييمه")
             .accessibilityAction { memberInDetails = person }

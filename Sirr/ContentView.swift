@@ -76,6 +76,35 @@ struct ContentView: View {
             )
         } else if ProcessInfo.processInfo.arguments.contains("-demoLineupScreen") {
             LineupDebugScreen()
+        } else if let index = PlayerSheetDebugScreen.requestedIndex {
+            PlayerSheetDebugScreen(index: index)
+        } else if ProcessInfo.processInfo.arguments.contains("-demoVolleyLineupScreen") {
+            // The same editor on a volleyball court: no positions, and a
+            // player dropped on a teammate trades places with him.
+            LineupDebugScreen(sport: "volleyball")
+        } else if ProcessInfo.processInfo.arguments.contains("-demoPlayerCard") {
+            // The card's wait, on its own. `-playerCardRevealAfter 9` has a
+            // stand-in portrait come in after that many seconds.
+            PlayerCardPage.preview("processing")
+                .background(Color(white: 0.4).ignoresSafeArea())
+        } else if ProcessInfo.processInfo.arguments.contains("-demoPlayerCardSaved") {
+            // The saved card and its share row. `-playerCardShareDump` also
+            // writes the four shared images to the app's temporary folder.
+            PlayerCardPage.preview("saved", portrait: PlayerCardAssembly.demoPortrait)
+                .background(Color(white: 0.4).ignoresSafeArea())
+                .task {
+                    if ProcessInfo.processInfo.arguments.contains("-playerCardShareDump") {
+                        PlayerCardExportView.dumpDemo()
+                    }
+                }
+        } else if ProcessInfo.processInfo.arguments.contains("-demoCardAnnouncement") {
+            // The man-of-the-match announcement on its own;
+            // `-cardAnnouncementStep 2` opens on a later page. On the real
+            // Home, `-player-card.announcement.seen NO` shows it again.
+            PlayerCardAnnouncementCover(feed: .preview) {}
+                .background(Color(white: 0.4).ignoresSafeArea())
+        } else if ProcessInfo.processInfo.arguments.contains("-demoPlayerCardStrip") {
+            PlayerCardAssemblyStrip()
         } else {
             productionContent
         }
@@ -112,7 +141,8 @@ struct ContentView: View {
                 }
             }
 
-            if let deepId = appState.deepLinkEventId, !appState.isLoggedIn, appState.sessionChecked {
+            if let deepId = appState.deepLinkEventId, !appState.isLoggedIn, appState.sessionChecked,
+               !isDebugFixtureEvent(deepId) {
                 SharedEventView(
                     eventId: deepId,
                     isLoggedIn: false,
@@ -132,7 +162,7 @@ struct ContentView: View {
                 .transition(.move(edge: .bottom))
             }
 
-            if let code = appState.deepLinkJoinCode, appState.isLoggedIn, appState.sessionChecked {
+            if let code = appState.deepLinkJoinCode, joinsAsSignedIn(code), appState.sessionChecked {
                 JoinWorkspaceView(
                     code: code,
                     isLoggedIn: true,
@@ -145,7 +175,7 @@ struct ContentView: View {
                 .transition(.move(edge: .bottom))
             }
 
-            if let code = appState.deepLinkJoinCode, !appState.isLoggedIn, appState.sessionChecked {
+            if let code = appState.deepLinkJoinCode, !joinsAsSignedIn(code), appState.sessionChecked {
                 JoinWorkspaceView(
                     code: code,
                     isLoggedIn: false,
@@ -220,6 +250,28 @@ struct ContentView: View {
         false
         #endif
     }
+
+    /// A fixture exercise exists only on this device. Home opens it, signed in
+    /// or not; the public sheet would ask the server about an id it never saw.
+    private func isDebugFixtureEvent(_ id: UUID) -> Bool {
+        #if DEBUG
+        HomeDebugMemberFixture.isLocalEventID(id)
+        #else
+        false
+        #endif
+    }
+
+    /// Which of the two join screens an invite link opens. The fixture's own
+    /// invite codes answer locally, so they get the signed-in one even on a
+    /// simulator that never logged in; the other would only offer a login.
+    private func joinsAsSignedIn(_ code: String) -> Bool {
+        if appState.isLoggedIn { return true }
+        #if DEBUG
+        return HomeDebugMemberFixture.isJoinCode(code)
+        #else
+        return false
+        #endif
+    }
 }
 
 #if DEBUG
@@ -229,8 +281,12 @@ private struct LineupDebugScreen: View {
     @State private var feed: HomeStore
     private let occurrence: FeedOccurrence
 
-    init() {
+    /// `sport` is the value the database stores for the group. The editor
+    /// reads it off the exercise's group, so this one preview serves both the
+    /// pitch and the volleyball court.
+    init(sport: String = "soccer") {
         let preview = HomeStore.paymentRequestPreview
+        if !preview.teams.isEmpty { preview.teams[0].sport = sport }
         let occurrence = preview.occurrences[0]
         // Exercise the fresh-creation path. It now reaches the two teams on
         // its own, so seeding a saved plan would hide a regression in that flow.

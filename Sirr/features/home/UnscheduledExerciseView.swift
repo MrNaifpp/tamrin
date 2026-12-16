@@ -135,10 +135,16 @@ struct UnscheduledExerciseView: View {
         Button { showsDetails = true } label: {
             Label("تفاصيل التمرين", systemImage: "list.bullet.rectangle.portrait")
                 .labelStyle(.iconOnly)
+                // A group with no session yet can still have people asking
+                // to join it, and this is the only door to them.
+                .attentionDot(feed.hasPendingJoinRequests(for: team.id))
                 .frame(width: TamrinControlMetrics.glassIconContent,
                        height: TamrinControlMetrics.glassIconContent)
         }
         .accessibilityLabel("تفاصيل التمرين")
+        .accessibilityValue(
+            feed.hasPendingJoinRequests(for: team.id) ? String(localized: "فيه طلبات انضمام تنتظرك") : ""
+        )
     }
 
     private var emptyContent: some View {
@@ -208,6 +214,7 @@ struct UnscheduledExerciseView: View {
                 ToolbarItem(placement: .primaryAction) { detailsButton }
             }
         }
+        .watchesJoinRequests(feed: feed, teamID: team.id)
         .environment(\.layoutDirection, .tamrin)
         .colorScheme(.dark)
     }

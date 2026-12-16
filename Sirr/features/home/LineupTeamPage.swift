@@ -318,11 +318,23 @@ struct LineupTeamPage: View {
         apply(profilePosition, overridden: false, for: playerID)
     }
 
+    /// «سجّله فلان» under a guest: the line his row carries on the exercise
+    /// page, so the list read name by name here still says whose guest he is.
+    /// Looked up on the roster by id rather than carried on `LineupPlayer`:
+    /// that type is compared to drive the lineup's animations and to resolve
+    /// the saved split, and a display line has no business in either.
+    private func registeredByLine(for player: LineupPlayer) -> String? {
+        feed.roster(for: occurrence)
+            .first { $0.id == player.id }
+            .flatMap { feed.registeredByLine(for: $0, in: occurrence) }
+    }
+
     @ViewBuilder
     private func playerListRow(_ player: LineupPlayer) -> some View {
         if sportStyle.usesFootballFeatures {
             MemberRowCard(
                 name: player.name,
+                subtitle: registeredByLine(for: player),
                 avatarImageUrl: player.avatarUrl
             ) {
                 LineupRowTag(
@@ -343,6 +355,7 @@ struct LineupTeamPage: View {
         } else {
             MemberRowCard(
                 name: player.name,
+                subtitle: registeredByLine(for: player),
                 avatarImageUrl: player.avatarUrl
             )
             .accessibilityElement(children: .combine)

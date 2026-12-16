@@ -226,6 +226,27 @@ struct LineupTeams: Equatable {
         self[sideB][indexB] = playerA
     }
 
+    /// Two teammates trade places. Ignored unless they share a side: across
+    /// sides the move is `swap`, which changes the teams themselves.
+    ///
+    /// A court without bands has no position to write, so a place is only the
+    /// index in the side's array, and that index is all that changes here. It
+    /// is an exchange rather than an insert like `place` because the court
+    /// draws the array in lines of three: an insert would push every later
+    /// player along one place and carry some of them from the net to the back
+    /// line, when the organizer only meant to move two people.
+    mutating func swapPlaces(_ playerID: UUID, with otherID: UUID) {
+        guard
+            playerID != otherID,
+            let side = side(of: playerID),
+            side == self.side(of: otherID),
+            let indexA = self[side].firstIndex(where: { $0.id == playerID }),
+            let indexB = self[side].firstIndex(where: { $0.id == otherID })
+        else { return }
+
+        self[side].swapAt(indexA, indexB)
+    }
+
     /// Puts one player in another position, wherever he is standing.
     mutating func setPosition(
         _ position: PlayerPosition,
@@ -530,7 +551,8 @@ struct LineupPlan: Codable, Equatable {
 /// screen right and the row stale rather than the other way round.
 ///
 /// The debug fixture exercises exist on no server at all. They work here
-/// because the cache answers for them and the write that follows simply fails.
+/// because the cache answers for them: `load` never asks the server about one,
+/// and a save or a publish stops at the cache while the fixture is on.
 @MainActor
 enum LineupStore {
     private static var plans: [UUID: LineupPlan] = [:]
@@ -550,7 +572,9 @@ enum LineupStore {
     @discardableResult
     static func load(eventID: UUID) async -> LineupPlan? {
         #if DEBUG
-        if eventID == HomeDebugMemberFixture.matchAwardEventID { return plans[eventID] }
+        // A fixture exercise is on no server. Asking would bring back "no
+        // lineup" for a signed-in tester and wipe the split kept on this device.
+        if HomeDebugMemberFixture.keepsLineupOnDevice(eventID) { return plans[eventID] }
         #endif
         let fetched: LineupRecord?
         do {
@@ -591,6 +615,9 @@ enum LineupStore {
             published.insert(eventID)
             return
         }
+        // Every other fixture exercise: the cache above is the whole of the
+        // save. The server has never heard of it and could only refuse.
+        if HomeDebugMemberFixture.keepsLineupOnDevice(eventID) { return }
         #endif
         Task {
             _ = try? await LineupService.shared.save(
@@ -632,6 +659,10 @@ enum LineupStore {
     /// Hands the split to everyone holding a seat.
     static func publish(eventID: UUID) async {
         published.insert(eventID)
+        #if DEBUG
+        // Published on this device is all a fixture exercise can be.
+        if HomeDebugMemberFixture.keepsLineupOnDevice(eventID) { return }
+        #endif
         _ = try? await LineupService.shared.publish(eventID: eventID)
     }
 

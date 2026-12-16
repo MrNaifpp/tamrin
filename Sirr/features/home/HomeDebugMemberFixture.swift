@@ -577,7 +577,10 @@ enum HomeDebugMemberFixture {
     private static let volleySeed: [(name: String, position: String)] = [
         ("فيصل الدوسري", "معدّ"), ("عبدالله القرني", "ضارب يسار"), ("سعود المالكي", "ليبرو"),
         ("بندر الحارثي", "صادّ"), ("مشعل العنزي", "ضارب يمين"), ("تركي الرشيد", "مستقبل"),
-        ("راكان الجهني", "صادّ"), ("عمر الصاعدي", "مستقبل"), ("نايف البلوي", "ضارب يسار")
+        ("راكان الجهني", "صادّ"), ("عمر الصاعدي", "مستقبل"), ("نايف البلوي", "ضارب يسار"),
+        // Twelve, so a split is two full sixes and each court draws the two
+        // regulation lines of three that trading places is tried on.
+        ("ماجد السهلي", "معدّ"), ("حاتم الشمري", "ضارب يمين"), ("يزيد العمري", "ليبرو")
     ]
 
     private static let basketSeed: [(name: String, position: String)] = [
@@ -855,10 +858,15 @@ enum HomeDebugMemberFixture {
             awareness: 87
         )
     ]
+    // And the card player I open the rating tryout having rated already
+    // (HomeDebugMemberFixture+RatingStates.swift).
+    .merging(ratingStateSubmittedRatings) { mine, _ in mine }
 
     /// Ratings other people already left, so the average the flow reveals is a
     /// crowd's rather than an echo of the one rating just submitted. Two per
     /// player, deterministic, spread wide enough that the six bars differ.
+    /// The rating tryout's card players have four, so the outlier warning,
+    /// which needs three other raters, can be reached there and nowhere else.
     static func seededRatings(for player: UUID, sport: RatingSport = .football) -> [PlayerRatingScores] {
         if sport == .volleyball {
             // The volleyball group's players, rated on volleyball's six by the

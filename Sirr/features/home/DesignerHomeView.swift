@@ -27,7 +27,7 @@ struct DesignerHomeView: View {
     /// after the update that brought it, not on the first tap of a rate button.
     /// It announces something new, and an announcement waits for nobody to go
     /// looking for it.
-    @State private var showRatingOnboarding = false
+    @State private var launchIntro: HomeLaunchIntro?
     @State private var readyForNotifications = false
     @State private var scrolledID: UUID?
     /// `scrolledID` follows the live scroll target. The heavier group state
@@ -335,10 +335,13 @@ struct DesignerHomeView: View {
         // Presented from out here, not from inside the NavigationStack. Three
         // `fullScreenCover`s stacked on the same view is one more than SwiftUI
         // reliably honours — the third simply never opened.
-        .fullScreenCover(isPresented: $showRatingOnboarding, onDismiss: {
+        .fullScreenCover(item: $launchIntro, onDismiss: {
             readyForNotifications = true
-        }) {
-            RatingOnboardingSheet { showRatingOnboarding = false }
+        }) { intro in
+            switch intro {
+            case .rating: RatingOnboardingSheet { launchIntro = nil }
+            case .playerCard: PlayerCardAnnouncementCover(feed: feed) { launchIntro = nil }
+            }
         }
         .modifier(HomeNotificationPrompt(ready: canPresentNotificationPrompt))
         .task {
@@ -351,10 +354,14 @@ struct DesignerHomeView: View {
             // After the shelf is up, so it opens over Home rather than over a
             // loading screen — and only where there is a group to rate anyone
             // in, which is not the case on a fresh signup.
-            let introducesRating = !RatingOnboarding.hasSeen && !feed.teams.isEmpty
-            if introducesRating { showRatingOnboarding = true }
+            // One announcement a launch, and rating first where both are new:
+            // the card's numbers come from it.
+            let intro: HomeLaunchIntro? = feed.teams.isEmpty ? nil
+                : !RatingOnboarding.hasSeen ? .rating
+                : !PlayerCardAnnouncement.hasSeen ? .playerCard : nil
+            launchIntro = intro
             await openDeepLinkedEventIfNeeded()
-            if !introducesRating { readyForNotifications = true }
+            if intro == nil { readyForNotifications = true }
         }
         .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { now in
             scheduleClock = now

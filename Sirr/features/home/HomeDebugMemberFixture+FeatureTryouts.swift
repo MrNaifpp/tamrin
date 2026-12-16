@@ -11,8 +11,9 @@ import UIKit
 /// everything already keyed on those ids carries over unchanged: the pinned
 /// art, the photographed rosters, local lineup talk and registration reactions.
 extension HomeDebugMemberFixture {
-    /// Football ratings: ten rated players in the member group, one of them
-    /// not rated by anyone yet.
+    /// Football ratings in the member group: five players with a card and ten
+    /// without, between them every state a rating can be in at launch (closed
+    /// until I rate, rated by nobody, already rated by me).
     static func ratingTryout(referenceDate: Date = .now) -> FeedOccurrence {
         FeedOccurrence(
             id: eventID,
@@ -50,17 +51,21 @@ extension HomeDebugMemberFixture {
     ]
 
     static func isCardPlayer(_ id: UUID) -> Bool {
-        cardPlayers.contains { $0.id == id }
+        cardPlayers.contains { $0.id == id } || isRatingStatePlayer(id)
     }
 
-    /// The crowd average a card player starts with: his card's own numbers.
+    /// The crowd average a card player starts with: his card's own numbers,
+    /// from four raters (see `crowdRatings(around:)` for why four). The two
+    /// silhouette players answer for themselves, one of them with nobody's.
     static func cardPlayerRatings(for id: UUID) -> [PlayerRatingScores]? {
+        if let ratings = ratingStateSeededRatings(for: id) { return ratings }
         guard let player = cardPlayers.first(where: { $0.id == id }) else { return nil }
-        return [player.scores, player.scores]
+        return crowdRatings(around: player.scores)
     }
 
-    /// The rating tryout's roster: the three card players first, then the
-    /// usual ten.
+    /// The rating tryout's roster: the three photographed card players, the
+    /// two silhouette ones (HomeDebugMemberFixture+RatingStates.swift), then
+    /// the usual ten.
     static func ratingTryoutRoster(referenceDate: Date = .now) -> [FeedMember] {
         let withCards = cardPlayers.enumerated().map { index, player in
             let card = cardImageURL(asset: player.asset)
@@ -77,7 +82,9 @@ extension HomeDebugMemberFixture {
                 position: player.position
             )
         }
-        return withCards + roster(referenceDate: referenceDate)
+        return withCards
+            + ratingStateMembers(referenceDate: referenceDate, after: withCards.count)
+            + roster(referenceDate: referenceDate)
     }
 
     /// Avatars and published cards are read from a URL, and an asset in the
@@ -126,13 +133,16 @@ extension HomeDebugMemberFixture {
     }
 
     /// Volleyball's own six attributes, on a roster where everyone wears a photo.
+    /// Its twelve players also make the lineup two full sixes, the court that
+    /// trading places is tried on. Two seats stay free so the card does not
+    /// read as full.
     static func volleyRatingTryout(referenceDate: Date = .now) -> FeedOccurrence {
         FeedOccurrence(
             id: volleyOpenEventID,
             title: "تجربة: تقييم لاعبي الطائرة",
             startAt: tryoutEvening(daysAhead: 3, from: referenceDate),
             locationName: "شاطئ نصف القمر",
-            capacity: 12,
+            capacity: 14,
             price: 0,
             isCancelled: false,
             artIndex: 1,
@@ -148,7 +158,7 @@ extension HomeDebugMemberFixture {
     static func reactionsTryout(referenceDate: Date = .now) -> FeedOccurrence {
         FeedOccurrence(
             id: basketEventID,
-            title: "تجربة: التفاعل وكروت اللاعبين",
+            title: "تجربة: كروت اللاعبين",
             startAt: tryoutEvening(daysAhead: 4, from: referenceDate),
             locationName: "صالة الروابي",
             capacity: 10,

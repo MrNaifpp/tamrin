@@ -8,11 +8,22 @@ struct MatchAwardPlayer: Codable, Identifiable, Equatable {
     var position: String = ""
     var portraitURL: String?
     var avatarURL: String?
-    /// One of the thirteen Saudi regions (`sa-01`…); the walkout opens on it.
+    /// One of the thirteen Saudi regions (`sa-01`…), stored with the
+    /// nomination. Awards from before players had a hometown carry only
+    /// this, and the walkout's map closes in on the region instead.
     var regionId: String?
+    /// The place he put on his profile. The walkout's map lands on it.
+    var hometown: Hometown?
     var votes: Int?
     /// Set on the winner only, from `MatchAward.winnerAwardImageURL`; never in the JSON.
     var awardImageURL: String?
+
+    /// The region he is filed under: the one stored with the nomination,
+    /// else the one his hometown falls in.
+    var mapRegionId: String? { regionId ?? hometown?.regionId }
+    /// What he is said to be from, in one word: his own name for the place,
+    /// else the region. (`WalkoutPlace` decides what the map itself shows.)
+    var placeLabel: String? { hometown?.name ?? SaudiRegionMap.label(for: mapRegionId) }
 }
 
 /// One per teammate: an emoji, a short note, or both.
@@ -86,11 +97,12 @@ final class MatchAwardService {
         let response = try await client.rpc("get_my_match_awards").execute()
         return try EventService.makePostgresDecoder().decode([MatchAward].self, from: response.data)
     }
-    func nominate(_ eventID: UUID, players: [UUID], regions: [String?]) async throws -> MatchAward {
+    /// Each nominee's place comes from his own profile, filled in by the
+    /// server when the candidates are written.
+    func nominate(_ eventID: UUID, players: [UUID]) async throws -> MatchAward {
         try await call("nominate_match_award", params: [
             "p_event_id": .string(eventID.uuidString),
-            "p_participant_ids": .array(players.map { .string($0.uuidString) }),
-            "p_region_ids": .array(regions.map { $0.map(AnyJSON.string) ?? .null })
+            "p_participant_ids": .array(players.map { .string($0.uuidString) })
         ])
     }
     func cheer(_ eventID: UUID, emoji: String?, note: String?) async throws -> MatchAward {

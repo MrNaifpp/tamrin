@@ -12,7 +12,10 @@ struct PlayerCardPage: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.hasVerticalBar) private var hasVerticalBar
-    @State private var stage: Stage = .instructions
+    @State private var stage: Stage = Self.initialStage
+    /// Set when the generated portrait is in, while the wait resolves into it.
+    @State private var revealsPortrait = false
+    @State private var cardFinished = false
     @State private var summary: PlayerRatingSummary?
     @State private var photoItem: PhotosPickerItem?
     @State private var portrait: UIImage?
@@ -29,10 +32,8 @@ struct PlayerCardPage: View {
     @State private var isPublishing = false
     @State private var startedAt = Date()
     @State private var share: PlayerCardSharePayload?
-    @State private var selectedDestination: PlayerCardShareDestination?
-    @State private var showsShareOptions = false
     @State private var confirmsExit = false
-    private enum Stage { case instructions, photo, processing, result, saved }
+    private enum Stage { case photo, processing, result, saved }
 
     private var name: String { feed.profileName.isEmpty ? String(localized: "لاعب") : feed.profileName }
     private var position: String {
@@ -47,7 +48,6 @@ struct PlayerCardPage: View {
             VStack(spacing: 24) {
                 Group {
                     switch stage {
-                    case .instructions: instructions
                     case .photo: photoSelection
                     case .processing: processing
                     case .result: result
@@ -58,7 +58,7 @@ struct PlayerCardPage: View {
                     Text(errorMessage).font(TamrinFont.footnote)
                         .foregroundStyle(.orange).multilineTextAlignment(.center)
                 }
-            }.padding(.horizontal, 24).padding(.vertical, stage == .result ? 16 : 28).frame(maxWidth: .infinity)
+            }.padding(.horizontal, 24).padding(.vertical, stage == .result || stage == .saved ? 16 : 28).frame(maxWidth: .infinity)
         }
         .safeAreaInset(edge: .top) { topBar }
         // On iPhone Duo's cover screen the top bar's buttons would sit under
@@ -74,7 +74,14 @@ struct PlayerCardPage: View {
         }
         .safeAreaInset(edge: .bottom) {
             if stage != .processing && !(stage == .photo && attemptsLeft == 0) {
-                bottomAction.padding(.horizontal, 24).padding(.vertical, 12)
+                VStack(spacing: 8) {
+                    bottomAction
+                    if stage == .photo, let attemptsLeft, attemptsLeft > 0 {
+                        Text(String(localized: "المحاولات المتبقية: \(attemptsLeft)"))
+                            .font(TamrinFont.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.horizontal, 24).padding(.vertical, 12)
             }
         }
         .environment(\.layoutDirection, .tamrin)
@@ -129,12 +136,6 @@ struct PlayerCardPage: View {
             Button("إغلاق دون حفظ", role: .destructive) { dismiss() }
             Button("متابعة", role: .cancel) { }
         }
-        .confirmationDialog("مشاركة البطاقة", isPresented: $showsShareOptions, presenting: selectedDestination) { destination in
-            Button("اختيار \(destination.platform) من المشاركة") { export(destination) }
-            Button("إلغاء", role: .cancel) { }
-        } message: { destination in
-            Text("سنجهّز البطاقة بمقاس \(destination.dimensions). في هذه النسخة اختر \(destination.platform) من ورقة المشاركة، أو احفظ الصورة واستخدمها في الستوري.")
-        }
     }
 
     private var topBar: some View {
@@ -155,14 +156,13 @@ struct PlayerCardPage: View {
         }.padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 12)
     }
 
-    private var showsBackButton: Bool { stage == .result || stage == .photo }
+    private var showsBackButton: Bool { stage == .result }
 
     private var backButton: some View {
         Button {
-            if stage == .result { chooseAnotherPhoto() }
-            else { move(to: .instructions) }
+            chooseAnotherPhoto()
         } label: { Image(systemName: "chevron.backward").frame(width: 28, height: 28) }
-        .accessibilityLabel(stage == .result ? String(localized: "العودة لاختيار صورة أخرى") : String(localized: "رجوع"))
+        .accessibilityLabel(String(localized: "العودة لاختيار صورة أخرى"))
     }
 
     private var closeButton: some View {
@@ -172,28 +172,12 @@ struct PlayerCardPage: View {
         .accessibilityLabel("إغلاق")
     }
 
-    private var instructions: some View {
-        VStack(spacing: 24) {
-            card.frame(width: 220, height: 220 / PlayerCardView.aspectRatio).rotationEffect(.degrees(-3))
-            Text("بطاقتك، بطريقتك").font(TamrinFont.font(size: 28, weight: .bold))
-            Text("صورة واضحة لك، وبطاقة تحمل اسمك وتقييم زملائك.")
-                .font(TamrinFont.body).foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 16) {
-                instruction("1", String(localized: "اختر صورة واضحة لشخص واحد."))
-                instruction("2", String(localized: "نصمّم منها صورة لاعب بإضاءة استوديو داخل بطاقتك."))
-                instruction("3", String(localized: "شاهد بطاقتك ثم شاركها مع أصحابك."))
-            }
-            Text("نحوّل صورتك بالذكاء الاصطناعي إلى صورة لاعب احترافية. عدد المحاولات محدود، فاختر صورتك بعناية.")
-                .font(TamrinFont.footnote).foregroundStyle(.secondary)
-        }.multilineTextAlignment(.center)
-    }
-
     private var photoSelection: some View {
         VStack(spacing: 24) {
-            if let attemptsLeft {
-                Text(attemptsLeft == 0
-                     ? String(localized: "استخدمت كل محاولاتك. بطاقتك الحالية هي النهائية.")
-                     : String(localized: "المحاولات المتبقية: \(attemptsLeft)"))
+            // Attempts left sit under the button; only the dead end, where
+            // the button is gone, keeps a banner here.
+            if attemptsLeft == 0 {
+                Text(String(localized: "استخدمت كل محاولاتك. بطاقتك الحالية هي النهائية."))
                     .font(TamrinFont.font(size: 15, weight: .medium))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
@@ -203,8 +187,8 @@ struct PlayerCardPage: View {
                 Text("تعليمات الصورة")
                     .font(TamrinFont.font(size: 16, weight: .bold))
                 VStack(alignment: .leading, spacing: 2) {
-                    photoInstruction(String(localized: "اختر صورة واضحة لشخص واحد."))
-                    photoInstruction(String(localized: "تأكد من ظهور الوجه والرأس والكتفين بالكامل."))
+                    photoInstruction(String(localized: "اختر صورة ملامح وجهك باينه فيها."))
+                    photoInstruction(String(localized: "عادي صورة وأنت بثوب، أهم شيء تكون فيها ادرم/احسر/مفرع (منت لابس شماغ)."))
                 }
             }
             .foregroundStyle(.secondary)
@@ -236,16 +220,20 @@ struct PlayerCardPage: View {
 
     private var processing: some View {
         VStack(spacing: 24) {
-            ZStack {
-                card.frame(width: 220, height: 220 / PlayerCardView.aspectRatio).blur(radius: 18).opacity(0.22)
-                PlayerCardParticles()
-            }
+            PlayerCardAssembly(size: CGSize(width: 220, height: 220 / PlayerCardView.aspectRatio),
+                               name: name, position: position, overall: overall, scores: scores,
+                               change: summary?.change,
+                               portrait: revealsPortrait ? portrait.map { Image(uiImage: $0) } : nil,
+                               onFinished: { cardFinished = true })
+            #if DEBUG
+                .task { await debugReveal() }
+            #endif
             Text("نجهّز بطاقتك").font(TamrinFont.font(size: 26, weight: .bold))
             TimelineView(.periodic(from: startedAt, by: 1)) { context in
                 let elapsed = context.date.timeIntervalSince(startedAt)
                 VStack(spacing: 12) {
                     Text(elapsed < 45 ? String(localized: "نصمّم صورتك بإضاءة الاستوديو…") : String(localized: "اللمسات الأخيرة…"))
-                    Text("\(max(0, Int(elapsed))) ثانية · عادةً دقيقة إلى دقيقتين")
+                    Text("\(max(0, Int(elapsed))) ثانية · عادةً أقل من ١٠ ثواني")
                         .monospacedDigit().font(TamrinFont.footnote)
                     Text("تقدر تقفل الصفحة، وبتلقى صورتك هنا لما تفتحها.")
                         .font(TamrinFont.footnote)
@@ -256,20 +244,20 @@ struct PlayerCardPage: View {
 
     private var savedPreview: some View {
         VStack(spacing: 16) {
-            card.frame(width: 220, height: 220 / PlayerCardView.aspectRatio)
-            Text("شاركها، وخلّ أصحابك يشوفونها.").font(TamrinFont.body).foregroundStyle(.secondary)
+            // As large as the screen allows with the share row still in view.
+            card.containerRelativeFrame(.vertical) { height, _ in
+                min(320 / PlayerCardView.aspectRatio, max(300, height - 213))
+            }
             if summary?.averageOverall == nil {
                 Text("الأرقام مبدئية إلى أن يتوفر تقييم زملائك.")
                     .font(TamrinFont.footnote).foregroundStyle(.secondary)
             }
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+            Text("شاركها، وخلّ أصحابك يشوفونها.").font(TamrinFont.body).foregroundStyle(.secondary)
+            HStack(spacing: 10) {
                 ForEach(PlayerCardShareDestination.allCases) { destination in
-                    Button { selectedDestination = destination; showsShareOptions = true } label: {
-                        VStack(spacing: 5) {
-                            Text(destination.title).font(TamrinFont.font(size: 14, weight: .medium))
-                            Text(destination.dimensions).font(TamrinFont.font(size: 11, weight: .regular)).foregroundStyle(.secondary)
-                        }.frame(maxWidth: .infinity).padding(.vertical, 8)
-                    }.buttonStyle(.glass).controlSize(.small)
+                    Button { export(destination) } label: { PlayerCardShareTile(destination: destination) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(destination.title)
                 }
             }
         }.multilineTextAlignment(.center)
@@ -302,25 +290,19 @@ struct PlayerCardPage: View {
     }
 
     private var bottomAction: some View {
-        Button {
+        TamrinActionButton(
+            title: stage == .photo ? String(localized: "اختر صورة") : stage == .result ? (isPublishing ? String(localized: "نحفظ…") : String(localized: "حفظ")) : String(localized: "تم"),
+            isLoading: isPublishing,
+            tint: .white,
+            labelColor: .black
+        ) {
             switch stage {
-            case .instructions: move(to: .photo)
             case .photo: requestPhoto()
             case .result: finish()
             case .saved: dismiss()
             case .processing: break
             }
-        } label: {
-            Text(stage == .instructions ? String(localized: "خلّنا نبدأ") : stage == .photo ? String(localized: "اختر صورة") : stage == .result ? (isPublishing ? String(localized: "نحفظ…") : String(localized: "حفظ")) : String(localized: "تم"))
-                .font(TamrinFont.font(size: 17, weight: .medium))
-                .foregroundStyle(.black)
-                .frame(maxWidth: .infinity)
-                .frame(height: 48)
-                .background(.white, in: .capsule)
-                .contentShape(.capsule)
         }
-        .buttonStyle(.plain)
-        .disabled(isPublishing)
     }
 
     private func requestPhoto() {
@@ -401,8 +383,21 @@ struct PlayerCardPage: View {
             (try? PlayerPortraitCutout.cutout(generated)) ?? generated
         }.value
         try Task.checkCancellation()
-        accept(cut)
         job = finished
+        try await present(cut)
+    }
+
+    /// Takes the cutout in and moves on to its framing. The card first
+    /// finishes writing itself and its points close into the new portrait; a
+    /// portrait picked up as the page opens has no card on screen to wait for.
+    private func present(_ cut: UIImage) async throws {
+        accept(cut)
+        if !reduceMotion, stage == .processing {
+            cardFinished = false
+            revealsPortrait = true
+            while !cardFinished { try await Task.sleep(for: .milliseconds(100)) }
+        }
+        revealsPortrait = false
         move(to: .result)
         Haptics.success()
     }
@@ -424,15 +419,9 @@ struct PlayerCardPage: View {
                 .font(TamrinFont.font(size: 18, weight: .medium))
             Text(text).multilineTextAlignment(.leading)
         }
-        .font(TamrinFont.font(size: 14, weight: .medium))
+        .font(TamrinFont.font(size: 14, weight: .medium, brandAlternates: false))
     }
 
-    private func instruction(_ number: String, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Text(number).font(TamrinFont.font(size: 17, weight: .bold)).foregroundStyle(.secondary)
-            Text(text).font(TamrinFont.body).multilineTextAlignment(.leading)
-        }
-    }
     private func accept(_ image: UIImage) {
         sourcePortrait = image
         let detected = try? PlayerPortraitLayout.detect(in: image)
@@ -494,17 +483,36 @@ struct PlayerCardPage: View {
     }
     private func export(_ destination: PlayerCardShareDestination) {
         guard let portrait else { return }
-        let renderer = ImageRenderer(content: PlayerCardExportView(name: name, position: position, overall: overall, scores: scores, portrait: portrait, size: destination.size, change: summary?.change))
-        renderer.scale = 1
-        if let image = renderer.uiImage { share = PlayerCardSharePayload(image: image) }
+        let view = PlayerCardExportView(name: name, position: position, overall: overall, scores: scores,
+                                        portrait: portrait, destination: destination, change: summary?.change)
+        if let image = view.image() { share = PlayerCardSharePayload(image: image) }
         else { errorMessage = String(localized: "تعذّر تجهيز المشاركة. حاول مرة أخرى.") }
     }
 
+    /// `-playerCardStage processing` opens the page on the wait, to see the
+    /// assembly without generating anything. Debug builds only.
+    private static var initialStage: Stage {
+        #if DEBUG
+        if UserDefaults.standard.string(forKey: "playerCardStage") == "processing" { return .processing }
+        #endif
+        return .photo
+    }
+
     #if DEBUG
+    /// `-playerCardRevealAfter 40` with `-playerCardStage processing`: a demo
+    /// cutout "arrives" after that many seconds, to watch the portrait come
+    /// in and the page move on, the way a generated one does.
+    private func debugReveal() async {
+        let delay = UserDefaults.standard.double(forKey: "playerCardRevealAfter")
+        guard delay > 0, let cutout = UIImage(named: "MatchAwardDemoAhmed") else { return }
+        try? await Task.sleep(for: .seconds(delay))
+        try? await present(cutout)
+    }
+
     /// Deterministic Canvas states; these do not contact Supabase or a generation service.
     static func preview(_ screen: String, portrait: UIImage? = nil) -> PlayerCardPage {
         var page = PlayerCardPage(feed: .preview)
-        page._stage = State(initialValue: screen == "saved" ? .saved : screen == "result" ? .result : screen == "processing" ? .processing : screen == "photo" ? .photo : .instructions)
+        page._stage = State(initialValue: screen == "saved" ? .saved : screen == "result" ? .result : screen == "processing" ? .processing : .photo)
         page._portrait = State(initialValue: portrait)
         return page
     }
@@ -512,10 +520,6 @@ struct PlayerCardPage: View {
 }
 
 #if DEBUG
-#Preview("البطاقة · التعليمات") {
-    PlayerCardPage.preview("instructions").background(Color.black.opacity(0.85))
-}
-
 #Preview("البطاقة · اختيار الصورة") {
     PlayerCardPage.preview("photo").background(Color.black.opacity(0.85))
 }

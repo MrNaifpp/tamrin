@@ -31,7 +31,9 @@ enum TamrinFontWeight {
 enum TamrinFont {
     /// Thmanyah's identity alternates. CoreText enables Arabic shaping,
     /// ligatures, kerning and marks automatically; `ss01` is the intentional
-    /// brand alternate and must stay enabled everywhere text is rendered.
+    /// brand alternate and stays enabled everywhere text is rendered, except
+    /// where a design asks for the plain letterforms (`brandAlternates: false`,
+    /// the attribute names on the player card).
     private static let brandFeatures: [[UIFontDescriptor.FeatureKey: Any]] = [
         [
             .type: kStylisticAlternativesType,
@@ -39,10 +41,12 @@ enum TamrinFont {
         ]
     ]
 
-    static func uiFont(size: CGFloat, weight: TamrinFontWeight = .regular) -> UIFont {
+    static func uiFont(size: CGFloat, weight: TamrinFontWeight = .regular,
+                       brandAlternates: Bool = true) -> UIFont {
         guard let base = UIFont(name: weight.postScriptName, size: size) else {
             preconditionFailure("Missing bundled Thmanyah font: \(weight.postScriptName)")
         }
+        guard brandAlternates else { return base }
         let descriptor = base.fontDescriptor.addingAttributes([
             .featureSettings: brandFeatures
         ])
@@ -54,8 +58,9 @@ enum TamrinFont {
         return result
     }
 
-    static func font(size: CGFloat, weight: TamrinFontWeight = .regular) -> Font {
-        Font(uiFont(size: size, weight: weight) as CTFont)
+    static func font(size: CGFloat, weight: TamrinFontWeight = .regular,
+                     brandAlternates: Bool = true) -> Font {
+        Font(uiFont(size: size, weight: weight, brandAlternates: brandAlternates) as CTFont)
     }
 
     static let body = font(size: 17, weight: .regular)

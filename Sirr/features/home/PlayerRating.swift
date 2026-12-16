@@ -371,27 +371,205 @@ struct PlayerRatingScores: Equatable {
     }
 }
 
-/// How a rating reads at a glance: the colour band a number falls into.
-enum RatingBand {
-    /// Deliberately few bands, and none of them red — this is a pickup game
-    /// among friends, not a scouting report.
-    static func tint(for value: Int) -> Color {
+/// How a rating reads at a glance: the word and the colour a number falls
+/// under. Both come from the same six thresholds, so a number never carries
+/// one word on the ruler and another on the profile.
+///
+/// Six bands for a ruler that runs 0 to 100. The words are blunt on purpose:
+/// they are what tells a rater, before he submits, what the number he is
+/// leaving under the needle says about the player.
+enum RatingBand: Equatable {
+    case veryPoor
+    case poor
+    case fair
+    case great
+    case excellent
+    case elite
+
+    /// The ruler reaches 0, so the band under 50 has a word of its own.
+    init(_ value: Int) {
         switch value {
-        case 85...: return TamrinTheme.success
-        case 70..<85: return TamrinTheme.mint
-        case 50..<70: return TamrinTheme.peach
-        default: return Color(red: 0.85, green: 0.62, blue: 0.55)
+        case ..<50: self = .veryPoor
+        case 50..<65: self = .poor
+        case 65..<75: self = .fair
+        case 75..<85: self = .great
+        case 85..<95: self = .excellent
+        default: self = .elite
         }
     }
 
-    static func label(for value: Int) -> String {
-        switch value {
-        case 90...: return String(localized: "استثنائي")
-        case 80..<90: return String(localized: "ممتاز")
-        case 70..<80: return String(localized: "جيد جدًا")
-        case 60..<70: return String(localized: "جيد")
-        case 45..<60: return String(localized: "مقبول")
-        default: return String(localized: "يحتاج تطوير")
+    var label: String {
+        switch self {
+        case .veryPoor: String(localized: "سيء جدًا")
+        case .poor: String(localized: "سيء")
+        case .fair: String(localized: "مقبول")
+        case .great: String(localized: "ممتاز")
+        case .excellent: String(localized: "ممتاز جدًا")
+        case .elite: String(localized: "خارق")
+        }
+    }
+
+    static func label(for value: Int) -> String { RatingBand(value).label }
+
+    /// Lowest to highest, so a change of band knows which way it went.
+    var rank: Int {
+        switch self {
+        case .veryPoor: 0
+        case .poor: 1
+        case .fair: 2
+        case .great: 3
+        case .excellent: 4
+        case .elite: 5
+        }
+    }
+
+    // One scale from red to a very deep green, nothing blue or violet in it.
+    // Muted, earthy steps rather than signal colours, and the amber-to-green
+    // step goes through sage, never lime, which this app does not draw.
+
+    /// On the card's white panel and on light sheets: deep enough to be read
+    /// as text there.
+    private var lightHex: UInt32 {
+        switch self {
+        case .veryPoor: 0xC23B34
+        case .poor: 0xD2672F
+        case .fair: 0xC4922A
+        case .great: 0x5F9446
+        case .excellent: 0x2F7A3C
+        case .elite: 0x14502F
+        }
+    }
+
+    /// The same six, lifted for dark grounds.
+    private var darkHex: UInt32 {
+        switch self {
+        case .veryPoor: 0xEE6A61
+        case .poor: 0xEE8E57
+        case .fair: 0xE2B652
+        case .great: 0x8CBB74
+        case .excellent: 0x62B06C
+        case .elite: 0x2F9262
+        }
+    }
+
+    /// For the player card. Its artwork is white in both appearances, so this
+    /// never follows the colour scheme.
+    var cardColor: Color { Color(hex: lightHex) }
+
+    // MARK: Fading between bands
+
+    /// Where one band hands its colour to the next.
+    private static let edges: [Int] = [50, 65, 75, 85, 95]
+    private static let order: [RatingBand] = [.veryPoor, .poor, .fair, .great, .excellent, .elite]
+    /// How far either side of an edge the two colours mix. Outside these few
+    /// points a band wears its own colour, so the word and its colour still
+    /// agree; across an edge the colour fades instead of jumping.
+    private static let blendRadius = 3.0
+
+    /// The colour of a value on the scale, faded across band edges.
+    static func color(for value: Int) -> Color {
+        let light = mixed(value, dark: false)
+        let dark = mixed(value, dark: true)
+        return Color(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark ? dark : light
+        })
+    }
+
+    /// The same for the card, which never follows the colour scheme.
+    static func cardColor(for value: Int) -> Color { Color(uiColor: mixed(value, dark: false)) }
+
+    private static func mixed(_ value: Int, dark: Bool) -> UIColor {
+        let v = Double(value)
+        func rgb(_ band: RatingBand) -> (Double, Double, Double) {
+            let hex = dark ? band.darkHex : band.lightHex
+            return (Double((hex >> 16) & 0xFF) / 255, Double((hex >> 8) & 0xFF) / 255, Double(hex & 0xFF) / 255)
+        }
+        for (i, edge) in edges.enumerated() {
+            let e = Double(edge) - 0.5
+            guard abs(v - e) < blendRadius else { continue }
+            let t = (v - (e - blendRadius)) / (2 * blendRadius)
+            let smooth = t * t * (3 - 2 * t)
+            let a = rgb(order[i]), b = rgb(order[i + 1])
+            return UIColor(red: a.0 + (b.0 - a.0) * smooth,
+                           green: a.1 + (b.1 - a.1) * smooth,
+                           blue: a.2 + (b.2 - a.2) * smooth,
+                           alpha: 1)
+        }
+        let c = rgb(RatingBand(value))
+        return UIColor(red: c.0, green: c.1, blue: c.2, alpha: 1)
+    }
+
+    /// For the app's own surfaces, which do follow it.
+    var color: Color {
+        let light = UIColor(Color(hex: lightHex))
+        let dark = UIColor(Color(hex: darkHex))
+        return Color(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark ? dark : light
+        })
+    }
+
+    /// What is written on `color`. The red and the two deep greens take
+    /// white on light grounds; on dark ones only the deepest green still
+    /// needs it.
+    var onColor: Color {
+        switch self {
+        case .elite:
+            .white
+        case .veryPoor, .excellent:
+            Color(uiColor: UIColor { traits in
+                traits.userInterfaceStyle == .dark ? UIColor(white: 0.078, alpha: 1) : .white
+            })
+        default:
+            TamrinTheme.ink
+        }
+    }
+}
+
+/// A rating that sits far from what the rest of the group gave the same
+/// player. Only the side is kept, never the distance: the warning built on
+/// this must not become a way to read the hidden average.
+enum RatingOutlier: Equatable {
+    case low
+    case high
+
+    /// Fewer raters than this and the "average" is one or two people's own
+    /// numbers, so a warning would both mean little and give them away.
+    static let minimumOthers = 3
+    /// How far my Overall has to be from theirs before it is worth a pause.
+    static let gap = 15
+
+    /// Compared on the Overall, which is already weighted by the player's
+    /// position in both sports.
+    ///
+    /// The summary's average includes my own earlier rating, so an edit backs
+    /// it out by count first. Both figures were rounded on the way here; the
+    /// result is within a point of exact, which is plenty for a gap this wide.
+    static func check(overall: Int, against crowd: PlayerRatingSummary?) -> RatingOutlier? {
+        guard let crowd, let average = crowd.averageOverall else { return nil }
+        let others = crowd.ratingsCount - (crowd.hasRated ? 1 : 0)
+        guard others >= minimumOthers else { return nil }
+
+        var total = average * crowd.ratingsCount
+        if crowd.hasRated { total -= crowd.myOverall ?? average }
+        let difference = Double(overall) - Double(total) / Double(others)
+
+        if difference <= -Double(gap) { return .low }
+        if difference >= Double(gap) { return .high }
+        return nil
+    }
+
+    var title: String {
+        switch self {
+        case .low: String(localized: "خاف الله في الرجال")
+        case .high: String(localized: "خلّك حقّاني")
+        }
+    }
+
+    /// Says which side, and nothing about how far.
+    var message: String {
+        switch self {
+        case .low: String(localized: "تقييمك أقل بكثير من متوسط تقييمات زملائه.")
+        case .high: String(localized: "تقييمك أعلى بكثير من متوسط تقييمات زملائه.")
         }
     }
 }

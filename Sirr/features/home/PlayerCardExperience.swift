@@ -127,27 +127,3 @@ private struct PlayerCardIdleMotion: ViewModifier {
     }
 }
 
-struct PlayerCardParticles: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var origin = Date()
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { timeline in
-            let t = reduceMotion ? 0 : timeline.date.timeIntervalSince(origin)
-            Canvas { context, size in
-                for i in 0..<38 {
-                    let seed = Double(i)
-                    let angle = seed * 2.39996 + t * (0.3 + Double(i % 5) * 0.025)
-                    let radius = 12 + Double(i % 9) * 7 + sin(t * 0.7 + seed) * 12
-                    let x = size.width / 2 + cos(angle) * radius
-                    let y = size.height / 2 + sin(angle) * radius * 0.7
-                    let dot = 2 + Double(i % 4)
-                    var glow = context
-                    glow.addFilter(.blur(radius: i % 3 == 0 ? 3 : 0.5))
-                    glow.opacity = 0.35 + (sin(t + seed) + 1) * 0.3
-                    glow.fill(Path(ellipseIn: CGRect(x: x, y: y, width: dot, height: dot)), with: .color(.white))
-                }
-            }
-        }.frame(width: 220, height: 180).accessibilityHidden(true)
-    }
-}

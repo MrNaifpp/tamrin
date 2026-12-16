@@ -193,7 +193,9 @@ begin
   end if;
 
   -- -------------------------------------------------------------------
-  -- 6. E3: 2 seats. A fills it, then B joins the waitlist: no push.
+  -- 6. E3: 2 seats. A fills it, then B joins the waitlist: not a
+  --    registration and not a milestone. Since 20261216110000 the owner does
+  --    hear of it, as its own kind (reserve_and_reopened_seat_pushes_test).
   -- -------------------------------------------------------------------
   perform pg_temp.set_auth(O);
   v_e3 := (public.create_event(
@@ -227,7 +229,10 @@ begin
   set constraints all deferred;
 
   if pg_temp.feature_pushes(v_e3) <> v_before then
-    raise exception 'FAIL: a waitlist join was announced';
+    raise exception 'FAIL: a waitlist join was announced as a registration or a milestone';
+  end if;
+  if pg_temp.pushes(v_e3, O, 'member_waitlisted') <> 1 then
+    raise exception 'FAIL: a waitlist join did not reach the owner as member_waitlisted';
   end if;
 
   -- -------------------------------------------------------------------

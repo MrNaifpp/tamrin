@@ -66,6 +66,20 @@ export async function sharedProviderToken(opts: {
   return (await opts.claim(minted, opts.nowSeconds)) ?? minted;
 }
 
+// What rides beside `aps`. A tap opens `event_id`. `workspace_id` goes only
+// with the pushes about a group rather than an exercise (joining it, and since
+// 20261216120000 rating_momentum and rating_reminder): a group with no
+// exercise sends no event, and the open app (PushAppDelegate) needs something
+// to tell that push from a notification it has no reason to refresh for. Every
+// other push keeps the payload it always had.
+export function apnsData(
+  row: { event_id?: string | null; workspace_id?: string | null },
+): Record<string, unknown> {
+  return row.workspace_id
+    ? { event_id: row.event_id, workspace_id: row.workspace_id }
+    : { event_id: row.event_id };
+}
+
 export async function sendApns(opts: {
   host: string; // https://api.sandbox.push.apple.com
   deviceToken: string;
