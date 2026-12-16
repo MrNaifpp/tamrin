@@ -48,10 +48,6 @@ struct EventDetailView: View {
     @State private var reminderToast: String?
     @State private var memberAwaitingRemoval: FeedMember?
     @State private var memberInDetails: FeedMember?
-    /// The seat whose emoji row is open, WhatsApp style.
-    @State private var reactingSeatID: UUID?
-    /// The seat whose reactions are listed in a sheet.
-    @State private var reactionsSeat: FeedMember?
     @State private var removalInFlight: UUID?
     @State private var showDeclinedResponses = false
     @State private var showExerciseSettings = false
@@ -64,6 +60,8 @@ struct EventDetailView: View {
     @Environment(\.hasVerticalBar) private var hasVerticalBar
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    /// The page's safe area, measured outside the full-bleed canvas.
+    @State private var pageSafeArea = EdgeInsets()
     /// The saved split, held here so the section under the progress bar
     /// redraws the moment the lineup page closes.
     @State private var lineupPlan: LineupPlan?
@@ -202,7 +200,7 @@ struct EventDetailView: View {
             loadRating: ratingLoader(for: member),
             submitRating: ratingSubmitter(for: member),
             ratingSport: feed.currentRatingSport,
-            registeredByName: registeredByName(for: member),
+            registeredByLine: rosterSubtitle(for: member),
             // A free exercise has nothing to chase, a guest or a manually
             // seated player has no account to notify, and nobody needs to
             // be reminded of their own share.
@@ -231,32 +229,33 @@ struct EventDetailView: View {
         return { try await feed.submitPlayerRating($0, for: member) }
     }
 
-    /// Guests carry the account id that registered them. Resolve it through
-    /// the exercise membership list so every viewer sees a human name without
-    /// exposing an opaque UUID in the roster.
-    private func registeredByName(for member: FeedMember) -> String? {
-        guard member.isGuest, !member.isManual, let addedBy = member.addedBy else {
-            return nil
-        }
-        if let registrar = feed.teamMembers.first(where: { $0.id == addedBy }) {
-            return registrar.displayName
-        }
-        guard addedBy == feed.currentUserID else { return nil }
-        let ownName = feed.profileName.trimmingCharacters(in: .whitespacesAndNewlines)
-        return ownName.isEmpty ? nil : ownName
-    }
-
     private var removalCandidateName: String {
         memberAwaitingRemoval?.name ?? String(localized: "اللاعب")
     }
 
+    /// Who put this player on the list when it was not himself: «سجّله فلان»
+    /// under a guest, «سجّله المشرف» under a typed-in seat. The store resolves
+    /// it against this exercise's own group, and the seated list, the reserve
+    /// list, the lineup list and the player sheet all read this one answer.
     private func rosterSubtitle(for member: FeedMember) -> String? {
-        if member.isManual { return String(localized: "سجّله المشرف") }
-        return registeredByName(for: member).map { String(localized: "سجّله \($0)") }
+        feed.registeredByLine(for: member, in: occurrence)
+    }
+
+    /// The reserve list's line. The first in the queue is told so, and a
+    /// guest waiting there still says whose guest he is, the same as a seated
+    /// one: the two facts share the line rather than one hiding the other.
+    private func waitlistSubtitle(for member: FeedMember, at index: Int) -> String? {
+        let registeredBy = rosterSubtitle(for: member)
+        guard index == 0 else { return registeredBy }
+        let next = String(localized: "التالي على الدور")
+        return registeredBy.map { "\(next) · \($0)" } ?? next
     }
 
     private var detailCanvas: some View {
         GeometryReader { proxy in
+            if usesPinnedHero(in: proxy.size) {
+                pinnedHeroCanvas(proxy)
+            } else {
             ZStack(alignment: .top) {
                 Image(exerciseArt: artName)
                     .resizable().aspectRatio(contentMode: .fill)
@@ -291,7 +290,7 @@ struct EventDetailView: View {
                             .contentShape(.rect)
                             .onTapGesture { schedulePresentation?.expand() }
 
-                        contentPanel(sideInsets: proxy.safeAreaInsets)
+                        contentPanel(sideInsets: schedulePresentation?.sideInsets ?? pageSafeArea)
                             .simultaneousGesture(TapGesture().onEnded { schedulePresentation?.expand() })
                             .frame(
                                 minHeight: proxy.size.height - Self.artworkWindow,
@@ -358,6 +357,7 @@ struct EventDetailView: View {
                     schedulePresentation?.collapse()
                 }
             }
+            }
         }
     }
 
@@ -408,12 +408,18 @@ struct EventDetailView: View {
             Label("تفاصيل التمرين", systemImage: "list.bullet.rectangle.portrait")
                 .labelStyle(.iconOnly)
                 .font(.system(size: 18, weight: .semibold))
+                // The admin's cue that someone asked to join the group. On
+                // the glyph, so it goes with the button into the Duo toolbar.
+                .attentionDot(feed.hasPendingJoinRequests(behind: occurrence))
                 .frame(
                     width: TamrinControlMetrics.roundButton,
                     height: TamrinControlMetrics.roundButton
                 )
         }
         .accessibilityLabel("تفاصيل التمرين")
+        .accessibilityValue(
+            feed.hasPendingJoinRequests(behind: occurrence) ? String(localized: "فيه طلبات انضمام تنتظرك") : ""
+        )
         .accessibilityHint("يفتح قالب التمرين وأعضاءه وطرق الدفع")
         .disabled(feed.teamID(for: occurrence) == nil)
     }
@@ -423,6 +429,10 @@ struct EventDetailView: View {
             detailCanvas
                 .ignoresSafeArea()
         }
+        // Read here, before the canvas ignores it: inside, every inset reads
+        // zero. On iPhone Duo's cover screen this is where the camera and
+        // vertical bar's side shows up.
+        .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { pageSafeArea = $0 }
         .overlay(alignment: .topLeading) {
             if !hostsChromeInVerticalBar {
                 closeButton
@@ -449,6 +459,7 @@ struct EventDetailView: View {
                 ToolbarItem(placement: .primaryAction) { exerciseDetailsButton }
             }
         }
+        .watchesJoinRequests(feed: feed, teamID: feed.teamID(for: occurrence))
         .overlay(alignment: .top) {
             if let reminderToast {
                 Label(reminderToast, systemImage: "checkmark.circle.fill")
@@ -517,6 +528,7 @@ struct EventDetailView: View {
                                     occurrence: occurrence,
                                     teamID: teamID,
                                     screenTopInset: max(hostProxy.frame(in: .global).minY, 0),
+                                    screenSideInsets: schedulePresentation?.sideInsets ?? pageSafeArea,
                                     onLeave: {
                                         exerciseDetailsTeamID = nil
                                         dismiss()
@@ -621,24 +633,13 @@ struct EventDetailView: View {
                 Task { await feed.markCardPaid(for: occurrence) }
             }
         }
-        .task(id: seatedRoster.map(\.id)) {
-            await feed.loadRegistrationReactions(for: occurrence)
-        }
-        .sheet(item: $reactionsSeat) { seat in
-            if let entry = feed.registrationReactions(for: occurrence)[seat.id] {
-                RegistrationReactionsSheet(
-                    name: seat.name,
-                    entry: entry,
-                    myUserID: feed.currentUserID,
-                    onRemoveMine: entry.reaction(by: feed.currentUserID) != nil
-                        && feed.canReactToRegistrations(in: occurrence)
-                        ? { react(nil, to: seat) } : nil
-                )
-            }
-        }
         .task {
             await feed.reloadOccurrence(occurrence.id)
             await feed.reloadRoster(occurrence.id)
+            // «سجّله فلان» needs the group's member list, which Home's one
+            // request does not bring. Asked for only when a guest here has
+            // nobody to name him.
+            await feed.loadRegistrarNamesIfNeeded(for: occurrence)
             await feed.reloadMemberResponses(occurrence.id)
             await feed.loadMapLink(for: occurrence.id)
             // Once, to the organizer, on the first workout of theirs they open.
@@ -875,6 +876,160 @@ struct EventDetailView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// Unfolded iPhone Duo held sideways, or any wide landscape window: the
+    /// session stays pinned on the reading side like an album in Music, and
+    /// only the people in it scroll beside it.
+    private func usesPinnedHero(in size: CGSize) -> Bool {
+        horizontalSizeClass == .regular
+            && size.width > size.height
+            && schedulePresentation?.isExpanded != false
+    }
+
+    private func pinnedHeroCanvas(_ proxy: GeometryProxy) -> some View {
+        let insets = schedulePresentation?.sideInsets ?? pageSafeArea
+        let top = schedulePresentation?.topInset ?? pageSafeArea.top
+        let bottom = schedulePresentation?.bottomInset ?? pageSafeArea.bottom
+        // The list is the narrower side: rows are short, the picture is not.
+        let listWidth = min(max(proxy.size.width * 0.39, 360), 490)
+        let heroWidth = proxy.size.width - listWidth
+        let heroSize = CGSize(width: heroWidth, height: proxy.size.height)
+        // The picture keeps to its own side: it dissolves across the open
+        // gap between the list and the title block, and only its last breath
+        // reaches under the list.
+        let overlap: CGFloat = 40
+        let artSize = CGSize(width: heroWidth + overlap, height: proxy.size.height)
+        let fadeStart = max(heroWidth - min(heroWidth * 0.5, 460), 0) / artSize.width
+        return ZStack(alignment: .leading) {
+            // One frosted photograph under the whole page, so the two panes
+            // read as one page rather than a picture beside a form.
+            EventDetailFrostArtwork(artName: artName, size: proxy.size)
+                .frame(width: proxy.size.width, height: proxy.size.height).clipped()
+
+            // The sharp picture on the reading side, dissolving into that
+            // frost sideways under the list and downward under the title.
+            Image(exerciseArt: artName)
+                .resizable().aspectRatio(contentMode: .fill)
+                .frame(width: artSize.width, height: artSize.height).clipped()
+                .mask {
+                    LinearGradient(stops: [
+                        .init(color: .black, location: 0),
+                        .init(color: .black, location: fadeStart),
+                        .init(color: .black.opacity(0.75), location: fadeStart + (1 - fadeStart) * 0.3),
+                        .init(color: .black.opacity(0.4), location: fadeStart + (1 - fadeStart) * 0.6),
+                        .init(color: .black.opacity(0.12), location: fadeStart + (1 - fadeStart) * 0.85),
+                        .init(color: .clear, location: 1)
+                    ], startPoint: .leading, endPoint: .trailing)
+                }
+                .mask {
+                    LinearGradient(stops: [
+                        .init(color: .black, location: 0.38),
+                        .init(color: .clear, location: 0.74)
+                    ], startPoint: .top, endPoint: .bottom)
+                }
+
+            // Darker where there is text: the top edge, the title, the list.
+            LinearGradient(stops: [
+                .init(color: .black.opacity(0.28), location: 0),
+                .init(color: .clear, location: 0.22),
+                .init(color: .clear, location: 0.45),
+                .init(color: .black.opacity(0.5), location: 1)
+            ], startPoint: .top, endPoint: .bottom)
+            LinearGradient(stops: [
+                .init(color: .clear, location: 0),
+                .init(color: .clear, location: fadeStart * artSize.width / proxy.size.width),
+                .init(color: .black.opacity(0.38), location: min(artSize.width / proxy.size.width, 1))
+            ], startPoint: .leading, endPoint: .trailing)
+            .allowsHitTesting(false)
+
+            HStack(spacing: 0) {
+                pinnedHero(size: heroSize, leadingInset: insets.leading, top: top, bottom: bottom)
+                    .frame(width: heroWidth, height: proxy.size.height)
+
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        pinnedDetails
+                    }
+                    .environment(\.compactRows, true)
+                    .animation(.smooth(duration: 0.35), value: pendingOpening)
+                    .padding(.horizontal, 20)
+                    .padding(.trailing, insets.trailing)
+                    // The clock, the camera and the floating buttons all sit
+                    // over the picture on the other side, so this side is
+                    // free to the top edge of the glass.
+                    .padding(.top, 20)
+                    .padding(.bottom, bottom + 40)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .scrollDisabled(schedulePresentation.map { !$0.allowsContentScrolling } ?? false)
+                .scrollBounceBehavior(.basedOnSize, axes: .vertical)
+                .frame(width: listWidth)
+            }
+        }
+        .frame(width: proxy.size.width, height: proxy.size.height)
+    }
+
+    /// The artwork as it is, the title and time over its lower part, and what
+    /// this person can do. It never scrolls: only a very large text size that
+    /// cannot fit lets it.
+    private func pinnedHero(size: CGSize, leadingInset: CGFloat, top: CGFloat, bottom: CGFloat) -> some View {
+        let content = VStack(alignment: .leading, spacing: 14) {
+            heroTitle.padding(.bottom, 6)
+            statusAction
+            actionTilesRow
+        }
+        // A wide hero keeps the title and its buttons at a readable measure,
+        // centred under the picture, instead of stretching tiles edge to edge.
+        // Against the outer edge of the glass, past the safe area: the clock
+        // and camera are at the top of this edge, never down here. What is
+        // left between it and the list is the picture's room to dissolve.
+        .frame(maxWidth: 480)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 24)
+        .padding(.bottom, bottom + 24)
+
+        // The picture and its dissolve are painted by the canvas underneath,
+        // across both panes; this side only carries what sits on it.
+        return ZStack(alignment: .bottom) {
+            Color.clear
+
+            ViewThatFits(in: .vertical) {
+                content
+                ScrollView(showsIndicators: false) { content.padding(.top, top + 70) }
+                    .defaultScrollAnchor(.bottom)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .clipped()
+        .contentShape(.rect)
+    }
+
+    /// Everything beside the pinned hero, in the order the page reads.
+    @ViewBuilder
+    private var pinnedDetails: some View {
+        if isHistorical, !occurrence.isCancelled {
+            MatchAwardEntryView(eventID: occurrence.id, artName: artName,
+                                endedAt: occurrence.effectiveEndAt) { EmptyView() }
+        }
+        if hasDirections { directionsButton }
+        if pendingOpening == nil || feed.isCurrentTeamOwner {
+            progressPanel
+        }
+        // The phone is open: both sides face each other, like the board.
+        if showsLineup {
+            lineupSection(sideBySide: true)
+        }
+        if let opensAt = pendingOpening {
+            RegistrationCountdownPanel(
+                opensAt: opensAt,
+                isOpening: isOpeningRegistration,
+                onOpenNow: openNowAction
+            )
+            .padding(.top, 8)
+            .transition(.blurReplace)
+        }
+        listColumn
+    }
+
     private var twoColumns: some View {
         HStack(alignment: .top, spacing: 28) {
             VStack(alignment: .leading, spacing: 14) {
@@ -904,29 +1059,8 @@ struct EventDetailView: View {
                                 endedAt: occurrence.effectiveEndAt) { EmptyView() }
         }
 
-        if occurrence.isCancelled {
-            cancellationPanel
-        } else if showsOverduePaymentAction {
-            overduePaymentCTA
-        } else if isHistorical {
-            historicalStatusPanel
-        } else if !feed.isCurrentTeamOwner {
-            participationCTA
-        }
-
-        // One row of square tiles rather than a wall of full-width rows.
-        // Whichever tiles apply share the width between them.
-        if actionTileCount > 0 {
-            HStack(spacing: 10) {
-                if !declinedResponses.isEmpty { declinedResponsesButton }
-                if canRemindMembers { remindMembersButton }
-                if canShareJoinLink { shareButton }
-                if canEditSettings { settingsButton }
-            }
-            // Four to a row makes each tile narrow, and the full card
-            // radius turns them into near-circles; three keep the card's.
-            .environment(\.actionTileCornerRadius, actionTileCount >= 4 ? 18 : TamrinCard.cornerRadius)
-        }
+        statusAction
+        actionTilesRow
 
         // Full width under the tiles, and titled with the venue itself when
         // we know its name: getting there is one destination, not a choice
@@ -955,6 +1089,37 @@ struct EventDetailView: View {
             )
             .padding(.top, 8)
             .transition(.blurReplace)
+        }
+    }
+
+    /// The one thing this person does here: register, pay, or read why not.
+    @ViewBuilder
+    private var statusAction: some View {
+        if occurrence.isCancelled {
+            cancellationPanel
+        } else if showsOverduePaymentAction {
+            overduePaymentCTA
+        } else if isHistorical {
+            historicalStatusPanel
+        } else if !feed.isCurrentTeamOwner {
+            participationCTA
+        }
+    }
+
+    /// One row of square tiles rather than a wall of full-width rows.
+    /// Whichever tiles apply share the width between them.
+    @ViewBuilder
+    private var actionTilesRow: some View {
+        if actionTileCount > 0 {
+            HStack(spacing: 10) {
+                if !declinedResponses.isEmpty { declinedResponsesButton }
+                if canRemindMembers { remindMembersButton }
+                if canShareJoinLink { shareButton }
+                if canEditSettings { settingsButton }
+            }
+            // Four to a row makes each tile narrow, and the full card
+            // radius turns them into near-circles; three keep the card's.
+            .environment(\.actionTileCornerRadius, actionTileCount >= 4 ? 18 : TamrinCard.cornerRadius)
         }
     }
 
@@ -1954,7 +2119,7 @@ struct EventDetailView: View {
                 ForEach(Array(waitingRoster.enumerated()), id: \.element.id) { index, person in
                     MemberRowCard(
                         name: person.name,
-                        subtitle: index == 0 ? String(localized: "التالي على الدور") : nil,
+                        subtitle: waitlistSubtitle(for: person, at: index),
                         avatarImageData: avatarData(for: person),
                         avatarImageUrl: person.avatarUrl
                     ) {
@@ -1978,61 +2143,13 @@ struct EventDetailView: View {
         reduceMotion ? nil : .smooth(duration: 0.42, extraBounce: 0)
     }
 
-    /// The card, the emoji row above it while it is held, and the reactions it
-    /// has collected hanging off its lower edge.
+    /// Reactions on a registration were taken out (Faris, 16 Dec 2026): the
+    /// row is the card alone again.
     private func rosterRow(for person: FeedMember) -> some View {
-        let entry = feed.registrationReactions(for: occurrence)[person.id]
-        let mine = entry?.reaction(by: feed.currentUserID)
-        let hasReactions = !(entry?.reactions.isEmpty ?? true)
-        let canReact = feed.canReactToRegistrations(in: occurrence)
-        return VStack(alignment: .leading, spacing: 8) {
-            if reactingSeatID == person.id, canReact {
-                RegistrationReactionBar(entry: entry, mine: mine) { emoji in
-                    react(emoji, to: person)
-                }
-                .transition(.asymmetric(
-                    insertion: .scale(scale: 0.6, anchor: .bottomLeading).combined(with: .opacity),
-                    removal: .opacity
-                ))
-                .zIndex(2)
-            }
-
-            rosterCard(for: person, onHold: canReact ? {
-                Haptics.impact(.medium)
-                withAnimation(.snappy(duration: 0.26)) {
-                    reactingSeatID = reactingSeatID == person.id ? nil : person.id
-                }
-            } : nil)
-                .accessibilityAction(named: Text("تفاعل مع التسجيل")) {
-                    guard canReact else { return }
-                    reactingSeatID = person.id
-                }
-                .overlay(alignment: .bottomLeading) {
-                    if let entry, hasReactions {
-                        RegistrationReactionPill(entry: entry, mine: mine) {
-                            reactionsSeat = person
-                        }
-                        .padding(.leading, 14)
-                        .offset(y: 14)
-                        .transition(.scale.combined(with: .opacity))
-                    }
-                }
-                .padding(.bottom, hasReactions ? 12 : 0)
-        }
-        .animation(.snappy(duration: 0.24), value: entry)
+        rosterCard(for: person)
     }
 
-    private func react(_ emoji: String?, to person: FeedMember) {
-        withAnimation(.snappy(duration: 0.22)) { reactingSeatID = nil }
-        Task {
-            if let failure = await feed.reactToRegistration(emoji, seat: person, in: occurrence) {
-                Haptics.error()
-                actionErrorMessage = failure
-            }
-        }
-    }
-
-    private func rosterCard(for person: FeedMember, onHold: (() -> Void)? = nil) -> some View {
+    private func rosterCard(for person: FeedMember) -> some View {
         let isReviewing = showsPaymentReview(for: person)
         return VStack(spacing: 0) {
             MemberRowCard(
@@ -2052,21 +2169,7 @@ struct EventDetailView: View {
             }
 
             .contentShape(.rect)
-            // Holding is tried first; only a touch that lifts before the hold
-            // completes becomes the tap that opens the player. Two separate
-            // modifiers let the tap win every time.
-            .gesture(
-                LongPressGesture(minimumDuration: 0.3)
-                    .onEnded { _ in onHold?() }
-                    .exclusively(before: TapGesture().onEnded {
-                        // An open emoji row closes on the next tap on the list.
-                        if reactingSeatID != nil {
-                            withAnimation(.snappy(duration: 0.22)) { reactingSeatID = nil }
-                        } else {
-                            memberInDetails = person
-                        }
-                    })
-            )
+            .onTapGesture { memberInDetails = person }
             .accessibilityAddTraits(.isButton)
             .accessibilityHint("يفتح تفاصيل اللاعب وتقييمه")
             .accessibilityAction { memberInDetails = person }
@@ -2915,6 +3018,8 @@ struct RegistrationFlowSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var step: Step
+    /// The window this sheet sits in, for its bottom safe-area strip.
+    @State private var hostWindow: HostWindowMetrics?
     @State private var guestNames: [String] = []
     @State private var showGuestSection = false
     /// Card payment through Moyasar. The server's quote for this member's
@@ -3052,9 +3157,7 @@ struct RegistrationFlowSheet: View {
     /// is cancelled below so the submit button's bottom margin is the one this
     /// sheet sets, not that strip plus it.
     private var bottomSafeInset: CGFloat {
-        UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .first?.keyWindow?.safeAreaInsets.bottom ?? 0
+        hostWindow?.safeArea.bottom ?? 0
     }
 
     var body: some View {
@@ -3130,6 +3233,7 @@ struct RegistrationFlowSheet: View {
             background: TamrinTheme.sheet,
             extraHeight: -bottomSafeInset
         )
+        .onHostWindowChange { hostWindow = $0 }
         .task(id: occurrence.id) {
             // Card is only offered when the server says the workspace can take
             // it. A workspace without a verified Moyasar recipient never sees

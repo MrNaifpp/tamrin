@@ -21,8 +21,10 @@ struct PlayerRatingSummary {
     /// The position stored on the player's own profile, verbatim — including a
     /// custom one, which the Overall still weights as a defender.
     let position: String
-    /// True once the caller has rated this player. This controls whether the
-    /// action says rate or edit; it does not gate the anonymous group average.
+    /// True once the caller has rated this player. The action says rate or
+    /// edit by it, and the player's page keeps the group's numbers closed
+    /// until it is true. That lock is the page's: the server returns the
+    /// average to any member of the group either way.
     let hasRated: Bool
     /// How many people have rated this player, whoever they are.
     let ratingsCount: Int

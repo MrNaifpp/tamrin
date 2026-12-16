@@ -41,7 +41,7 @@ final class MatchAwardModel {
         }
     }
 
-    func nominate(_ ids: [UUID], regions: [String?]) async {
+    func nominate(_ ids: [UUID]) async {
         guard !isSaving, Set(ids).count == 3, award?.canNominate == true else { return }
         revision += 1
         isSaving = true
@@ -49,11 +49,7 @@ final class MatchAwardModel {
         defer { isSaving = false }
         do {
             if isDemo, var updated = award {
-                updated.players = ids.enumerated().compactMap { index, id in
-                    guard var player = updated.players.first(where: { $0.id == id }) else { return nil }
-                    player.regionId = regions.indices.contains(index) ? regions[index] : nil
-                    return player
-                }
+                updated.players = ids.compactMap { id in updated.players.first { $0.id == id } }
                 updated.status = .open
                 updated.canNominate = false
                 updated.canVote = true
@@ -62,7 +58,7 @@ final class MatchAwardModel {
                 updated.voterCount = 16
                 award = updated
             } else {
-                award = try await MatchAwardService.shared.nominate(eventID, players: ids, regions: regions)
+                award = try await MatchAwardService.shared.nominate(eventID, players: ids)
             }
             confirmation = String(localized: "نُشر الترشيح وفُتح التصويت")
             Haptics.success()
@@ -87,8 +83,14 @@ final class MatchAwardModel {
         defer { isSaving = false }
         do {
             if isDemo {
-                if award?.myVoteId == nil { award?.votedCount = (award?.votedCount ?? 0) + 1 }
-                award?.myVoteId = id
+                // Change a copy, then assign once: writing `award?.votedCount`
+                // while reading `award` on the same line is a simultaneous access
+                // on this @Observable property and traps in Debug.
+                if var updated = award {
+                    if updated.myVoteId == nil { updated.votedCount = (updated.votedCount ?? 0) + 1 }
+                    updated.myVoteId = id
+                    award = updated
+                }
             }
             else { award = try await MatchAwardService.shared.vote(eventID, player: id) }
             confirmation = String(localized: "صوتك محفوظ، واختيارك يبقى سرّيًا")
@@ -143,7 +145,15 @@ final class MatchAwardModel {
         model.isDemo = true
         let saved = UserDefaults.standard.data(forKey: HomeDebugMemberFixture.matchAwardStateKey)
             .flatMap { try? JSONDecoder().decode(MatchAward.self, from: $0) }
-        model.award = saved ?? HomeDebugMemberFixture.matchAwardInitialState()
+        var award = saved ?? HomeDebugMemberFixture.matchAwardInitialState()
+        // A result saved on an earlier launch already has its winner placed.
+        // `-walkoutPlace` on this launch moves him, so the argument works on
+        // a finished journey without starting it over.
+        if HomeDebugMemberFixture.walkoutPlaceChoice != nil,
+           let winner = award.players.firstIndex(where: { $0.id == award.winnerId }) {
+            HomeDebugMemberFixture.placeWalkoutWinner(&award.players[winner], inJourney: true)
+        }
+        model.award = award
         return model
     }()
 
@@ -162,16 +172,14 @@ final class MatchAwardModel {
             canNominate: true, canVote: false, players: names.enumerated().map { index, name in
                 MatchAwardPlayer(id: HomeDebugMemberFixture.ownerPlayerID(at: index), name: name,
                     position: index == 1 ? "دفاع" : "وسط",
-                    avatarURL: HomeDebugMemberFixture.DemoFaces.photo(at: index))
+                    avatarURL: HomeDebugMemberFixture.DemoFaces.photo(at: index),
+                    hometown: HomeDebugMemberFixture.demoHometowns[index % HomeDebugMemberFixture.demoHometowns.count])
             })
         if ProcessInfo.processInfo.arguments.contains("-demoMatchAwardVote")
             || ProcessInfo.processInfo.arguments.contains("-demoMatchAwardResult")
             || ProcessInfo.processInfo.arguments.contains("-demoMatchAwardChosen") {
             if var updated = model.award {
                 updated.players = Array(updated.players.prefix(3))
-                for (index, region) in ["sa-01", "sa-11", "sa-14"].enumerated() {
-                    updated.players[index].regionId = region
-                }
                 updated.status = .open
                 updated.canNominate = false
                 updated.canVote = true
@@ -204,6 +212,12 @@ final class MatchAwardModel {
         updated.totalVotes = updated.players.compactMap(\.votes).reduce(0, +)
         updated.votedCount = updated.totalVotes
         updated.winnerId = updated.myVoteId ?? updated.players.first?.id
+        // `-walkoutPlace` picks where the winner is from, so each branch of
+        // the walkout's map can be watched without a new fixture.
+        if let winner = updated.players.firstIndex(where: { $0.id == updated.winnerId }) {
+            HomeDebugMemberFixture.placeWalkoutWinner(
+                &updated.players[winner], inJourney: eventID == HomeDebugMemberFixture.matchAwardEventID)
+        }
         updated.canCheer = true
         updated.cheers = Self.demoCheers(excluding: updated.winnerId)
         award = updated

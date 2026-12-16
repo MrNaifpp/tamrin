@@ -18,6 +18,8 @@ struct ProfileSettingsView: View {
     var isPushed: Bool = false
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
+    @State private var hometown: Hometown?
+    @State private var showsHometownPicker = false
     @State private var position = ""
     /// The sport whose positions are showing. Football's choice is `position`;
     /// the others are drafts saved with the rest of the profile.
@@ -33,6 +35,9 @@ struct ProfileSettingsView: View {
     @State private var showsCardCreation = false
     @State private var cardSummary: PlayerRatingSummary?
     @FocusState private var nameFocused: Bool
+    /// The window the sheet is shown in: its width decides how many position
+    /// tags fit on a row, and its height caps the sheet.
+    @State private var hostWindow: HostWindowMetrics?
 
     /// Stored values, sent to the server as-is. Shown through `positionLabel`.
     private let positions = PlayerPosition.football.map(\.rawValue)
@@ -63,6 +68,7 @@ struct ProfileSettingsView: View {
                         .scrollBounceBehavior(.basedOnSize)
                 }
                 .presentationDetents([.height(initialSheetHeight)])
+                .onHostWindowChange { hostWindow = $0 }
                 .presentationBackground(TamrinTheme.sheet)
                 .presentationDragIndicator(.visible)
                 .sheetPresentationHaptic()
@@ -89,6 +95,7 @@ struct ProfileSettingsView: View {
         }
         .onAppear {
             name = feed.profileName
+            hometown = feed.hometown
             avatarData = feed.avatarData
             // Dismissing without saving abandons the removal. This view is also
             // pushed inside the settings stack, where its state outlives a pop,
@@ -108,12 +115,12 @@ struct ProfileSettingsView: View {
     // Resolve the initial detent before presentation. Measuring the expanding
     // NavigationStack after it appears made the sheet open tall, then shrink.
     private var initialSheetHeight: CGFloat {
-        let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow
-        let width = window?.bounds.width ?? 402
+        let width = hostWindow?.size.width ?? 402
         let columns = max(1, Int((width - 44 + 8) / (88 + 8)))
         let rows = CGFloat((positions.count + columns - 1) / columns)
         let labelHeight = TamrinFont.uiFont(size: 13, weight: .medium).lineHeight
         let nameHeight = labelHeight + 8 + 56
+        let hometownHeight = labelHeight + 8 + 56 + 20
         // The sport tags, then the selected sport's positions. Volleyball's six
         // fill the same two rows as football's four.
         let positionHeight = 36 + 14 + labelHeight + 10 + rows * 44 + (rows - 1) * 8
@@ -121,9 +128,9 @@ struct ProfileSettingsView: View {
         let createHeight: CGFloat = PlayerCardLibrary.shared.portrait(for: feed.currentUserID) == nil
             ? TamrinFont.uiFont(size: 14, weight: .medium).lineHeight + 10 : 0
         let contentHeight = 150 / PlayerCardView.aspectRatio + createHeight
-            + nameHeight + positionHeight + settingsHeight + 60 + 30
+            + nameHeight + hometownHeight + positionHeight + settingsHeight + 60 + 30
         let navigationHeight = UINavigationBar().sizeThatFits(CGSize(width: width, height: 100)).height
-        return min(contentHeight + navigationHeight, (window?.bounds.height ?? 874) * 0.92)
+        return min(contentHeight + navigationHeight, (hostWindow?.size.height ?? 874) * 0.92)
     }
 
     private var form: some View {
@@ -138,6 +145,7 @@ struct ProfileSettingsView: View {
                 create: { showsCardCreation = true }
             )
             nameField
+            hometownField
             positionPicker
             // Settings live behind the profile photo, one level in: how the app
             // behaves is a rarer errand than fixing your own name, and it has
@@ -302,6 +310,51 @@ struct ProfileSettingsView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// The smallest place he is from. The man-of-the-match walkout flies in
+    /// on it, so it is his to say, not the organizer's.
+    private var hometownField: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("من وين طال عمرك؟")
+                .font(TamrinFont.font(size: 13, weight: .medium))
+                .foregroundStyle(.secondary)
+
+            Button { showsHometownPicker = true } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: hometown == nil ? "mappin.and.ellipse" : "mappin")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    Text(hometown?.name ?? String(localized: "القرية أو المحافظة أو المدينة"))
+                        .font(TamrinFont.font(size: 18, weight: hometown == nil ? .medium : .bold))
+                        .foregroundStyle(hometown == nil ? .secondary : .primary)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    if let region = SaudiRegionMap.label(for: hometown?.regionId) {
+                        Text(region)
+                            .font(TamrinFont.font(size: 13, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                .padding(.horizontal, 20)
+                .frame(height: 56)
+                .background(TamrinTheme.secondary, in: .capsule)
+                .contentShape(.capsule)
+            }
+            .buttonStyle(.plain)
+            .contextMenu {
+                if hometown != nil {
+                    Button("إزالة", systemImage: "xmark", role: .destructive) { hometown = nil }
+                }
+            }
+            .accessibilityLabel("من وين طال عمرك؟")
+            .accessibilityValue(hometown?.name ?? String(localized: "غير محدد"))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .sheet(isPresented: $showsHometownPicker) {
+            HometownPicker { hometown = $0 }
+        }
+    }
+
     private var positionPicker: some View {
         VStack(alignment: .leading, spacing: 10) {
             sportTags
@@ -414,6 +467,7 @@ struct ProfileSettingsView: View {
             avatar: avatarEdit,
             playerPosition: position
         )
+        feed.saveHometown(hometown)
         for (other, value) in sportPositions where feed.profileSports.contains(other) && !value.isEmpty {
             if value != feed.position(in: other) { feed.saveSportPosition(other, position: value) }
         }

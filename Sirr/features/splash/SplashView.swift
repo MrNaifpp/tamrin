@@ -54,7 +54,7 @@ struct SplashView: View {
                     .opacity(wordmarkOpacity)
                     .padding(.bottom, 48)
             }
-            .ignoresSafeArea()
+            .ignoresSafeArea(edges: .bottom)
         }
         .environment(\.layoutDirection, .tamrin)
         .task {

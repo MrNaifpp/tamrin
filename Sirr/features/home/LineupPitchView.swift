@@ -93,6 +93,102 @@ private struct LineupRowFramesKey: PreferenceKey {
     }
 }
 
+/// One drawn player's place on a court without bands, measured in the court's
+/// own space. Kept apart from `LineupNodeFrame`, which names a `LineupRow`
+/// that a neutral sport must never be handed.
+private struct LineupCourtFrame: Equatable {
+    let id: UUID
+    let frame: CGRect
+}
+
+private struct LineupCourtFramesKey: PreferenceKey {
+    static let defaultValue: [LineupCourtFrame] = []
+    static func reduce(value: inout [LineupCourtFrame], nextValue: () -> [LineupCourtFrame]) {
+        value.append(contentsOf: nextValue())
+    }
+}
+
+/// Lays a roster out in lines across a court: at most three to a line, the
+/// lines sharing the height between them and each line sharing its width.
+///
+/// A layout rather than a stack of stacks so every player keeps one identity
+/// wherever he stands. Two teammates trading places then glide to each other's
+/// spots, including from the net to the back line, where a player leaving one
+/// stack for another could only fade out and back in.
+nonisolated private struct LineupCourtLayout: Layout {
+    var rowSpacing: CGFloat
+    var columnSpacing: CGFloat
+    /// How far the first line is drawn above the middle of its share. The
+    /// frames the court measures move with it, so pickup and drop follow what
+    /// is drawn rather than where the line would otherwise have stood.
+    var firstRowLift: CGFloat = 0
+
+    /// Lines are balanced rather than chunked, so four players become 2+2 and
+    /// seven become 3+2+2, never 3+1 or 3+3+1.
+    static func rowSizes(for count: Int) -> [Int] {
+        guard count > 0 else { return [] }
+        let rowCount = max(1, (count + 2) / 3)
+        let baseCount = count / rowCount
+        let extraCount = count % rowCount
+        return (0..<rowCount).map { baseCount + ($0 < extraCount ? 1 : 0) }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        // The card always hands the court a width and the pitch a height. The
+        // measured fallback only keeps an unconstrained probe from collapsing.
+        if let width = proposal.width, let height = proposal.height {
+            return CGSize(width: width, height: height)
+        }
+
+        let rows = Self.rowSizes(for: subviews.count)
+        let widest = CGFloat(rows.max() ?? 0)
+        let rowCount = CGFloat(rows.count)
+        var node = CGSize.zero
+        for subview in subviews {
+            let ideal = subview.sizeThatFits(.unspecified)
+            node.width = max(node.width, ideal.width)
+            node.height = max(node.height, ideal.height)
+        }
+        return CGSize(
+            width: proposal.width
+                ?? widest * node.width + max(widest - 1, 0) * columnSpacing,
+            height: proposal.height
+                ?? rowCount * node.height + max(rowCount - 1, 0) * rowSpacing
+        )
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let rows = Self.rowSizes(for: subviews.count)
+        guard !rows.isEmpty else { return }
+
+        let rowHeight = (bounds.height - CGFloat(rows.count - 1) * rowSpacing) / CGFloat(rows.count)
+        var index = subviews.startIndex
+
+        for (row, size) in rows.enumerated() {
+            let cellWidth = (bounds.width - CGFloat(size - 1) * columnSpacing) / CGFloat(size)
+            let midY = bounds.minY
+                + CGFloat(row) * (rowHeight + rowSpacing)
+                + rowHeight / 2
+                - (row == 0 ? firstRowLift : 0)
+
+            for column in 0..<size {
+                let midX = bounds.minX
+                    + CGFloat(column) * (cellWidth + columnSpacing)
+                    + cellWidth / 2
+                subviews[index].place(
+                    at: CGPoint(x: midX, y: midY),
+                    anchor: .center,
+                    proposal: ProposedViewSize(
+                        width: max(cellWidth, 0),
+                        height: max(rowHeight, 0)
+                    )
+                )
+                index = subviews.index(after: index)
+            }
+        }
+    }
+}
+
 struct LineupPitchView: View {
     let players: [LineupPlayer]
     /// The editor shows both teams together. Its narrower pitches use the same
@@ -113,6 +209,11 @@ struct LineupPitchView: View {
     /// Commits a drag: this player, into this band, at this place along it.
     /// Nil leaves the pitch read-only.
     var onReorder: ((UUID, LineupRow, Int) -> Void)?
+    /// Commits a drop on a court without bands: the carried player and the
+    /// teammate he was let go over trade places. Deliberately not `onReorder`,
+    /// which names a band and ends in a football position being written. Nil
+    /// leaves the court as it was: tap to select, hold for the move menu.
+    var onSwapPlaces: ((UUID, UUID) -> Void)?
     /// Raised while a player is in hand, so the page around the pitch can stop
     /// scrolling. Without it the scroll view claims the vertical part of the
     /// drag and cancels the pickup gesture.
@@ -142,6 +243,18 @@ struct LineupPitchView: View {
     @Environment(\.layoutDirection) private var layoutDirection
     @State private var nodeFrames: [LineupNodeFrame] = []
     @State private var rowFrames: [LineupRowFrame] = []
+
+    /// The court's counterpart of the three above. The pickup itself is shared
+    /// with the pitch (`draggingID`, `dragLocation`, `dragGrabOffset`): a view
+    /// draws one or the other, never both.
+    @State private var courtFrames: [LineupCourtFrame] = []
+    /// Frozen at pickup for the same reason as `dragNodeFrames`: the teammate
+    /// being aimed at slides away the moment he is chosen, and reading his
+    /// live frame would un-choose him again.
+    @State private var dragCourtFrames: [LineupCourtFrame] = []
+    /// The teammate a drop would trade places with right now.
+    @State private var swapTargetID: UUID?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let space = "lineup.pitch"
     private static let slotHysteresis: CGFloat = 8
@@ -306,27 +419,26 @@ struct LineupPitchView: View {
 
     /// A sport-neutral roster laid over the chosen court. Three is both the
     /// official width of a volleyball line and the most names an iPhone card
-    /// can keep comfortably legible. Rows are balanced rather than chunked so
-    /// four players become 2+2 and seven become 3+2+2, never 3+1 or 3+3+1.
+    /// can keep comfortably legible; `LineupCourtLayout` balances the lines.
     private var rosterCourt: some View {
-        VStack(spacing: compact ? 6 : 10) {
-            ForEach(Array(rosterRows.enumerated()), id: \.offset) { rowIndex, row in
-                HStack(alignment: .center, spacing: compact ? 3 : 6) {
-                    ForEach(row) { player in
-                        rosterNode(for: player)
-                            .frame(maxWidth: .infinity)
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                // With the ordinary two volleyball lines, the first row's
-                // surname otherwise lands directly on the regulation attack
-                // line. Lift only its drawing; the two equal hit regions and
-                // the court's one-third marking remain untouched.
-                .offset(
-                    y: rosterRows.count == 2 && rowIndex == 0
-                        ? (compact ? -8 : -14)
-                        : 0
-                )
+        let court = LineupCourtLayout(
+            rowSpacing: compact ? 6 : 10,
+            columnSpacing: compact ? 3 : 6,
+            // With the ordinary two volleyball lines, the first row's surname
+            // otherwise lands directly on the regulation attack line. Only
+            // that line is lifted; the court's one-third marking stays put.
+            firstRowLift: rosterRowCount == 2 ? (compact ? 8 : 14) : 0
+        )
+        return court {
+            ForEach(arrangedCourtPlayers) { player in
+                rosterNode(for: player)
+                    .frame(maxWidth: .infinity)
+                    // The carried player is drawn once, in the overlay. His
+                    // own node stays in the layout unseen, which holds open
+                    // the place he would land in and keeps his identity from
+                    // being re-parented while the drag is active.
+                    .opacity(player.id == draggingID ? 0 : 1)
+                    .background { courtFrameReader(for: player) }
             }
         }
         .frame(maxWidth: .infinity)
@@ -348,20 +460,66 @@ struct LineupPitchView: View {
             }
         }
         .background(.white.opacity(0.04), in: .rect(cornerRadius: 18))
+        .overlay {
+            GeometryReader { proxy in
+                carriedCourtPlayer(containerWidth: proxy.size.width)
+            }
+            .allowsHitTesting(false)
+        }
+        .coordinateSpace(name: Self.space)
+        // The pitch's admission rule: a touch on a player lifts him at once,
+        // anywhere else it is refused so the page keeps its scroll. Refused
+        // outright on a read-only court, where the card itself is the target.
+        .gesture(ImmediatePlayerDragGesture(
+            hitTest: { point in onSwapPlaces != nil && courtFrame(at: point) != nil },
+            onBegan: beginCourtDrag,
+            onChanged: updateCourtDrag,
+            onEnded: { moved, cancelled in
+                let tappedPlayer = dragging
+                finishCourtDrag(commit: moved && !cancelled)
+                if !moved && !cancelled, let tappedPlayer { onSelect?(tappedPlayer) }
+            }
+        ))
+        .onDisappear { finishCourtDrag(commit: false) }
+        .onPreferenceChange(LineupCourtFramesKey.self) { courtFrames = $0 }
     }
 
-    private var rosterRows: [[LineupPlayer]] {
-        guard !players.isEmpty else { return [] }
+    private var rosterRowCount: Int {
+        LineupCourtLayout.rowSizes(for: players.count).count
+    }
 
-        let rowCount = max(1, (players.count + 2) / 3)
-        let baseCount = players.count / rowCount
-        let extraCount = players.count % rowCount
-        var start = 0
+    /// The court as it should look right now. While a teammate is being aimed
+    /// at, he already stands where the carried player came from and the place
+    /// under the finger is the carried player's own, so letting go changes
+    /// nothing that was not already on screen. The teams themselves are not
+    /// touched until then.
+    private var arrangedCourtPlayers: [LineupPlayer] {
+        guard
+            let draggingID,
+            let swapTargetID,
+            let from = players.firstIndex(where: { $0.id == draggingID }),
+            let to = players.firstIndex(where: { $0.id == swapTargetID })
+        else { return players }
 
-        return (0..<rowCount).map { row in
-            let count = baseCount + (row < extraCount ? 1 : 0)
-            defer { start += count }
-            return Array(players[start..<(start + count)])
+        var arranged = players
+        arranged.swapAt(from, to)
+        return arranged
+    }
+
+    /// Reports where a player stands, and only on a court that can be
+    /// rearranged: a read-only card has no use for the measurement.
+    @ViewBuilder
+    private func courtFrameReader(for player: LineupPlayer) -> some View {
+        if onSwapPlaces != nil {
+            GeometryReader { proxy in
+                Color.clear.preference(
+                    key: LineupCourtFramesKey.self,
+                    value: [LineupCourtFrame(
+                        id: player.id,
+                        frame: proxy.frame(in: .named(Self.space))
+                    )]
+                )
+            }
         }
     }
 
@@ -369,7 +527,7 @@ struct LineupPitchView: View {
     /// social rosters grow the scrollable card instead of squeezing names or
     /// shrinking interactive player slots below the existing minimum.
     private var rosterCourtHeight: CGFloat {
-        let rowCount = max(rosterRows.count, 1)
+        let rowCount = max(rosterRowCount, 1)
         let minimumNodeHeight: CGFloat = compact ? 40 : 44
         let spacing: CGFloat = compact ? 6 : 10
         let contentHeight = CGFloat(rowCount) * minimumNodeHeight
@@ -381,8 +539,9 @@ struct LineupPitchView: View {
         sportStyle == .volleyball ? teamTint : Color(white: 0.62)
     }
 
-    /// Selection and the long-press move menu still belong to the lineup, not
-    /// to football. The only interaction omitted here is position editing.
+    /// Selection belongs to the lineup, not to football, and so does trading
+    /// places where the editor asks for it. The one interaction a court never
+    /// offers is position editing: it has no bands to write a position from.
     @ViewBuilder
     private func rosterNode(for player: LineupPlayer) -> some View {
         let node = LineupPlayerNode(
@@ -402,7 +561,20 @@ struct LineupPitchView: View {
                 .onTapGesture { onSelect(player) }
                 .accessibilityAddTraits(.isButton)
 
-            if let onMove {
+            if onSwapPlaces != nil {
+                // The court's one recognizer owns both the quick tap and the
+                // pickup, as on the pitch. A tap gesture here would take the
+                // touch before it, and the long-press menu would fight the
+                // pickup for the same press, so neither is attached. VoiceOver
+                // has no drag: it selects, and a second selection on the same
+                // side is what trades the two places.
+                node
+                    .accessibilityAddTraits(
+                        player.id == selectedID ? [.isButton, .isSelected] : .isButton
+                    )
+                    .accessibilityHint("يحدده، ثم اختر لاعبًا ثانيًا للتبديل")
+                    .accessibilityAction { onSelect(player) }
+            } else if let onMove {
                 tappable.contextMenu {
                     Button("نقل إلى الفريق الآخر", systemImage: "arrow.left.arrow.right") {
                         onMove(player)
@@ -461,14 +633,16 @@ struct LineupPitchView: View {
 
     /// Limit pickup to the visible player's name/marker, not the whole flexible
     /// layout slot. The surrounding pitch remains available for page scrolling.
+    /// One rule for the pitch and the court, so a player lifts the same way
+    /// whichever sport drew him.
+    private func pickupArea(in slot: CGRect) -> CGRect {
+        let width = min(slot.width, compact ? 64 : 84)
+        return CGRect(x: slot.midX - width / 2, y: slot.minY,
+                      width: width, height: slot.height)
+    }
+
     private func playerFrame(at point: CGPoint) -> LineupNodeFrame? {
-        nodeFrames.first { measured in
-            let width = min(measured.frame.width, compact ? 64 : 84)
-            let target = CGRect(x: measured.frame.midX - width / 2,
-                                y: measured.frame.minY,
-                                width: width, height: measured.frame.height)
-            return target.contains(point)
-        }
+        nodeFrames.first { pickupArea(in: $0.frame).contains(point) }
     }
 
     private func updateDragging(at point: CGPoint) {
@@ -562,6 +736,125 @@ struct LineupPitchView: View {
                 .accessibilityHidden(true)
                 .zIndex(20)
             }
+        }
+    }
+
+    // MARK: Trading places on a court
+
+    private func courtFrame(at point: CGPoint) -> LineupCourtFrame? {
+        courtFrames.first { pickupArea(in: $0.frame).contains(point) }
+    }
+
+    /// Where the lifted copy is centred for a finger at `finger`: the point
+    /// inside him that was first held stays under the hand.
+    private func carriedCentre(for finger: CGPoint) -> CGPoint {
+        CGPoint(
+            x: finger.x - dragGrabOffset.width,
+            y: finger.y - dragGrabOffset.height
+        )
+    }
+
+    /// The teammate the carried player is being held over, if any.
+    ///
+    /// Read from where the lifted copy is drawn rather than from the
+    /// fingertip: the copy is what the organizer sees covering a teammate, and
+    /// the finger may be holding it by an edge. Decided against the frames
+    /// frozen at pickup, never the live ones.
+    private func swapTarget(under centre: CGPoint) -> UUID? {
+        // Stay with the current teammate while the copy is still near his
+        // edge. Neighbours stand only a few points apart, and without this
+        // dead zone hand jitter on the boundary flips the pair back and forth.
+        if let swapTargetID,
+           let current = dragCourtFrames.first(where: { $0.id == swapTargetID }),
+           current.frame
+               .insetBy(dx: -Self.slotHysteresis, dy: -Self.slotHysteresis)
+               .contains(centre) {
+            return swapTargetID
+        }
+        return dragCourtFrames.first {
+            $0.id != draggingID && $0.frame.contains(centre)
+        }?.id
+    }
+
+    /// The native recognizer has already accepted a touch on this player.
+    private func beginCourtDrag(at touch: CGPoint) {
+        guard
+            onSwapPlaces != nil,
+            let measured = courtFrame(at: touch),
+            players.contains(where: { $0.id == measured.id })
+        else { return }
+
+        dragCourtFrames = courtFrames
+        dragGrabOffset = CGSize(
+            width: touch.x - measured.frame.midX,
+            height: touch.y - measured.frame.midY
+        )
+        dragLocation = touch
+        swapTargetID = nil
+        draggingID = measured.id
+        Haptics.impact(.light)
+        onDraggingChanged?(true)
+    }
+
+    private func updateCourtDrag(at point: CGPoint) {
+        guard draggingID != nil else { return }
+        dragLocation = point
+        let next = swapTarget(under: carriedCentre(for: point))
+        guard next != swapTargetID else { return }
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.18)) { swapTargetID = next }
+        // One tick as a teammate is taken aim at: letting go now trades with
+        // him. Leaving him needs none, he is seen walking back to his place.
+        if next != nil { Haptics.selection() }
+    }
+
+    private func finishCourtDrag(commit: Bool = true) {
+        guard let playerID = draggingID else {
+            dragLocation = nil
+            onDraggingChanged?(false)
+            return
+        }
+
+        let targetID = swapTargetID
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.20)) {
+            if commit, let targetID, let onSwapPlaces {
+                onSwapPlaces(playerID, targetID)
+            }
+            draggingID = nil
+            swapTargetID = nil
+        }
+        dragLocation = nil
+        dragGrabOffset = .zero
+        dragCourtFrames = []
+        onDraggingChanged?(false)
+    }
+
+    /// The court's lifted copy. The same single overlay as `carriedPlayer`,
+    /// kept in the side's own colour: a court has no band to recolour him for.
+    @ViewBuilder
+    private func carriedCourtPlayer(containerWidth: CGFloat) -> some View {
+        if let dragging, let finger = dragLocation {
+            let originalFrame = dragCourtFrames.first { $0.id == dragging.id }?.frame
+            let centre = carriedCentre(for: finger)
+            let horizontalPosition = layoutDirection == .rightToLeft
+                ? containerWidth - centre.x
+                : centre.x
+            LineupPlayerNode(
+                player: dragging,
+                isSelected: dragging.id == selectedID,
+                markerTint: rosterMarkerTint,
+                compact: compact
+            )
+            .frame(
+                width: originalFrame?.width,
+                height: originalFrame?.height
+            )
+            // With motion reduced the shadow alone says he is in hand.
+            .scaleEffect(reduceMotion ? 1 : 1.12)
+            .shadow(color: .black.opacity(0.45), radius: 12, y: 6)
+            .position(x: horizontalPosition, y: centre.y)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .zIndex(20)
         }
     }
 
@@ -870,6 +1163,9 @@ struct LineupTeamCard: View {
     /// Passed through to the pitch. Nil everywhere the split is only being
     /// read — the exercise page, and the page's own preview card.
     var onReorder: ((UUID, LineupRow, Int) -> Void)?
+    /// The court's counterpart: two teammates trade places. Nil for football,
+    /// which reorders through `onReorder`, and everywhere the split is read.
+    var onSwapPlaces: ((UUID, UUID) -> Void)?
     var onDraggingChanged: ((Bool) -> Void)?
     /// Hidden on the exercise page: the level is the organizer's working
     /// number while he splits, not something the roster needs to read.
@@ -918,6 +1214,7 @@ struct LineupTeamCard: View {
                         onSelect: onSelect,
                         onMove: onMove,
                         onReorder: onReorder,
+                        onSwapPlaces: onSwapPlaces,
                         onDraggingChanged: onDraggingChanged,
                         thoughts: thoughts,
                         onThoughtTap: onThoughtTap

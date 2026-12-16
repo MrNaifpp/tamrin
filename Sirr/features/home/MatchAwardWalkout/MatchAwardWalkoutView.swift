@@ -1,82 +1,143 @@
 import SwiftUI
 
-/// The man-of-the-match walkout, in the spirit of a FIFA pack: the map closes
-/// in on the winner's region, then his position, then his rating. The stadium
-/// lights stutter on around a dark card back, which rises, flashes and flips.
+/// The man-of-the-match walkout: the map eases onto the place the winner is
+/// from, then his position, then his rating. A dark card back rises while the
+/// light behind it gathers, and turns over into his card.
 ///
-/// Every layer is a pure function of the elapsed time, so skipping, replaying
-/// and Reduce Motion are just a different starting time.
-/// The one control the walkout shows at a time: a way past it while it runs,
-/// and a replay once it has landed.
-private enum WalkoutControl { case skip, replay }
-
+/// Nothing lights the scene from outside. The only light is what leaves the
+/// card's own edges (`AwardCardHalation`), so there is no lamp, beam or flash
+/// to look at: only him.
+///
+/// Every layer is a pure function of the elapsed time, so replaying and
+/// Reduce Motion are just a different starting time. There is no way past it
+/// while it runs. It is short, it plays once per exercise, and closing the
+/// page before the card lands leaves it unwatched for next time.
 struct MatchAwardWalkoutView: View {
     let player: MatchAwardPlayer
     let stats: MatchAwardPlayerStats
-    var workspaceID: UUID?
-    var isDemo = false
+    let workspaceID: UUID?
+    let isDemo: Bool
     /// Starts on the final frame, for a result already watched.
-    var startsRevealed = false
-    var onRevealed: () -> Void = {}
+    let startsRevealed: Bool
+    let onRevealed: () -> Void
+    /// The reveal is starting over. Whatever arrived with the landed card
+    /// steps back until it lands again.
+    let onReplay: () -> Void
+    /// Where the map lands, and the timing that follows from having one.
+    /// Worked out once: finding the region a place falls in walks every
+    /// outline, and the scene asks sixty times a second.
+    private let place: WalkoutPlace?
+    private let line: WalkoutTimeline
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.hasVerticalBar) private var hasVerticalBar
     @State private var start = Date.distantFuture
     @State private var run = 0
-    /// Which control the toolbar carries on iPhone Duo's cover screen.
-    @State private var barControl: WalkoutControl?
+    /// The card is down and the reveal is over. Replay is offered only then.
+    @State private var landed = false
+    /// The screen's safe area, read outside the full-bleed scene. On iPhone
+    /// Duo's cover screen one side holds the camera and the vertical bar, so
+    /// the words keep clear of it while the artwork still fills the screen.
+    @State private var safeArea = EdgeInsets()
+    private var sideClearance: CGFloat { max(safeArea.leading, safeArea.trailing) }
 
-    private var timeline: WalkoutTimeline { WalkoutTimeline(hasMap: SaudiRegionMap.shared.region(player.regionId) != nil) }
+    /// Under Reduce Motion a replay would only jump back to the frame already
+    /// on screen, so the button is not offered.
+    private var showsReplay: Bool { landed && !reduceMotion }
+
+    init(player: MatchAwardPlayer, stats: MatchAwardPlayerStats, workspaceID: UUID? = nil,
+         isDemo: Bool = false, startsRevealed: Bool = false,
+         onRevealed: @escaping () -> Void = {}, onReplay: @escaping () -> Void = {}) {
+        self.player = player
+        self.stats = stats
+        self.workspaceID = workspaceID
+        self.isDemo = isDemo
+        self.startsRevealed = startsRevealed
+        self.onRevealed = onRevealed
+        self.onReplay = onReplay
+        let place = WalkoutPlace(for: player)
+        self.place = place
+        line = WalkoutTimeline(hasMap: place != nil, hasRating: stats.isKnown,
+                               hasPosition: !PlayerCardView.positionTitle(player.position).isEmpty)
+    }
 
     var body: some View {
-        GeometryReader { proxy in
-            TimelineView(.animation(minimumInterval: 1 / 60)) { context in
-                let t = max(0, context.date.timeIntervalSince(start))
-                scene(t: t, size: proxy.size)
+        ZStack {
+            GeometryReader { proxy in
+                // Under Reduce Motion the scene is one still frame, so its
+                // clock is stopped rather than redrawing the same picture.
+                TimelineView(.animation(minimumInterval: 1 / 60, paused: reduceMotion)) { context in
+                    let t = reduceMotion ? line.rest : max(0, context.date.timeIntervalSince(start))
+                    scene(t: t, size: proxy.size)
+                }
             }
+            .ignoresSafeArea()
+            // The scene alone is the one element. Around the whole view this
+            // swallowed the replay button, and VoiceOver could not reach it.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(summary)
+            .accessibilityAddTraits(.isHeader)
         }
-        .ignoresSafeArea()
+        .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { safeArea = $0 }
         .overlay(alignment: .topTrailing) {
-            if !hasVerticalBar { controls }
+            if showsReplay, !hasVerticalBar {
+                replayButton
+                    .font(TamrinFont.font(size: 14, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.7))
+                    .buttonStyle(.glass)
+                    .padding(.trailing, 20)
+                    .padding(.top, 8)
+                    .environment(\.layoutDirection, .tamrin)
+                    .transition(.opacity)
+            }
         }
         // On iPhone Duo's cover screen the floating control would sit under
         // the camera, so it moves to the flow's toolbar and the system places
         // it in its vertical bar.
         .toolbar {
-            if hasVerticalBar, let barControl {
-                ToolbarItem(placement: .primaryAction) {
-                    if barControl == .skip { skipButton } else { replayButton }
-                }
+            if showsReplay, hasVerticalBar {
+                ToolbarItem(placement: .primaryAction) { replayButton }
             }
         }
-        .task(id: hasVerticalBar ? start : nil) { await followBarControl() }
         .task(id: run) { await play() }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(String(localized: "رجل المباراة: \(player.name)"))
-        .accessibilityAddTraits(.isHeader)
+    }
+
+    private var summary: String {
+        if let place = player.placeLabel {
+            return String(localized: "رجل المباراة: \(player.name)، من \(place)")
+        }
+        return String(localized: "رجل المباراة: \(player.name)")
     }
 
     // MARK: - Playback
 
     private func play() async {
-        let line = timeline
         if startsRevealed && run == 0 || reduceMotion {
-            start = Date.now.addingTimeInterval(-line.end)
+            start = Date.now.addingTimeInterval(-line.rest)
+            landed = true
             onRevealed()
             return
         }
-        start = .now
-        // Haptics follow the picture: a thud per beat, a clunk per light bank,
-        // a heartbeat under the rising card, a burst on the flip.
+        landed = false
+        #if DEBUG
+        // `-walkoutFrom 8` opens that many seconds in. With nothing to skip
+        // it, this is how a later stage is reached while it is being tuned.
+        let lead = min(max(HomeDebugMemberFixture.walkoutStartOffset, 0), line.settled)
+        #else
+        let lead = 0.0
+        #endif
+        start = Date.now.addingTimeInterval(-lead)
+        // Haptics follow the picture: a thud per beat, a heartbeat under the
+        // rising card, and the turn itself.
         var beats: [(Double, () -> Void)] = []
         if line.hasMap {
-            beats.append((line.mapZoomEnd - 0.1, { Haptics.impact(.soft, intensity: 0.7) }))
+            beats.append((line.markRing, { Haptics.impact(.soft, intensity: 0.7) }))
         }
-        beats.append((line.positionStart + 0.1, { Haptics.impact(.medium, intensity: 0.8) }))
-        beats.append((line.ratingStart + 0.15, { Haptics.impact(.heavy) }))
-        for (index, edge) in WalkoutTimeline.bankEdges.enumerated() {
-            let intensity = 0.4 + 0.6 * Double(index) / Double(WalkoutTimeline.bankEdges.count)
-            beats.append((line.lightsStart + edge, { Haptics.drumRollPulse(intensity: intensity) }))
+        if line.hasPosition {
+            beats.append((line.positionStart + 0.1, { Haptics.impact(.medium, intensity: 0.8) }))
+        }
+        if line.hasRating {
+            beats.append((line.ratingStart + 0.15, { Haptics.impact(.heavy) }))
         }
         var beat = line.backIn + 0.3
         var gap = 0.5
@@ -88,7 +149,9 @@ struct MatchAwardWalkoutView: View {
         }
         beats.append((line.cardStart, { Haptics.impact(.heavy) }))
         beats.append((line.cardStart + 0.3, { Haptics.success() }))
-        for (time, beat) in beats.sorted(by: { $0.0 < $1.0 }) {
+        // A beat the start has already passed is dropped, never fired late:
+        // a handful of overdue thuds at once is a buzz, not a rhythm.
+        for (time, beat) in beats.sorted(by: { $0.0 < $1.0 }) where time >= lead {
             let wait = time - Date.now.timeIntervalSince(start)
             if wait > 0 {
                 do { try await Task.sleep(for: .seconds(wait)) } catch { return }
@@ -97,154 +160,47 @@ struct MatchAwardWalkoutView: View {
         }
         let settle = line.settled - Date.now.timeIntervalSince(start)
         if settle > 0 { try? await Task.sleep(for: .seconds(settle)) }
-        if !Task.isCancelled { onRevealed() }
+        guard !Task.isCancelled else { return }
+        withAnimation(.smooth) { landed = true }
+        onRevealed()
     }
 
-    @ViewBuilder
-    private var controls: some View {
-        TimelineView(.periodic(from: .now, by: 0.25)) { context in
-            let t = context.date.timeIntervalSince(start)
-            Group {
-                if t < timeline.cardStart {
-                    skipButton
-                } else if t > timeline.settled {
-                    replayButton
-                }
-            }
-            .font(TamrinFont.font(size: 14, weight: .medium))
-            .foregroundStyle(.white.opacity(0.7))
-            .buttonStyle(.glass)
-            .padding(.trailing, 20)
-            .padding(.top, 8)
-            .animation(.smooth, value: t > timeline.settled)
-        }
-        .environment(\.layoutDirection, .tamrin)
-    }
-
-    private var skipButton: some View {
-        Button("تخطي") { start = Date.now.addingTimeInterval(-timeline.cardStart + 0.05) }
+    private func replay() {
+        withAnimation(.smooth) { landed = false }
+        onReplay()
+        run += 1
     }
 
     private var replayButton: some View {
-        Button("إعادة", systemImage: "arrow.counterclockwise") { run += 1 }
+        Button("إعادة", systemImage: "arrow.counterclockwise") { replay() }
             .labelStyle(.iconOnly)
             .accessibilityLabel("إعادة العرض")
-    }
-
-    /// The same four-times-a-second check the floating control makes, kept
-    /// as state so the toolbar changes only when the control does.
-    private func followBarControl() async {
-        guard hasVerticalBar else {
-            barControl = nil
-            return
-        }
-        while !Task.isCancelled {
-            let t = Date.now.timeIntervalSince(start)
-            let control: WalkoutControl? = t < timeline.cardStart ? .skip
-                : t > timeline.settled ? .replay : nil
-            if control != barControl {
-                withAnimation(.smooth) { barControl = control }
-            }
-            do { try await Task.sleep(for: .seconds(0.25)) } catch { return }
-        }
     }
 
     // MARK: - The scene
 
     @ViewBuilder
     private func scene(t: Double, size: CGSize) -> some View {
-        let line = timeline
         let layout = WalkoutLayout(size: size)
         ZStack {
-            stage(t: t, size: size, line: line, layout: layout)
-            if line.hasMap, t < line.mapEnd { map(t: t, size: size, line: line) }
-            word(PlayerCardView.positionTitle(player.position), t: t,
-                 range: (line.positionStart, line.positionEnterEnd, line.positionExitStart, line.positionEnd),
-                 fontSize: min(120, size.width * 0.3))
-            rating(t: t, line: line, size: size)
-            floodlights(t: t, size: size, line: line, layout: layout)
-            if t >= line.backIn { card(t: t, size: size, line: line, layout: layout) }
-            flash(t: t, line: line)
+            if let place, t < line.mapEnd {
+                WalkoutMapStage(place: place, t: t, line: line, size: size,
+                                sideClearance: sideClearance, leadingInset: safeArea.leading)
+            }
+            // Each beat is drawn only while it is on. Once the card has
+            // landed, the card is all that is left to draw.
+            if line.hasPosition, t >= line.positionStart, t < line.positionEnd {
+                word(PlayerCardView.positionTitle(player.position), t: t,
+                     range: (line.positionStart, line.positionEnterEnd, line.positionExitStart, line.positionEnd),
+                     fontSize: min(120, size.width * 0.3))
+            }
+            if line.hasRating, t >= line.ratingStart, t < line.ratingEnd {
+                rating(t: t, size: size)
+            }
+            if t >= line.backIn { card(t: t, size: size, layout: layout) }
         }
         .frame(width: size.width, height: size.height)
-        .background(Color(white: 0.035))
-    }
-
-    /// A dark, neutral stage. Light only arrives with the floodlights, and the
-    /// one colour on screen is the card's green.
-    private func stage(t: Double, size: CGSize, line: WalkoutTimeline, layout: WalkoutLayout) -> some View {
-        let lit = WalkoutTimeline.brightness(at: t - line.lightsStart)
-        let landed = Ease.smooth(between(t, line.cardStart, line.cardEnd))
-        return ZStack {
-            // The pool of light on the floor under the card.
-            Ellipse()
-                .fill(RadialGradient(colors: [.white.opacity(0.10 * lit), .clear],
-                                     center: .center, startRadius: 0, endRadius: size.width * 0.55))
-                .frame(width: size.width * 1.3, height: 120)
-                .position(x: size.width / 2, y: layout.cardBottom + 24)
-            Circle()
-                .fill(RadialGradient(colors: [MatchAwardCardView.green.opacity(0.22 * landed), .clear],
-                                     center: .center, startRadius: 0, endRadius: layout.cardHeight * 0.75))
-                .frame(width: layout.cardHeight * 1.5, height: layout.cardHeight * 1.5)
-                .position(x: size.width / 2, y: layout.cardCenterY)
-        }
-        .allowsHitTesting(false)
-    }
-
-    // MARK: Map
-
-    private func map(t: Double, size: CGSize, line: WalkoutTimeline) -> some View {
-        let shared = SaudiRegionMap.shared
-        let region = shared.region(player.regionId)!
-        let appear = Ease.out(between(t, line.mapIn, line.mapIn + 0.9))
-        let zoom = Ease.zoom(between(t, line.mapZoomStart, line.mapZoomEnd))
-        let dissolve = Ease.smooth(between(t, line.mapOutStart, line.mapEnd))
-        let canvas = CGSize(width: size.width, height: size.height * 0.6)
-        let wide = SaudiRegionMap.camera(fitting: shared.countryBounds, in: canvas, fill: 0.88)
-        let close = SaudiRegionMap.camera(fitting: region.bounds, in: canvas, fill: 0.72)
-        // Interpolate in screen space so the region travels straight to the middle.
-        let scale = lerp(wide.scale, close.scale, zoom)
-        let center = CGPoint(x: lerp(wide.center.x * wide.scale, close.center.x * close.scale, zoom) / scale,
-                             y: lerp(wide.center.y * wide.scale, close.center.y * close.scale, zoom) / scale)
-        let others = shared.regions.filter { $0.id != region.id }.flatMap(\.rings)
-        let labelIn = Ease.out(between(t, line.labelIn, line.labelIn + 0.5))
-
-        return ZStack {
-            ZStack {
-                MapRingsShape(rings: shared.country, center: center, scale: scale)
-                    .fill(.white.opacity(0.07))
-                MapRingsShape(rings: others, center: center, scale: scale)
-                    .stroke(.white.opacity(0.16 * (1 - zoom * 0.5)), lineWidth: 0.7)
-                MapRingsShape(rings: region.rings, center: center, scale: scale)
-                    .fill(.white.opacity(0.2 + 0.72 * zoom))
-                    .shadow(color: .white.opacity(0.35 * zoom), radius: 24)
-            }
-            // A map is geography, not reading order: in Arabic the shapes
-            // were drawn mirrored, with the Red Sea on the right.
-            .environment(\.layoutDirection, .leftToRight)
-            .frame(width: canvas.width, height: canvas.height)
-            .scaleEffect(lerp(0.96, 1, appear) * (1 + 0.06 * dissolve))
-            .blur(radius: lerp(10, 0, appear) + dissolve * 12)
-            .opacity(appear * (1 - dissolve))
-            .offset(y: -size.height * 0.07)
-
-            Text(region.label)
-                .font(TamrinFont.font(size: min(56, size.width * 0.14), weight: .bold))
-                .foregroundStyle(.white)
-                .lineLimit(1).minimumScaleFactor(0.5)
-                .padding(.horizontal, 24)
-                .offset(y: size.height * 0.29 + lerp(14, 0, labelIn))
-                .blur(radius: lerp(6, 0, labelIn))
-                .opacity(labelIn * (1 - dissolve))
-                .environment(\.layoutDirection, .tamrin)
-
-            Text("© OpenStreetMap")
-                .font(TamrinFont.font(size: 9, weight: .regular))
-                .foregroundStyle(.white.opacity(0.25 * appear * (1 - dissolve)))
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                .padding(.leading, 16).padding(.bottom, 40)
-        }
-        .allowsHitTesting(false)
+        .background(MatchAwardStage.ground)
     }
 
     // MARK: Position and rating
@@ -256,7 +212,7 @@ struct MatchAwardWalkoutView: View {
             .font(TamrinFont.font(size: fontSize, weight: .bold))
             .foregroundStyle(.white)
             .lineLimit(1).minimumScaleFactor(0.4)
-            .padding(.horizontal, 24)
+            .padding(.horizontal, 24 + sideClearance)
             .scaleEffect(lerp(0.92, 1, enter) * (1 + 0.05 * exit))
             .blur(radius: lerp(8, 0, enter) + exit * 10)
             .offset(y: lerp(16, 0, enter))
@@ -265,13 +221,15 @@ struct MatchAwardWalkoutView: View {
             .allowsHitTesting(false)
     }
 
-    private func rating(t: Double, line: WalkoutTimeline, size: CGSize) -> some View {
+    /// Only for a winner his teammates have rated. Without a rating the beat
+    /// is left out of the timeline: there is no number to count up to.
+    private func rating(t: Double, size: CGSize) -> some View {
         let enter = between(t, line.ratingStart, line.ratingEnterEnd)
         let exit = Ease.smooth(between(t, line.ratingExitStart, line.ratingEnd))
         let scale = enter < 0.78 ? lerp(0.86, 1.03, Ease.out(enter / 0.78)) : lerp(1.03, 1, Ease.smooth((enter - 0.78) / 0.22))
         // The number rolls up into place, the way a pack rolls its rating.
         let shown = Int(lerp(Double(max(40, stats.overall - 25)), Double(stats.overall), Ease.out(min(1, enter * 1.25))).rounded())
-        return Text(stats.isKnown ? shown.tamrinNumber : "—")
+        return Text(shown.tamrinNumber)
             .font(TamrinFont.font(size: min(220, size.width * 0.55), weight: .bold))
             .monospacedDigit()
             .foregroundStyle(.white)
@@ -282,75 +240,29 @@ struct MatchAwardWalkoutView: View {
             .allowsHitTesting(false)
     }
 
-    // MARK: Floodlights
-
-    /// Four banks of light outside the top of the screen. Nothing is drawn
-    /// of the fixtures themselves: you see their beams cut through the dark
-    /// and a flare where they enter the frame.
-    private func floodlights(t: Double, size: CGSize, line: WalkoutTimeline, layout: WalkoutLayout) -> some View {
-        let local = t - line.lightsStart
-        let settle = Ease.smooth(between(t, line.cardEnd, line.settled))
-        let banks: [CGFloat] = [-0.08, 0.22, 0.78, 1.08]
-        return ZStack {
-            ForEach(banks.indices, id: \.self) { index in
-                let level = WalkoutTimeline.bank(index, at: local)
-                let source = CGPoint(x: size.width * banks[index], y: -30)
-                let sway = sin(t * 0.7 + Double(index) * 1.3) * 10
-                let target = CGPoint(x: size.width / 2 + sway, y: layout.cardBottom + 30)
-                LightBeam(from: source, to: target, spread: size.width * 0.62)
-                    .fill(LinearGradient(colors: [.white.opacity(0.42), .white.opacity(0.10), .clear],
-                                         startPoint: .top, endPoint: .bottom))
-                    .blur(radius: 22)
-                    .blendMode(.plusLighter)
-                    .opacity(level * (1 - 0.6 * settle))
-                // The flare where the beam enters the frame.
-                Circle()
-                    .fill(RadialGradient(colors: [.white, .white.opacity(0.35), .clear],
-                                         center: .center, startRadius: 0, endRadius: 70))
-                    .frame(width: 140, height: 140)
-                    .position(x: min(max(source.x, 10), size.width - 10), y: 0)
-                    .blendMode(.plusLighter)
-                    .opacity(level * (1 - 0.5 * settle))
-            }
-        }
-        .frame(width: size.width, height: size.height)
-        .allowsHitTesting(false)
-    }
-
     // MARK: The card
 
-    private func card(t: Double, size: CGSize, line: WalkoutTimeline, layout: WalkoutLayout) -> some View {
-        // The back fades in under the lights and rises while the heartbeat quickens.
+    private func card(t: Double, size: CGSize, layout: WalkoutLayout) -> some View {
+        // The back fades in and rises while the heartbeat quickens.
         let backIn = Ease.out(between(t, line.backIn, line.backIn + 0.8))
         let rise = Ease.smooth(between(t, line.backIn, line.cardStart))
-        let charge = pow(between(t, line.backIn + 0.6, line.cardStart), 2)
-        // Then the flip: half a turn, the face takes over at 90°.
-        let flip = Ease.out(between(t, line.cardStart, line.cardStart + 0.65))
-        let angle = flip * 180
+        // Then the turn: half of one, the face taking over at 90°.
+        let angle = Ease.out(between(t, line.cardStart, line.cardStart + WalkoutTimeline.turn)) * 180
         let land = between(t, line.cardStart, line.cardEnd)
-        let pop = land < 0.55 ? lerp(1, 1.07, Ease.out(land / 0.55)) : lerp(1.07, 1, Ease.smooth((land - 0.55) / 0.45))
-        let since = t - line.cardStart
+        let pop = land < 0.55 ? lerp(1, 1.05, Ease.out(land / 0.55)) : lerp(1.05, 1, Ease.smooth((land - 0.55) / 0.45))
         let titleIn = Ease.out(between(t, line.cardEnd - 0.2, line.settled))
+        // Seconds since it landed. The pose and the glow's breath run on it.
+        let rested = t - line.cardEnd
         let w = layout.cardWidth, h = layout.cardHeight
+        let corner = w * MatchAwardCardView.cornerRatio
 
         return ZStack {
-            // The shockwave on the flip.
-            Circle()
-                .stroke(.white.opacity(0.55 * (1 - Ease.out(between(since, 0, 0.8)))), lineWidth: 2)
-                .frame(width: w, height: w)
-                .scaleEffect(lerp(0.5, 3, Ease.out(between(since, 0, 0.8))))
-                .position(x: size.width / 2, y: layout.cardCenterY)
-                .opacity(since >= 0 ? 1 : 0)
-
-            SparkBurst(time: since, origin: CGPoint(x: size.width / 2, y: layout.cardCenterY))
-                .frame(width: size.width, height: size.height)
-
             VStack(spacing: 6) {
                 Text("رجل المباراة")
                     .font(TamrinFont.font(size: 13, weight: .bold))
                     .foregroundStyle(.white.opacity(0.55))
-                if let region = SaudiRegionMap.label(for: player.regionId) {
-                    Text(region)
+                if let name = player.placeLabel {
+                    Text(name)
                         .font(TamrinFont.font(size: 13, weight: .medium))
                         .foregroundStyle(.white.opacity(0.35))
                 }
@@ -362,93 +274,105 @@ struct MatchAwardWalkoutView: View {
 
             ZStack {
                 if angle < 90 {
-                    CardBack(charge: charge)
-                        .frame(width: w, height: h)
+                    AwardCardBack(charge: line.charge(at: t))
                 } else {
                     MatchAwardPlayerCard(player: player, workspaceID: workspaceID, isDemo: isDemo, style: .award)
-                        .frame(width: w, height: h)
-                        .modifier(CardFloat(t: since, active: land >= 1))
+                        // Past 90° the card is seen from behind. This turns
+                        // the face back so it reads the right way round.
                         .rotation3DEffect(.degrees(180), axis: (x: 0, y: 1, z: 0))
                 }
             }
+            .frame(width: w, height: h)
+            .opacity(backIn)
+            // Behind the card and inside its turn, so the shadow and the
+            // glow keep to its outline at every angle.
+            .background {
+                AwardCardShadow(corner: corner).opacity(backIn)
+                AwardCardHalation(corner: corner, level: line.glow(at: t),
+                                  breathing: reduceMotion ? nil : max(0, rested))
+            }
             .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0), perspective: 0.4)
+            .modifier(AwardCardDrift(time: rested, isStill: reduceMotion))
             .scaleEffect(lerp(0.78, 1, rise) * pop)
             .offset(y: lerp(70, 0, rise))
-            .shadow(color: .black.opacity(0.5), radius: 30, y: 20)
-            .opacity(backIn)
             .position(x: size.width / 2, y: layout.cardCenterY)
         }
         .frame(width: size.width, height: size.height)
+        // The pose has a side. Pinned, so it is the screen-left edge that
+        // falls away in Arabic and in English alike.
+        .environment(\.layoutDirection, .leftToRight)
         .allowsHitTesting(false)
-    }
-
-    private func flash(t: Double, line: WalkoutTimeline) -> some View {
-        // A soft pop on every light bank, and one bright flash on the flip.
-        let local = t - line.lightsStart
-        let bankPops = WalkoutTimeline.bankEdges.reduce(0.0) { sum, edge in
-            let d = local - edge
-            return d >= 0 && d < 0.2 ? sum + 0.08 * (1 - d / 0.2) : sum
-        }
-        let d = t - line.cardStart
-        let cardFlash = d >= 0 && d < 0.6 ? 0.85 * pow(1 - d / 0.6, 2) : 0
-        return Color.white.opacity(min(1, bankPops + cardFlash))
-            .blendMode(.plusLighter)
-            .allowsHitTesting(false)
     }
 }
 
 // MARK: - Timeline
 
+/// When everything happens, in seconds from the start. About eleven of them
+/// with a map: nothing warms up before the card, so the card is never far.
 struct WalkoutTimeline {
     let hasMap: Bool
+    /// False when nobody has rated him, and the rating beat is left out.
+    var hasRating = true
+    /// False when no position is on file for him, as for a guest. That beat
+    /// is left out too: an empty word would hold a bare stage for its length.
+    var hasPosition = true
 
-    let mapIn = 0.5
-    let mapZoomStart = 1.5
-    let mapZoomEnd = 3.6
-    let labelIn = 3.2
-    let mapOutStart = 4.7
-    let mapEnd = 5.2
+    // The map: in, a point of light, the camera's dive, the name, out.
+    let mapIn = 0.4
+    let markIn = 0.95
+    let mapZoomStart = 1.2
+    let mapZoomEnd = 3.2
+    let labelIn = 2.9
+    let mapOutStart = 4.4
+    let mapEnd = 4.9
+    /// The ring opens as the camera arrives, and the soft haptic with it.
+    var markRing: Double { mapZoomEnd - 0.1 }
 
-    private var base: Double { hasMap ? 5.2 : 0.8 }
+    private var base: Double { hasMap ? mapEnd : 0.8 }
     var positionStart: Double { base }
     var positionEnterEnd: Double { base + 0.45 }
     var positionExitStart: Double { base + 1.15 }
-    var positionEnd: Double { base + 1.5 }
-    var ratingStart: Double { base + 1.5 }
-    var ratingEnterEnd: Double { base + 2.1 }
-    var ratingExitStart: Double { base + 2.8 }
-    var ratingEnd: Double { base + 3.2 }
-    var lightsStart: Double { base + 3.4 }
-    /// The card back appears once the first banks are holding.
-    var backIn: Double { lightsStart + 1.7 }
-    var cardStart: Double { lightsStart + 3.9 }
+    var positionEnd: Double { hasPosition ? base + 1.5 : base }
+    var ratingStart: Double { positionEnd }
+    var ratingEnterEnd: Double { ratingStart + 0.6 }
+    var ratingExitStart: Double { ratingStart + 1.3 }
+    var ratingEnd: Double { hasRating ? ratingStart + 1.7 : ratingStart }
+    /// The card back follows the last word directly.
+    var backIn: Double { ratingEnd + 0.1 }
+    var cardStart: Double { backIn + 1.9 }
     var cardEnd: Double { cardStart + 0.95 }
-    var settled: Double { cardStart + 1.5 }
+    /// The reveal is over: the cheers come in and replay is offered.
+    var settled: Double { cardStart + 1.3 }
     var end: Double { settled + 0.2 }
+    /// Everything has stopped arriving, the card's pose included. The frame
+    /// a watched result opens on, and the one Reduce Motion shows.
+    var rest: Double { max(end, cardEnd + AwardCardDrift.Pose().settle) }
 
-    /// When each bank is lit, relative to `lightsStart`: they stutter like
-    /// lamps warming up, quicker each time, then hold from about 2s.
-    static let bankIntervals: [[ClosedRange<Double>]] = [
-        [0.15...0.24, 0.70...0.76, 1.15...1.20, 1.50...99],
-        [0.40...0.48, 0.92...0.97, 1.32...1.36, 1.70...99],
-        [0.28...0.35, 0.82...0.87, 1.24...1.28, 1.62...99],
-        [0.55...0.62, 1.04...1.09, 1.42...1.46, 1.85...99],
-    ]
+    /// How long the card takes to turn over.
+    static let turn = 0.65
 
-    static let bankEdges: [Double] = bankIntervals.flatMap { $0.map(\.lowerBound) }.sorted()
+    // What the map stage reads, each 0…1 and already eased.
+    func mapAppear(_ t: Double) -> Double { Ease.out(between(t, mapIn, mapIn + 0.9)) }
+    func mapZoom(_ t: Double) -> Double { Ease.zoom(between(t, mapZoomStart, mapZoomEnd)) }
+    func mapDissolve(_ t: Double) -> Double { Ease.smooth(between(t, mapOutStart, mapEnd)) }
+    func markAppear(_ t: Double) -> Double { Ease.out(between(t, markIn, markIn + 0.45)) }
+    /// Linear, because the ring fades on the same count it grows on.
+    func markRingProgress(_ t: Double) -> Double { between(t, markRing, markRing + 0.9) }
+    func labelAppear(_ t: Double) -> Double { Ease.out(between(t, labelIn, labelIn + 0.5)) }
 
-    /// 0 or 1 with a short ramp, so a lamp catches rather than blinks.
-    static func bank(_ index: Int, at local: Double) -> Double {
-        for range in bankIntervals[index] where range.contains(local) {
-            let lit = min(1, (local - range.lowerBound) / 0.04)
-            let fade = range.upperBound > 50 ? 1 : min(1, (range.upperBound - local) / 0.03)
-            return max(0, min(lit, fade))
-        }
-        return 0
-    }
+    /// 0…1 as the turn gets closer: how hard the back's trophy burns.
+    func charge(at t: Double) -> Double { pow(between(t, backIn + 0.6, cardStart), 2) }
 
-    static func brightness(at local: Double) -> Double {
-        (0..<4).map { bank($0, at: local) }.reduce(0, +) / 4
+    /// How much light the card gives off (`AwardCardHalation.level`). It
+    /// gathers behind the back, swells past its resting level as the card
+    /// turns, which is the beat a white flash used to mark, and is at rest
+    /// by the time the card has landed.
+    func glow(at t: Double) -> Double {
+        let gathered = 0.5, swell = 1.45, swellAt = 0.16
+        let since = t - cardStart
+        guard since >= 0 else { return gathered * charge(at: t) }
+        if since < swellAt { return lerp(gathered, swell, Ease.out(since / swellAt)) }
+        return lerp(swell, 1, Ease.smooth((since - swellAt) / (cardEnd - cardStart - swellAt)))
     }
 }
 
@@ -465,112 +389,7 @@ private struct WalkoutLayout {
     }
     var cardWidth: CGFloat { cardHeight * MatchAwardCardView.aspectRatio }
     var cardCenterY: CGFloat { top + (size.height - top - bottomReserve) / 2 }
-    var cardBottom: CGFloat { cardCenterY + cardHeight / 2 }
     var titleY: CGFloat { cardCenterY - cardHeight / 2 - 34 }
-}
-
-// MARK: - Pieces
-
-/// The back of the card: dark glass, a thin rim that catches the light, and
-/// the trophy, glowing harder as the reveal gets closer.
-private struct CardBack: View {
-    let charge: Double
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 30, style: .continuous)
-        ZStack {
-            shape.fill(LinearGradient(colors: [Color(white: 0.14), Color(white: 0.06)],
-                                      startPoint: .top, endPoint: .bottom))
-            shape.fill(RadialGradient(colors: [MatchAwardCardView.green.opacity(0.15 + 0.55 * charge), .clear],
-                                      center: .center, startRadius: 0, endRadius: 160))
-            MatchAwardArrow()
-                .fill(.white.opacity(0.05 + 0.1 * charge))
-                .frame(width: 120, height: 120)
-                .offset(y: -10)
-            Image(systemName: "trophy.fill")
-                .font(.system(size: 34, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.35 + 0.65 * charge))
-                .shadow(color: MatchAwardCardView.green.opacity(charge), radius: 18)
-                .offset(y: 30)
-            shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.5 + 0.5 * charge), .white.opacity(0.06)],
-                                              startPoint: .top, endPoint: .bottom), lineWidth: 1.2)
-        }
-        .shadow(color: MatchAwardCardView.green.opacity(0.6 * charge), radius: 40 * charge)
-        .accessibilityHidden(true)
-    }
-}
-
-private struct LightBeam: Shape {
-    let from: CGPoint
-    let to: CGPoint
-    let spread: CGFloat
-
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        path.move(to: CGPoint(x: from.x - 14, y: from.y))
-        path.addLine(to: CGPoint(x: from.x + 14, y: from.y))
-        path.addLine(to: CGPoint(x: to.x + spread / 2, y: to.y))
-        path.addLine(to: CGPoint(x: to.x - spread / 2, y: to.y))
-        path.closeSubpath()
-        return path
-    }
-}
-
-/// A short burst of sparks from the flip, falling as they fade.
-private struct SparkBurst: View {
-    let time: Double
-    let origin: CGPoint
-
-    var body: some View {
-        Canvas { context, _ in
-            guard time >= 0, time < 1.8 else { return }
-            for i in 0..<36 {
-                let seed = Double(i)
-                let angle = seed * 2.39996
-                let speed = 140 + (seed * 37).truncatingRemainder(dividingBy: 200)
-                let x = origin.x + cos(angle) * speed * time
-                let y = origin.y + sin(angle) * speed * time + 120 * time * time
-                let life = 1 - time / (1.0 + Double(i % 4) * 0.2)
-                guard life > 0 else { continue }
-                let dot = 1.5 + Double(i % 3)
-                var spark = context
-                spark.opacity = life
-                let color: Color = i % 4 == 0 ? MatchAwardCardView.green : .white
-                spark.fill(Path(ellipseIn: CGRect(x: x, y: y, width: dot, height: dot)), with: .color(color))
-            }
-        }
-        .accessibilityHidden(true)
-    }
-}
-
-/// After it lands, the card breathes: a slow tilt and a passing sheen.
-private struct CardFloat: ViewModifier {
-    let t: Double
-    let active: Bool
-
-    func body(content: Content) -> some View {
-        let k = active ? 1.0 : 0.0
-        let sweep = (t * 0.35).truncatingRemainder(dividingBy: 2.2)
-        content
-            .overlay {
-                LinearGradient(colors: [.clear, .white.opacity(0.18), .clear],
-                               startPoint: UnitPoint(x: -0.6 + sweep, y: 0),
-                               endPoint: UnitPoint(x: sweep, y: 1))
-                    .blendMode(.plusLighter)
-                    // The card's own outline, not `content`: masking with
-                    // content drew a second full card (portrait, blurs and
-                    // all) every frame, for as long as the card stays up.
-                    .mask {
-                        GeometryReader { proxy in
-                            RoundedRectangle(cornerRadius: proxy.size.width * 0.125, style: .continuous)
-                        }
-                    }
-                    .opacity(k)
-            }
-            .rotation3DEffect(.degrees(sin(t * 0.8) * 2.5 * k), axis: (x: 1, y: 0, z: 0), perspective: 0.35)
-            .rotation3DEffect(.degrees(sin(t * 0.55) * 3.5 * k), axis: (x: 0, y: 1, z: 0), perspective: 0.35)
-            .offset(y: sin(t * 1.1) * 3 * k)
-    }
 }
 
 // MARK: - Math

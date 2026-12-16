@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { copyFor } from "./copy.ts";
 import {
+  apnsData,
   makeApnsJwt,
   PROVIDER_TOKEN_MAX_AGE_SECONDS,
   sendApns,
@@ -84,11 +85,21 @@ Deno.serve(async (req) => {
     actorName = actor?.name ?? null;
   }
 
+  // 4c. The group, for the pushes about joining it. Only those rows carry a
+  // workspace_id, and before its migration the column is simply not there.
+  let workspaceName: string | null = null;
+  if (row.workspace_id) {
+    const { data: workspace } = await admin
+      .from("workspaces").select("name").eq("id", row.workspace_id).single();
+    workspaceName = workspace?.name ?? null;
+  }
+
   // 5. Copy.
   const copy = copyFor(row.type, eventName, {
     actorName,
     guestCount: row.guest_count ?? null,
     fillPct: row.fill_pct ?? null,
+    workspaceName,
   });
   if (!copy) return await fail(`no copy for type ${row.type}`);
 
@@ -105,7 +116,7 @@ Deno.serve(async (req) => {
       jwt,
       title: copy.title,
       body: copy.body,
-      data: { event_id: row.event_id },
+      data: apnsData(row),
     };
     const first = await sendApns({ host: APNS_HOST, ...payload });
     if (first.ok || !isWrongEnvironment(first)) return first;

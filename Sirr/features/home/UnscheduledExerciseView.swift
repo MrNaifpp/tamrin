@@ -106,7 +106,14 @@ struct UnscheduledExerciseView: View {
     @State private var showsDetails = false
     let onCreate: () -> Void
 
-    var body: some View { emptyContent }
+    /// Measured outside the full-bleed canvas, where it still reads true: on
+    /// iPhone Duo's cover screen one side holds the camera and vertical bar.
+    @State private var safeArea = EdgeInsets()
+
+    var body: some View {
+        ZStack { emptyContent }
+            .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { safeArea = $0 }
+    }
 
     /// The details page drawn over this one brings its own toolbar items, so
     /// these step aside while it is open.
@@ -128,10 +135,16 @@ struct UnscheduledExerciseView: View {
         Button { showsDetails = true } label: {
             Label("تفاصيل التمرين", systemImage: "list.bullet.rectangle.portrait")
                 .labelStyle(.iconOnly)
+                // A group with no session yet can still have people asking
+                // to join it, and this is the only door to them.
+                .attentionDot(feed.hasPendingJoinRequests(for: team.id))
                 .frame(width: TamrinControlMetrics.glassIconContent,
                        height: TamrinControlMetrics.glassIconContent)
         }
         .accessibilityLabel("تفاصيل التمرين")
+        .accessibilityValue(
+            feed.hasPendingJoinRequests(for: team.id) ? String(localized: "فيه طلبات انضمام تنتظرك") : ""
+        )
     }
 
     private var emptyContent: some View {
@@ -164,11 +177,14 @@ struct UnscheduledExerciseView: View {
                     }
                     .foregroundStyle(.white)
                     .padding(.horizontal, 20).padding(.bottom, 40)
+                    .padding(.leading, safeArea.leading)
+                    .padding(.trailing, safeArea.trailing)
                 }
                 if showsDetails {
                     Color.black.opacity(0.25).background(.ultraThinMaterial)
                     ExerciseDetailsOverlayPage(feed: feed, occurrence: nil, teamID: team.id,
                                                screenTopInset: proxy.safeAreaInsets.top,
+                                               screenSideInsets: safeArea,
                                                onLeave: { dismiss() },
                                                onClose: { showsDetails = false })
                 }
@@ -198,6 +214,7 @@ struct UnscheduledExerciseView: View {
                 ToolbarItem(placement: .primaryAction) { detailsButton }
             }
         }
+        .watchesJoinRequests(feed: feed, teamID: team.id)
         .environment(\.layoutDirection, .tamrin)
         .colorScheme(.dark)
     }

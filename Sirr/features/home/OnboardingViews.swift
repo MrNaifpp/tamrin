@@ -96,8 +96,23 @@ struct JoinTeamView: View {
     @State private var invalid = false
     @State private var joining = false
     @State private var preview: WorkspaceInvitePreview?
+    /// My request on a group that asks for approval: with the admin, or
+    /// answered with a no. Nil while the code can still simply be used.
+    @State private var request: MyJoinRequestStatus?
+    @State private var withdrawing = false
+    @State private var withdrawError: String?
 
-    private var normalized: String { code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }
+    /// Case kept as pasted: invite codes mix upper and lower case
+    /// (new_invite_code), and the server matches them exactly.
+    private var normalized: String { code.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var actionTitle: String {
+        if preview?.isMember == true { return String(localized: "أنت عضو بالفعل") }
+        if request != nil { return String(localized: "إغلاق") }
+        return preview?.needsApproval == true
+            ? String(localized: "اطلب الانضمام")
+            : String(localized: "الانضمام للتمرين")
+    }
 
     var body: some View {
         NavigationStack {
@@ -108,7 +123,7 @@ struct JoinTeamView: View {
                     .fixedSize(horizontal: false, vertical: true)
 
                 TextField("رمز الانضمام", text: $code)
-                .textInputAutocapitalization(.characters)
+                .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .font(TamrinFont.font(size: 22, weight: .bold))
                 .multilineTextAlignment(.center)
@@ -116,7 +131,10 @@ struct JoinTeamView: View {
                 .padding(.vertical, 16)
                 .frame(maxWidth: .infinity)
                 .background(TamrinTheme.secondary, in: .rect(cornerRadius: 20, style: .continuous))
-                .onChange(of: code) { _, _ in invalid = false }
+                .onChange(of: code) { _, _ in
+                    invalid = false
+                    withdrawError = nil
+                }
 
             if let preview {
                 HStack(spacing: 14) {
@@ -138,6 +156,27 @@ struct JoinTeamView: View {
                 .padding(14)
                 .background(TamrinTheme.card, in: .rect(cornerRadius: 22, style: .continuous))
                 .transition(.opacity.combined(with: .move(edge: .top)))
+
+            }
+
+            // Outside the preview on purpose: once a request is sent, where it
+            // stands is said even if the group's card never loaded, or the
+            // sheet would be left with a bare «إغلاق».
+            if preview != nil || request != nil {
+                JoinRequestNote(
+                    needsApproval: preview?.needsApproval ?? true,
+                    request: request,
+                    isWithdrawing: withdrawing,
+                    onWithdraw: preview == nil ? nil : { withdraw() }
+                )
+            }
+
+            if let withdrawError {
+                Label(withdrawError, systemImage: "exclamationmark.circle.fill")
+                    .foregroundStyle(.red)
+                    .font(TamrinFont.font(size: 13, weight: .medium))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .transition(.blurReplace)
             }
 
             if invalid {
@@ -147,16 +186,8 @@ struct JoinTeamView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            TamrinActionButton(
-                title: preview?.isMember == true ? String(localized: "أنت عضو بالفعل") : String(localized: "الانضمام للتمرين"),
-                isLoading: joining
-            ) {
-                joining = true
-                Task {
-                    let ok = await feed.join(code: normalized)
-                    joining = false
-                    if ok { isPresented = false } else { invalid = true }
-                }
+            TamrinActionButton(title: actionTitle, isLoading: joining) {
+                submit()
             }
             .disabled(normalized.isEmpty || joining)
             .padding(.top, 2)
@@ -179,7 +210,124 @@ struct JoinTeamView: View {
         .environment(\.layoutDirection, .tamrin)
         .animation(.smooth(duration: 0.3), value: preview != nil)
         .animation(.smooth(duration: 0.3), value: invalid)
-        .task(id: normalized) { preview = await feed.invitePreview(code: normalized) }
+        .animation(.smooth(duration: 0.3), value: request)
+        .animation(.smooth(duration: 0.3), value: withdrawError)
+        .task(id: normalized) {
+            let loaded = await feed.invitePreview(code: normalized)
+            preview = loaded
+            request = loaded?.myRequest
+        }
         .fittedSheet(includesNavigationBar: true)
+    }
+
+    private func submit() {
+        // Asked already, or declined: the button is only the way out.
+        guard request == nil || preview?.isMember == true else {
+            isPresented = false
+            return
+        }
+        joining = true
+        withdrawError = nil
+        Task {
+            let outcome = await feed.join(code: normalized)
+            joining = false
+            switch outcome {
+            case .some(.joined):
+                isPresented = false
+            case .some(.requested):
+                // Nothing was joined. The sheet stays to say where it stands.
+                Haptics.success()
+                request = .pending
+            case .some(.declined):
+                Haptics.error()
+                request = .declined
+            case .none:
+                invalid = true
+            }
+        }
+    }
+
+    private func withdraw() {
+        guard !withdrawing, let preview else { return }
+        withdrawing = true
+        withdrawError = nil
+        Task {
+            let message = await feed.withdrawJoinRequest(workspaceID: preview.id)
+            withdrawing = false
+            if let message {
+                Haptics.error()
+                withdrawError = message
+            } else {
+                Haptics.impact(.light)
+                request = nil
+            }
+        }
+    }
+}
+
+/// Under the group's card in the pasted-code sheet: what using this code
+/// leads to when the group asks for approval, and where my request stands
+/// once it has been sent. Draws nothing for an open group.
+private struct JoinRequestNote: View {
+    let needsApproval: Bool
+    let request: MyJoinRequestStatus?
+    let isWithdrawing: Bool
+    /// Nil when the group never loaded: there is no id to withdraw from.
+    let onWithdraw: (() -> Void)?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        switch request {
+        case .some(.pending):
+            pendingCard
+                // A scale of 1 is no scale: Reduce Motion gets the fade alone.
+                .transition(.opacity.combined(with: .scale(scale: reduceMotion ? 1 : 0.96)))
+        case .some(.declined):
+            line("المشرف ما قبل طلبك.", systemImage: "xmark.circle.fill")
+        case .none:
+            if needsApproval {
+                line("الانضمام لهذه المجموعة بموافقة المشرف", systemImage: "person.badge.clock")
+            }
+        }
+    }
+
+    private var pendingCard: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "hourglass")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.orange)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text("طلبك عند المشرف")
+                    .font(TamrinFont.font(size: 16, weight: .bold))
+                Text("يوصلك تنبيه أول ما يرد عليك المشرف.")
+                    .font(TamrinFont.font(size: 12, weight: .regular))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 8)
+
+            if isWithdrawing {
+                ProgressView()
+            } else if let onWithdraw {
+                Button("اسحب الطلب", action: onWithdraw)
+                    .font(TamrinFont.font(size: 13, weight: .medium))
+                    .foregroundStyle(.red)
+                    .buttonStyle(.plain)
+                    .frame(minHeight: TamrinControlMetrics.touchTarget)
+            }
+        }
+        .padding(14)
+        .background(TamrinTheme.card, in: .rect(cornerRadius: 22, style: .continuous))
+    }
+
+    private func line(_ text: LocalizedStringKey, systemImage: String) -> some View {
+        Label(text, systemImage: systemImage)
+            .font(TamrinFont.font(size: 13, weight: .medium))
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 6)
     }
 }

@@ -4,7 +4,6 @@ import Combine
 struct MatchAwardFlowView: View {
     @State private var model: MatchAwardModel
     @State private var nominated: [UUID] = []
-    @State private var regions: [UUID: String] = [:]
     @State private var winnerStats: MatchAwardPlayerStats?
     @State private var revealed = false
     @State private var focusedID: UUID?
@@ -65,6 +64,11 @@ struct MatchAwardFlowView: View {
                             Button("إعادة التجربة من البداية") {
                                 nominated = []
                                 isChangingVote = false
+                                // The next result is a new reveal: it must
+                                // not open with the last winner's rating or
+                                // with the cheers already up.
+                                revealed = false
+                                winnerStats = nil
                                 model.resetScenario()
                             }
                         } label: {
@@ -124,7 +128,7 @@ struct MatchAwardFlowView: View {
             focusedID = model.award.flatMap { initialCardID($0) }
         }
         .confirmationDialog("نشر المرشحين الثلاثة؟", isPresented: $confirmsNomination, titleVisibility: .visible) {
-            Button("نشر وفتح التصويت") { Task { await model.nominate(nominated, regions: nominated.map { regions[$0] }) } }
+            Button("نشر وفتح التصويت") { Task { await model.nominate(nominated) } }
         } message: {
             Text("سيصل تنبيه للاعبين المسجلين. يستمر التصويت ساعة، وينتهي قبلها إذا صوّت الجميع. لا يمكن تغيير المرشحين بعد النشر.")
         }
@@ -157,6 +161,13 @@ struct MatchAwardFlowView: View {
             }
             .ignoresSafeArea()
             .accessibilityHidden(true)
+        } else if model.award?.winner != nil {
+            // The walkout paints its own ground edge to edge. The same tone
+            // waits behind its loading spinner, so nothing changes when it
+            // starts and the winner's blurred card is not shown ahead of it.
+            MatchAwardStage.ground
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
         } else {
             playerBackdrop
         }
@@ -201,11 +212,19 @@ struct MatchAwardFlowView: View {
             chosenCard(player)
         } else if let winner = award.winner {
             if let winnerStats {
-                MatchAwardWalkoutView(player: winner, stats: winnerStats, workspaceID: workspaceID,
-                                      isDemo: model.isDemo, startsRevealed: hasSeenWalkout(award)) {
-                    markWalkoutSeen(award)
-                    withAnimation(.smooth(duration: 0.5)) { revealed = true }
-                }
+                MatchAwardWalkoutView(
+                    player: winner, stats: winnerStats, workspaceID: workspaceID,
+                    isDemo: model.isDemo, startsRevealed: hasSeenWalkout(award),
+                    onRevealed: {
+                        markWalkoutSeen(award)
+                        withAnimation(.smooth(duration: 0.5)) { revealed = true }
+                    },
+                    onReplay: {
+                        // The cheers arrive with the landed card, so they
+                        // leave while it plays again: the place's name is
+                        // set where they sit.
+                        withAnimation(.smooth(duration: 0.5)) { revealed = false }
+                    })
                 .id(winner.id)
             } else {
                 ProgressView().tint(accent)
@@ -249,7 +268,13 @@ struct MatchAwardFlowView: View {
                                 }.frame(width: 64, height: 64)
                                 Text(player?.name.components(separatedBy: " ").first ?? String(localized: "مرشّح"))
                                     .font(TamrinFont.font(size: 12, weight: .medium)).lineLimit(1)
-                                if let player { regionMenu(for: player.id) }
+                                if let place = player?.placeLabel {
+                                    Label(place, systemImage: "mappin")
+                                        .labelStyle(.titleAndIcon)
+                                        .font(TamrinFont.font(size: 11, weight: .medium))
+                                        .foregroundStyle(.white.opacity(0.6))
+                                        .lineLimit(1).minimumScaleFactor(0.7)
+                                }
                             }.frame(maxWidth: .infinity, alignment: .top)
                         }
                     }.padding(.horizontal, 24)
@@ -259,29 +284,6 @@ struct MatchAwardFlowView: View {
                 }
             }.padding(.bottom, 20)
         }
-    }
-
-    /// The walkout opens on the winner's region, so the organizer tags each nominee.
-    private func regionMenu(for id: UUID) -> some View {
-        Menu {
-            Picker("المنطقة", selection: Binding(get: { regions[id] }, set: { regions[id] = $0 })) {
-                ForEach(SaudiRegionMap.shared.regions) { region in
-                    Text(region.label).tag(Optional(region.id))
-                }
-            }
-        } label: {
-            HStack(spacing: 3) {
-                Image(systemName: regions[id] == nil ? "mappin.and.ellipse" : "mappin")
-                Text(SaudiRegionMap.label(for: regions[id]) ?? String(localized: "المنطقة"))
-                    .lineLimit(1).minimumScaleFactor(0.7)
-            }
-            .font(TamrinFont.font(size: 11, weight: .medium))
-            .foregroundStyle(regions[id] == nil ? .black : .white.opacity(0.8))
-            .padding(.horizontal, 8).padding(.vertical, 5)
-            .background(regions[id] == nil ? accent : .white.opacity(0.12), in: .capsule)
-        }
-        .accessibilityLabel("منطقة اللاعب")
-        .accessibilityValue(SaudiRegionMap.label(for: regions[id]) ?? String(localized: "غير محددة"))
     }
 
     private func hasSeenWalkout(_ award: MatchAward) -> Bool {
@@ -299,7 +301,7 @@ struct MatchAwardFlowView: View {
         let selected = nominated.contains(player.id)
         return Button {
             withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
-                if selected { nominated.removeAll { $0 == player.id }; regions[player.id] = nil }
+                if selected { nominated.removeAll { $0 == player.id } }
                 else if nominated.count < 3 { nominated.append(player.id) }
             }
             Haptics.selection()
@@ -469,12 +471,9 @@ struct MatchAwardFlowView: View {
                     .font(TamrinFont.font(size: 12, weight: .medium)).foregroundStyle(accent)
             }
             if award.canNominate {
-                let tagged = nominated.filter { regions[$0] != nil }.count
                 actionButton(String(localized: "نشر المرشحين · \(nominated.count)/3"),
-                             disabled: nominated.count != 3 || tagged != 3) { confirmsNomination = true }
-                Text(nominated.count == 3 && tagged != 3
-                     ? String(localized: "حدّد منطقة كل مرشح؛ منها يبدأ إعلان الفائز.")
-                     : String(localized: "التصويت سرّي ومدته ساعة، وينتهي قبلها إذا صوّت الجميع.")).font(TamrinFont.font(size: 12, weight: .regular)).foregroundStyle(.white.opacity(0.5))
+                             disabled: nominated.count != 3) { confirmsNomination = true }
+                Text(String(localized: "التصويت سرّي ومدته ساعة، وينتهي قبلها إذا صوّت الجميع.")).font(TamrinFont.font(size: 12, weight: .regular)).foregroundStyle(.white.opacity(0.5))
             } else if let chosen = chosenPlayer(award) {
                 actionButton(String(localized: "تم")) { dismiss() }
                 if award.canVote {

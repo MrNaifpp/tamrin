@@ -121,9 +121,13 @@ final class PlayerCardZoomController: UIViewController {
         controlsHost.view.frame = view.bounds
         let top = view.safeAreaInsets.top + 64
         let bottom = view.bounds.height - view.safeAreaInsets.bottom - (allowsEditing ? 76 : 24)
-        let width = max(1, min(view.bounds.width - 40, (bottom - top - 24) * PlayerCardView.aspectRatio))
+        // The sides count too: iPhone Duo's cover screen keeps a column for
+        // the camera, the clock and the close button down one edge.
+        let left = view.safeAreaInsets.left + 20
+        let right = view.bounds.width - view.safeAreaInsets.right - 20
+        let width = max(1, min(right - left, (bottom - top - 24) * PlayerCardView.aspectRatio))
         let size = CGSize(width: width, height: width / PlayerCardView.aspectRatio)
-        targetFrame = CGRect(x: (view.bounds.width - size.width) / 2,
+        targetFrame = CGRect(x: (left + right - size.width) / 2,
                              y: (top + bottom - size.height) / 2, width: size.width, height: size.height)
         // Set bounds/center so layout never overwrites an in-flight transform.
         cardHost.view.bounds = CGRect(origin: .zero, size: size)

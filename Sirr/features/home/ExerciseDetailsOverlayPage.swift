@@ -12,6 +12,9 @@ struct ExerciseDetailsOverlayPage: View {
     /// the physical display corners. Preserve the host's original top inset so
     /// the header itself still clears the status bar and Dynamic Island.
     let screenTopInset: CGFloat
+    /// The host's side insets, for the same reason: on iPhone Duo's cover
+    /// screen one side holds the camera and the vertical bar.
+    var screenSideInsets = EdgeInsets()
     let onLeave: () -> Void
     let onClose: () -> Void
 
@@ -29,6 +32,10 @@ struct ExerciseDetailsOverlayPage: View {
     @State private var leaveError: String?
     @State private var showsDeleteConfirm = false
     @State private var showsSkipSheet = false
+    /// The member the organizer asked to remove from the group, until he
+    /// confirms or backs out.
+    @State private var memberAwaitingRemoval: FeedTeamMember?
+    @State private var removalError: String?
 
     /// The editor refreshes HomeStore before it dismisses. Reading the event
     /// back by id keeps this still-present details page in sync instead of
@@ -164,6 +171,10 @@ struct ExerciseDetailsOverlayPage: View {
                         .font(TamrinFont.body)
                         .foregroundStyle(.white.opacity(0.75))
                 }
+                // People waiting to be let into the group, where the red dot
+                // on the details button leads. Above the members: answering
+                // one moves him down into that list. Empty for a member.
+                JoinRequestsSection(feed: feed, teamID: teamID)
                 membersSection
 
                 if isOwner {
@@ -172,7 +183,10 @@ struct ExerciseDetailsOverlayPage: View {
                     participantPaymentSection
                 }
             }
+            .animatesJoinRequests(feed: feed, teamID: teamID)
             .padding(.horizontal, 20)
+            .padding(.leading, screenSideInsets.leading)
+            .padding(.trailing, screenSideInsets.trailing)
             .padding(.top, 8)
             .padding(.bottom, 44)
         }
@@ -222,7 +236,34 @@ struct ExerciseDetailsOverlayPage: View {
             }
             Button("تراجع", role: .cancel) {}
         } message: {
-            Text("ستغادر المجموعة بالكامل، وتختفي تمارينها من عندك. تقدر ترجع للمجموعة برمز الدعوة.")
+            // A group that asks for approval does not simply take him back:
+            // there the invite code only sends its admin a request.
+            Text(feed.joinPolicy(for: teamID) == .approval
+                 ? String(localized: "ستغادر المجموعة بالكامل، وتختفي تمارينها من عندك. الرجوع لها يحتاج موافقة المشرف.")
+                 : String(localized: "ستغادر المجموعة بالكامل، وتختفي تمارينها من عندك. تقدر ترجع للمجموعة برمز الدعوة."))
+        }
+        .alert(
+            "إزالة \(memberAwaitingRemoval?.displayName ?? String(localized: "اللاعب")) من المجموعة؟",
+            isPresented: Binding(
+                get: { memberAwaitingRemoval != nil },
+                set: { if !$0 { memberAwaitingRemoval = nil } }
+            ),
+            presenting: memberAwaitingRemoval
+        ) { member in
+            Button("إزالة من المجموعة", role: .destructive) { removeFromGroup(member) }
+            Button("تراجع", role: .cancel) {}
+        } message: { _ in
+            Text(feed.joinPolicy(for: teamID) == .approval
+                 ? String(localized: "بيطلع من المجموعة كلها ومن مواعيدها القادمة. ما يرجع إلا بموافقتك.")
+                 : String(localized: "بيطلع من المجموعة كلها ومن مواعيدها القادمة. يقدر يرجع برمز الدعوة."))
+        }
+        .alert("تعذرت إزالة اللاعب", isPresented: Binding(
+            get: { removalError != nil },
+            set: { if !$0 { removalError = nil } }
+        )) {
+            Button("حسنًا", role: .cancel) { removalError = nil }
+        } message: {
+            Text(removalError ?? String(localized: "حاول مرة أخرى."))
         }
         .alert("تعذر الخروج من التمرين", isPresented: Binding(
             get: { leaveError != nil },
@@ -313,6 +354,8 @@ struct ExerciseDetailsOverlayPage: View {
             }
         }
         .padding(.horizontal, 20)
+        .padding(.leading, screenSideInsets.leading)
+        .padding(.trailing, screenSideInsets.trailing)
         .padding(.top, 4)
         .padding(.bottom, 16)
         .background {
@@ -496,14 +539,19 @@ struct ExerciseDetailsOverlayPage: View {
                             avatarTint: .white.opacity(0.28),
                             avatarForeground: .white
                         ) {
-                            if member.role == .admin {
-                                Image(systemName: "crown.fill")
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(.white.opacity(0.5))
-                            } else if member.isPending {
-                                Image(systemName: "clock")
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(.orange)
+                            HStack(spacing: 6) {
+                                if member.role == .admin {
+                                    Image(systemName: "crown.fill")
+                                        .font(.system(size: 13))
+                                        .foregroundStyle(.white.opacity(0.5))
+                                } else if member.isPending {
+                                    Image(systemName: "clock")
+                                        .font(.system(size: 13))
+                                        .foregroundStyle(.orange)
+                                }
+                                if isOwner, member.role != .admin, member.id != feed.currentUserID {
+                                    memberMenu(for: member)
+                                }
                             }
                         }
                         .contentShape(.rect)
@@ -514,6 +562,37 @@ struct ExerciseDetailsOverlayPage: View {
                         .accessibilityAction { memberInDetails = member }
                     }
                 }
+            }
+        }
+    }
+
+    /// The same ellipsis the exercise roster puts on a seat, here for the
+    /// group itself: the organizer's way to take someone out of it for good.
+    private func memberMenu(for member: FeedTeamMember) -> some View {
+        Menu {
+            Button("تفاصيل اللاعب", systemImage: "info.circle") {
+                memberInDetails = member
+            }
+            Button("إزالة اللاعب من المجموعة", systemImage: "person.badge.minus", role: .destructive) {
+                memberAwaitingRemoval = member
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.7))
+                .frame(width: TamrinControlMetrics.touchTarget, height: TamrinControlMetrics.touchTarget)
+                .contentShape(.rect)
+        }
+        .accessibilityLabel("خيارات \(member.displayName)")
+    }
+
+    private func removeFromGroup(_ member: FeedTeamMember) {
+        Task {
+            if let failure = await feed.removeMember(member.id, from: teamID) {
+                Haptics.error()
+                removalError = failure
+            } else {
+                Haptics.success()
             }
         }
     }

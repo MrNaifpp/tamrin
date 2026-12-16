@@ -247,6 +247,42 @@ begin
   end if;
 end $$;
 
+-- ============================================================
+-- Section 7: a place inside a side is the order of its array.
+-- Two teammates trading places on a volleyball court is saved as
+-- nothing more than the same side sent in another order, so that
+-- order has to come back exactly as it went in.
+-- ============================================================
+do $$
+declare
+  f record;
+  lineup json;
+begin
+  select * from pg_temp.fixture() into f;
+  perform pg_temp.set_auth('00000000-0000-0000-0000-000000000001');
+
+  perform public.save_event_lineup(
+    f.e_id, array[f.p_owner, f.p_player], array[]::uuid[], '{}'::jsonb
+  );
+  lineup := public.get_event_lineup(f.e_id);
+  if (lineup->'first'->>0)::uuid <> f.p_owner
+     or (lineup->'first'->>1)::uuid <> f.p_player then
+    raise exception 'FAIL: side one came back out of the order it was saved in';
+  end if;
+
+  perform public.save_event_lineup(
+    f.e_id, array[f.p_player, f.p_owner], array[]::uuid[], '{}'::jsonb
+  );
+  lineup := public.get_event_lineup(f.e_id);
+  if (lineup->'first'->>0)::uuid <> f.p_player
+     or (lineup->'first'->>1)::uuid <> f.p_owner then
+    raise exception 'FAIL: two teammates traded places and the new order was not kept';
+  end if;
+  if json_array_length(lineup->'first') <> 2 or json_array_length(lineup->'second') <> 0 then
+    raise exception 'FAIL: trading places changed who is on which side';
+  end if;
+end $$;
+
 select 'event_lineups: all sections passed' as result;
 
 rollback;

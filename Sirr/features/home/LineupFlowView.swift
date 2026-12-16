@@ -11,6 +11,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 struct LineupFlowView: View {
     let feed: HomeStore
@@ -73,6 +74,14 @@ private struct LineupFlowPage: View {
 
     private var usesFootballFeatures: Bool {
         sportStyle.usesFootballFeatures
+    }
+
+    /// Volleyball only. A place on its court is which line a player stands in
+    /// and where along it, and that is the organizer's to arrange. Football
+    /// arranges through positions instead, and the other sports still wear a
+    /// borrowed court where a place means nothing yet.
+    private var canSwapPlaces: Bool {
+        sportStyle == .volleyball
     }
 
     private func split(_ players: [LineupPlayer]) -> LineupTeams {
@@ -283,7 +292,11 @@ private struct LineupFlowPage: View {
         .buttonStyle(.plain)
         .accessibilityLabel(player.name)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-        .accessibilityHint("يحدده، ثم اختر لاعبًا من الفريق الآخر للتبديل")
+        .accessibilityHint(
+            canSwapPlaces
+                ? String(localized: "يحدده، ثم اختر لاعبًا ثانيًا للتبديل")
+                : String(localized: "يحدده، ثم اختر لاعبًا من الفريق الآخر للتبديل")
+        )
     }
 
     // MARK: - Loading
@@ -584,17 +597,26 @@ private struct LineupFlowPage: View {
 
             teamsBoard
 
-            Text(
-                usesFootballFeatures
-                    ? String(localized: "حدّد لاعبًا ثم انقله بالزر أو اختر لاعبًا من الفريق الآخر للتبديل. اسحب اللاعب مباشرة لتغيير مركزه، واسحب أرضية الملعب للتمرير.")
-                    : String(localized: "حدّد لاعبًا ثم انقله بالزر أو اختر لاعبًا من الفريق الآخر للتبديل.")
-            )
+            Text(editingHint)
                 .font(TamrinFont.font(size: 11, weight: .regular))
                 .foregroundStyle(.white.opacity(0.45))
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 8)
         }
+    }
+
+    /// What can be done on this board, said once underneath it. It follows the
+    /// sport because the drag does: on a pitch it changes a position, on a
+    /// volleyball court it trades two places, and elsewhere there is none.
+    private var editingHint: String {
+        if usesFootballFeatures {
+            return String(localized: "حدّد لاعبًا ثم انقله بالزر أو اختر لاعبًا من الفريق الآخر للتبديل. اسحب اللاعب مباشرة لتغيير مركزه، واسحب أرضية الملعب للتمرير.")
+        }
+        if canSwapPlaces {
+            return String(localized: "حدّد لاعبًا ثم انقله بالزر أو اختر لاعبًا ثانيًا للتبديل. اسحب اللاعب على زميله ليتبادلا المكان، واسحب أرضية الملعب للتمرير.")
+        }
+        return String(localized: "حدّد لاعبًا ثم انقله بالزر أو اختر لاعبًا من الفريق الآخر للتبديل.")
     }
 
     private var balanceSummary: some View {
@@ -690,7 +712,12 @@ private struct LineupFlowPage: View {
             onReorder: usesFootballFeatures
                 ? { reorder($0, to: $1, at: $2) }
                 : nil,
-            onDraggingChanged: usesFootballFeatures
+            onSwapPlaces: canSwapPlaces
+                ? { swapPlaces($0, with: $1) }
+                : nil,
+            // Either drag has to hold the page still: going from the net to
+            // the back line is the same vertical travel as changing bands.
+            onDraggingChanged: usesFootballFeatures || canSwapPlaces
                 ? { isDraggingPlayer = $0 }
                 : nil,
             showsLevel: usesFootballFeatures
@@ -736,7 +763,8 @@ private struct LineupFlowPage: View {
     }
 
     /// One tap arms a player, the next one on the other side completes the
-    /// trade. Tapping the armed player again puts him back down.
+    /// trade. Tapping the armed player again puts him back down. On a
+    /// volleyball court the next one on his own side trades their two places.
     private func tap(_ player: LineupPlayer) {
         guard let armedID = tradeCandidateID else {
             tradeCandidateID = player.id
@@ -750,8 +778,20 @@ private struct LineupFlowPage: View {
         }
 
         guard teams.side(of: armedID) != teams.side(of: player.id) else {
-            // Both on the same side: treat it as changing his mind about who
-            // he meant to move rather than as a no-op.
+            if canSwapPlaces {
+                // Both on the same side of a volleyball court: the second tap
+                // trades their places, the same exchange a drag makes. It is
+                // the only road to it without a drag, which is VoiceOver and
+                // the chips on the table half of an iPhone Duo.
+                swapPlaces(armedID, with: player.id)
+                withAnimation(reduceMotion ? nil : .smooth(duration: 0.20)) {
+                    tradeCandidateID = nil
+                }
+                return
+            }
+            // Everywhere else two teammates have nothing to trade by a tap:
+            // treat it as changing his mind about who he meant to move rather
+            // than as a no-op.
             tradeCandidateID = player.id
             Haptics.selection()
             return
@@ -783,6 +823,43 @@ private struct LineupFlowPage: View {
             }
             teams.place(playerID, inRow: row, at: index)
         }
+    }
+
+    /// Two teammates trade places on the court, by a drop or by a second tap.
+    ///
+    /// Nothing is written here beyond the order of the side's array. There is
+    /// no position to record, so `positions` stays empty and the server keeps
+    /// receiving the two id arrays it always did, in their new order, when the
+    /// organizer saves the draft or publishes. That order is also what
+    /// `hasUnsavedChanges` compares, so leaving after a swap still asks.
+    private func swapPlaces(_ playerID: UUID, with otherID: UUID) {
+        guard
+            playerID != otherID,
+            let side = teams.side(of: playerID),
+            side == teams.side(of: otherID)
+        else { return }
+
+        hasManuallyEditedTeams = true
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.20)) {
+            teams.swapPlaces(playerID, with: otherID)
+        }
+        Haptics.impact(.light)
+        announceSwap(of: playerID, with: otherID)
+    }
+
+    /// Says the exchange out loud. A sighted organizer watches the two walk to
+    /// each other's places; without this VoiceOver would hear nothing happen.
+    private func announceSwap(of playerID: UUID, with otherID: UUID) {
+        guard
+            UIAccessibility.isVoiceOverRunning,
+            let player = teams.allPlayers.first(where: { $0.id == playerID }),
+            let other = teams.allPlayers.first(where: { $0.id == otherID })
+        else { return }
+
+        UIAccessibility.post(
+            notification: .announcement,
+            argument: String(localized: "بدّل \(player.name) مكانه مع \(other.name)")
+        )
     }
 
     private func move(_ player: LineupPlayer) {

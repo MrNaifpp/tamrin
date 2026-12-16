@@ -80,6 +80,10 @@ struct EventSchedulePresentation {
     let artworkSize: CGSize
     let topInset: CGFloat
     let bottomInset: CGFloat
+    /// The screen's side insets once the date fills the screen. On iPhone
+    /// Duo's cover screen one side holds the camera and the vertical bar, and
+    /// the page's own geometry cannot see it from inside the full-bleed pager.
+    var sideInsets = EdgeInsets()
     let expand: () -> Void
     let collapse: () -> Void
     let back: () -> Void
@@ -242,6 +246,9 @@ struct ExerciseScheduleView: View {
                             artworkSize: geometry.size,
                             topInset: isExpanded ? safeArea.top : 12,
                             bottomInset: footerHeight + (isExpanded ? 0 : collapsedTop),
+                            sideInsets: isExpanded
+                                ? EdgeInsets(top: 0, leading: safeArea.leading, bottom: 0, trailing: safeArea.trailing)
+                                : EdgeInsets(),
                             expand: { expand(occurrence.id) },
                             collapse: { if isSelected { setExpanded(false) } },
                             back: {

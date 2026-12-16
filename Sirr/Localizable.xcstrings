@@ -447,12 +447,12 @@
         }
       }
     },
-    "%lld ثانية · عادةً دقيقة إلى دقيقتين" : {
+    "%lld ثانية · عادةً أقل من ١٠ ثواني" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld seconds · usually one to two minutes"
+            "value" : "%lld seconds · usually under 10 seconds"
           }
         }
       }
@@ -542,11 +542,628 @@
         }
       }
     },
+    "أعدّل التقييم" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit Rating"
+          }
+        }
+      }
+    },
+    "أي أحد معه رابط الدعوة يدخل المجموعة على طول." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anyone with the invite link joins the group right away."
+          }
+        }
+      }
+    },
+    "إزالة %@ من المجموعة؟" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove %@ from the group?"
+          }
+        }
+      }
+    },
+    "إزالة اللاعب من المجموعة" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from group"
+          }
+        }
+      }
+    },
+    "اختر مكانًا داخل السعودية." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick a place inside Saudi Arabia."
+          }
+        }
+      }
+    },
+    "اسم القرية أو المحافظة أو المدينة" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Village, governorate or city name"
+          }
+        }
+      }
+    },
+    "اطلب الانضمام" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Request to Join"
+          }
+        }
+      }
+    },
+    "اكتب أصغر مكان أنت منه: القرية أو المحافظة أو المدينة. منه يبدأ إعلانك لو صرت رجل المباراة." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type the smallest place you are from: your village, governorate or city. Your announcement starts there if you are Man of the Match."
+          }
+        }
+      }
+    },
+    "الانضمام للمجموعة" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Joining the Group"
+          }
+        }
+      }
+    },
+    "الانضمام لهذه المجموعة بموافقة المشرف" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The admin approves who joins this group"
+          }
+        }
+      }
+    },
+    "اللي يفتح رابط الدعوة يرسل طلب، وأنت تقبله أو ترفضه. هذا عن دخول المجموعة نفسها، مو عن التسجيل في الموعد." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anyone who opens the invite link sends a request, and you accept or decline it. This is about joining the group itself, not registering for a session."
+          }
+        }
+      }
+    },
+    "المشرف ما قبل طلبك." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The admin declined your request."
+          }
+        }
+      }
+    },
+    "بدّل %@ مكانه مع %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ swapped places with %2$@"
+          }
+        }
+      }
+    },
+    "بعدين" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Later"
+          }
+        }
+      }
+    },
+    "بموافقتي" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By Approval"
+          }
+        }
+      }
+    },
+    "بيطلع من المجموعة كلها ومن مواعيدها القادمة. ما يرجع إلا بموافقتك." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They leave the whole group and its upcoming sessions. They can only come back with your approval."
+          }
+        }
+      }
+    },
+    "بيطلع من المجموعة كلها ومن مواعيدها القادمة. يقدر يرجع برمز الدعوة." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They leave the whole group and its upcoming sessions. They can come back with the invite code."
+          }
+        }
+      }
+    },
+    "تجربة: كروت اللاعبين" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tryout: player cards"
+          }
+        }
+      }
+    },
+    "تعذر إرسال الطلب. حاول مرة أخرى." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't send the request. Try again."
+          }
+        }
+      }
+    },
+    "تعذرت إزالة اللاعب" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t remove the player"
+          }
+        }
+      }
+    },
+    "تقييمك أعلى بكثير من متوسط تقييمات زملائه." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your rating is far above the average of their teammates' ratings."
+          }
+        }
+      }
+    },
+    "تقييمك أقل بكثير من متوسط تقييمات زملائه." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your rating is far below the average of their teammates' ratings."
+          }
+        }
+      }
+    },
+    "حدّد لاعبًا ثم انقله بالزر أو اختر لاعبًا ثانيًا للتبديل. اسحب اللاعب على زميله ليتبادلا المكان، واسحب أرضية الملعب للتمرير." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select a player, then move them with the button or pick a second player to swap. Drag a player onto a teammate to swap places, and drag the court to scroll."
+          }
+        }
+      }
+    },
+    "خارق" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elite"
+          }
+        }
+      }
+    },
+    "خاف الله في الرجال" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go Easy on Them"
+          }
+        }
+      }
+    },
+    "خلّك حقّاني" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep It Fair"
+          }
+        }
+      }
+    },
+    "رجل المباراة: %@، من %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Man of the Match: %1$@, from %2$@"
+          }
+        }
+      }
+    },
+    "ستغادر المجموعة بالكامل، وتختفي تمارينها من عندك. الرجوع لها يحتاج موافقة المشرف." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You'll leave the whole group, and its sessions will disappear from your list. Coming back needs the admin's approval."
+          }
+        }
+      }
+    },
+    "سوّ بطاقتك" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make your card"
+          }
+        }
+      }
+    },
+    "سيء" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poor"
+          }
+        }
+      }
+    },
+    "سيء جدًا" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Very poor"
+          }
+        }
+      }
+    },
+    "طلبات الانضمام" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join Requests"
+          }
+        }
+      }
+    },
+    "فيه طلبات انضمام تنتظرك" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join requests are waiting"
+          }
+        }
+      }
+    },
+    "قدّمه كما هو" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Submit As Is"
+          }
+        }
+      }
+    },
+    "القرية أو المحافظة أو المدينة" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Village, governorate or city"
+          }
+        }
+      }
+    },
+    "قيّمك %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rated by %@"
+          }
+        }
+      }
+    },
+    "قيّمه %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rated by %@"
+          }
+        }
+      }
+    },
+    "قيّمه وتنفتح لك أرقامه" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rate to Unlock Their Numbers"
+          }
+        }
+      }
+    },
+    "لاعب قيّمك" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "player rated you"
+          }
+        }
+      }
+    },
+    "لاعب قيّمه" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "player rated him"
+          }
+        }
+      }
+    },
+    "لاعب قيّموك" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "players rated you"
+          }
+        }
+      }
+    },
+    "لاعب قيّموه" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "players rated him"
+          }
+        }
+      }
+    },
+    "لاعبين قيّموك" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "players rated you"
+          }
+        }
+      }
+    },
+    "لاعبين قيّموه" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "players rated him"
+          }
+        }
+      }
+    },
+    "ما قيّمه أحد، كن الأول" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No ratings yet. Be the first"
+          }
+        }
+      }
+    },
+    "مع الحفظ يدخل المجموعة كل اللي ينتظرون موافقتك الآن." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saving lets in everyone who is waiting for your approval now."
+          }
+        }
+      }
+    },
+    "مفتوح" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open"
+          }
+        }
+      }
+    },
+    "ممتاز جدًا" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Excellent"
+          }
+        }
+      }
+    },
+    "من وين طال عمرك؟" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Where are you from?"
+          }
+        }
+      }
+    },
+    "ميزة جديدة، رجل المباراة ✨" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New: Man of the Match ✨"
+          }
+        }
+      }
+    },
+    "بعد كل تمرين يختار الفريق نجمه، وتنقلب بطاقته خضراء." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After every session the group picks its star, and his card turns green."
+          }
+        }
+      }
+    },
+    "المشرف يرشّح ثلاثة والفريق يصوّت. التصويت سرّي ومدته ساعة." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The admin nominates three and the group votes. Voting is secret and lasts an hour."
+          }
+        }
+      }
+    },
+    "والبداية من بطاقتك" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It starts with your card"
+          }
+        }
+      }
+    },
+    "بطاقتك جاهزة، وأرقامها من تقييم زملائك." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your card is ready, and its numbers come from your teammates' ratings."
+          }
+        }
+      }
+    },
+    "صورة منك تصير صورة استوديو، وأرقامك من تقييم زملائك." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One photo of you becomes a studio portrait, and your numbers come from your teammates' ratings."
+          }
+        }
+      }
+    },
+    "صوتك" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your vote"
+          }
+        }
+      }
+    },
+    "بطاقتك" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your card"
+          }
+        }
+      }
+    },
+    "بطاقة رجل المباراة" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Man of the Match card"
+          }
+        }
+      }
+    },
+    "ثلاث بطاقات لمرشحين، وصوتك على واحدة منها" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Three nominee cards, with your vote on one of them"
+          }
+        }
+      }
+    },
+    "يحدده، ثم اختر لاعبًا ثانيًا للتبديل" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selects them; then pick a second player to swap"
+          }
+        }
+      }
+    },
+    "يوصلك تنبيه أول ما يرد عليك المشرف." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You'll get a notification as soon as the admin answers."
+          }
+        }
+      }
+    },
     "•" : {
 
     },
     "© OpenStreetMap" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "© OpenStreetMap"
+          }
+        }
+      }
     },
     "⚽" : {
 
@@ -1482,7 +2099,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Remove from Group"
+            "value" : "Remove from group"
           }
         }
       }
@@ -1591,7 +2208,14 @@
       }
     },
     "إعادة" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replay"
+          }
+        }
+      }
     },
     "إعادة إرسال الرمز" : {
       "localizations" : {
@@ -1625,7 +2249,14 @@
       }
     },
     "إعادة العرض" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replay the reveal"
+          }
+        }
+      }
     },
     "إعادة المحاولة" : {
       "localizations" : {
@@ -1963,6 +2594,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choose an image for the group"
+          }
+        }
+      }
+    },
+    "اختر صورة ملامح وجهك باينه فيها." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a photo where your face is clearly visible."
           }
         }
       }
@@ -4162,7 +4803,14 @@
       }
     },
     "المسودة تبقى عندك وحدك لين تنشرها." : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The draft stays with you alone until you publish it."
+          }
+        }
+      }
     },
     "المشرف ما يقدر يشيل نفسه. احذف التمرين بدل كذا." : {
       "localizations" : {
@@ -5178,7 +5826,14 @@
 
     },
     "تجاهل التغييرات" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard Changes"
+          }
+        }
+      }
     },
     "تجربــة مثاليـــة" : {
       "localizations" : {
@@ -5266,6 +5921,16 @@
     "تحديد الكل" : {
 
     },
+    "تفعيل التنبيهات" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enable notifications"
+          }
+        }
+      }
+    },
     "تُحذف المناسبة وجميع المشاركين نهائيًا. لا يمكن التراجع عن هذا الإجراء." : {
       "localizations" : {
         "en" : {
@@ -5277,7 +5942,14 @@
       }
     },
     "تحفظ التشكيلة قبل ما تطلع؟" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save the lineup before you leave?"
+          }
+        }
+      }
     },
     "تحقق من اتصالك وحاول مرة ثانية." : {
       "localizations" : {
@@ -6397,7 +7069,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Player Details"
+            "value" : "Player details"
           }
         }
       }
@@ -7197,7 +7869,14 @@
       }
     },
     "حفظ كمسودة" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save as Draft"
+          }
+        }
+      }
     },
     "حفظ لهذا الموعد فقط" : {
       "localizations" : {
@@ -7560,7 +8239,14 @@
       }
     },
     "رجل المباراة: %@" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Man of the Match: %@"
+          }
+        }
+      }
     },
     "رجوع" : {
       "localizations" : {
@@ -7831,6 +8517,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "You'll lose access to this group's sessions and be removed from upcoming ones."
+          }
+        }
+      }
+    },
+    "ستوري" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Story"
           }
         }
       }
@@ -8145,6 +8841,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Name it, then tap each card to set its details."
+          }
+        }
+      }
+    },
+    "سناب" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snapchat"
           }
         }
       }
@@ -8600,6 +9306,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Weather"
+          }
+        }
+      }
+    },
+    "عادي صورة وأنت بثوب، أهم شيء تكون فيها ادرم/احسر/مفرع (منت لابس شماغ)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A photo in a thobe is fine, as long as your head is uncovered (no shemagh)."
           }
         }
       }
@@ -9578,6 +10294,16 @@
         }
       }
     },
+    "لا يفوتك التمرين" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Never miss a session"
+          }
+        }
+      }
+    },
     "لا يمكن إزالة منظّم التمرين من قائمته." : {
       "localizations" : {
         "en" : {
@@ -10070,7 +10796,14 @@
       }
     },
     "ما انحفظت المسودة. تأكد من الاتصال وحاول مجددًا." : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The draft wasn't saved. Check your connection and try again."
+          }
+        }
+      }
     },
     "ما انضم أحد إلى التمرين بعد." : {
       "localizations" : {
@@ -10595,7 +11328,14 @@
       }
     },
     "مسودة، ما يشوفها غيرك" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Draft, only you can see it"
+          }
+        }
+      }
     },
     "مشاركة" : {
       "localizations" : {
@@ -10885,7 +11625,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Excellent"
+            "value" : "Great"
           }
         }
       }
@@ -10922,6 +11662,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "/100"
+          }
+        }
+      }
+    },
+    "من تطبيق تمرين" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From the Tamrin app"
           }
         }
       }
@@ -11213,6 +11963,16 @@
         }
       }
     },
+    "ننبّهك إذا فتح التسجيل وقبل موعد التمرين." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Get a heads-up when registration opens and a reminder before your session."
+          }
+        }
+      }
+    },
     "نُسخ" : {
       "localizations" : {
         "en" : {
@@ -11307,7 +12067,14 @@
 
     },
     "نشر التعديلات" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Publish Changes"
+          }
+        }
+      }
     },
     "نشر المرشحين · %lld/3" : {
       "localizations" : {
@@ -12176,7 +12943,14 @@
       }
     },
     "يحدده، ثم اختر لاعبًا من الفريق الآخر للتبديل" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selects them; then pick a player from the other team to swap"
+          }
+        }
+      }
     },
     "يُحذف التمرين وجميع مواعيده ومشاركيه نهائيًا. لا يمكن التراجع." : {
       "localizations" : {

@@ -18,6 +18,9 @@ struct MatchAwardCardView: View {
     static let green = Color(hex: 0x18B44C)
     private static let panelHeight: CGFloat = 223
     private static let corner: CGFloat = 60.852
+    /// The corner as a share of the width, for whatever is drawn around the
+    /// card at another size: its back, its glow, its shadow.
+    static let cornerRatio = corner / designSize.width
 
     var body: some View {
         GeometryReader { proxy in

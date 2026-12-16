@@ -1,5 +1,5 @@
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { PROVIDER_TOKEN_MAX_AGE_SECONDS, sharedProviderToken } from "./apns.ts";
+import { apnsData, PROVIDER_TOKEN_MAX_AGE_SECONDS, sharedProviderToken } from "./apns.ts";
 
 const NOW = 1_800_000_000;
 
@@ -54,4 +54,22 @@ Deno.test("uses the token another call claimed first", async () => {
 Deno.test("falls back to its own token when the store cannot be used", async () => {
   const { opts } = fixture(null, null);
   assertEquals(await sharedProviderToken(opts), `minted@${NOW}`);
+});
+
+Deno.test("a push about an exercise carries only the event to open", () => {
+  assertEquals(apnsData({ event_id: "e-1" }), { event_id: "e-1" });
+  // The row as it reads once push_outbox has the column, on any other kind.
+  assertEquals(apnsData({ event_id: "e-1", workspace_id: null }), { event_id: "e-1" });
+});
+
+Deno.test("a push about joining a group names the group, with or without an event", () => {
+  assertEquals(
+    apnsData({ event_id: "e-1", workspace_id: "w-1" }),
+    { event_id: "e-1", workspace_id: "w-1" },
+  );
+  // No upcoming exercise: the tap only opens the app, the group still rides.
+  assertEquals(
+    apnsData({ event_id: null, workspace_id: "w-1" }),
+    { event_id: null, workspace_id: "w-1" },
+  );
 });

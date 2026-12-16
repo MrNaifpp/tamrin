@@ -84,6 +84,9 @@ struct TamrinRowCard<Leading: View, Accessory: View>: View {
     /// Set together with `leadingSize` so the row keeps its 72pt height:
     /// resizing one alone would resize every row in the app.
     static var verticalPadding: CGFloat { (72 - leadingSize) / 2 }
+    /// The dense variant, for a list that sits beside other content.
+    static var compactLeadingSize: CGFloat { 32 }
+    static var compactVerticalPadding: CGFloat { (54 - compactLeadingSize) / 2 }
 
     let title: String
     var subtitle: String?
@@ -92,14 +95,15 @@ struct TamrinRowCard<Leading: View, Accessory: View>: View {
     var drawsCard: Bool = true
     @ViewBuilder var leading: Leading
     @ViewBuilder var accessory: Accessory
+    @Environment(\.compactRows) private var compact
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: compact ? 10 : 12) {
             leading
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
-                    .font(TamrinFont.font(size: 17, weight: .medium))
+                    .font(TamrinFont.font(size: compact ? 15 : 17, weight: .medium))
                     .foregroundStyle(.white)
                     .lineLimit(1)
                 if let subtitle {
@@ -114,8 +118,8 @@ struct TamrinRowCard<Leading: View, Accessory: View>: View {
 
             accessory
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, Self.verticalPadding)
+        .padding(.horizontal, compact ? 14 : 16)
+        .padding(.vertical, compact ? Self.compactVerticalPadding : Self.verticalPadding)
         .modifier(OptionalGlassCard(isOn: drawsCard))
         .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -140,12 +144,13 @@ struct MemberRowCard<Accessory: View>: View {
     var avatarForeground: Color = .white
     var drawsCard: Bool = true
     @ViewBuilder var accessory: Accessory
+    @Environment(\.compactRows) private var compact
 
     var body: some View {
         TamrinRowCard(title: name, subtitle: subtitle, drawsCard: drawsCard) {
             MemberAvatar(
                 name: name,
-                size: Self.avatarSize,
+                size: compact ? TamrinRowCard<EmptyView, EmptyView>.compactLeadingSize : Self.avatarSize,
                 imageData: avatarImageData,
                 imageUrl: avatarImageUrl,
                 tint: avatarTint,
@@ -213,4 +218,11 @@ private struct OptionalGlassCard: ViewModifier {
             content
         }
     }
+}
+
+extension EnvironmentValues {
+    /// Rows a little shorter than the standard 72pt, for a list sharing the
+    /// screen with something else, like the roster beside the pinned exercise
+    /// on an open iPhone Duo.
+    @Entry var compactRows = false
 }
