@@ -35,7 +35,10 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotification
     func userNotificationCenter(_ center: UNUserNotificationCenter,
                                 willPresent notification: UNNotification) async
         -> UNNotificationPresentationOptions {
-        if notification.request.content.userInfo["event_id"] is String {
+        // A join request for a group with no upcoming session has no event
+        // to name, only its group. The open page still has to hear about it.
+        let info = notification.request.content.userInfo
+        if info["event_id"] is String || info["workspace_id"] is String {
             await MainActor.run {
                 NotificationCenter.default.post(name: .eventPushReceived, object: nil)
             }

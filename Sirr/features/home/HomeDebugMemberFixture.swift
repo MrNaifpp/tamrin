@@ -10,7 +10,7 @@ enum HomeDebugMemberFixture {
     /// The dedicated `.local` bundle is the installable QA copy, so it also
     /// enables the fixture when opened directly from the iPhone home screen.
     /// Neither path exists in a Release build because this whole file is DEBUG-only.
-    static let isEnabled = ProcessInfo.processInfo.arguments.contains("-demoMemberFixture")
+    static let isEnabled = CommunityScheduleFixture.isEnabled || ProcessInfo.processInfo.arguments.contains("-demoMemberFixture")
         || Bundle.main.bundleIdentifier?.hasSuffix(".tamrin.local") == true
     /// Starts the member already registered after the organizer requested the
     /// contribution, so the persistent T-40 entry point can be checked on a
@@ -121,6 +121,7 @@ enum HomeDebugMemberFixture {
         id: volleyTeamID,
         name: "طائرة الشاطئ",
         symbol: "figure.volleyball",
+        sport: "volleyball",
         color: .blue,
         avatarData: nil,
         memberCount: 14,
@@ -574,9 +575,12 @@ enum HomeDebugMemberFixture {
     /// of «حارس» and «وسط» would read as football with the picture swapped,
     /// which is the thing these groups exist to stop.
     private static let volleySeed: [(name: String, position: String)] = [
-        ("فيصل الدوسري", "معد"), ("عبدالله القرني", "ضارب"), ("سعود المالكي", "ليبرو"),
-        ("بندر الحارثي", "صد"), ("مشعل العنزي", "ضارب"), ("تركي الرشيد", "معد"),
-        ("راكان الجهني", "صد"), ("عمر الصاعدي", "ليبرو"), ("نايف البلوي", "ضارب")
+        ("فيصل الدوسري", "معدّ"), ("عبدالله القرني", "ضارب يسار"), ("سعود المالكي", "ليبرو"),
+        ("بندر الحارثي", "صادّ"), ("مشعل العنزي", "ضارب يمين"), ("تركي الرشيد", "مستقبل"),
+        ("راكان الجهني", "صادّ"), ("عمر الصاعدي", "مستقبل"), ("نايف البلوي", "ضارب يسار"),
+        // Twelve, so a split is two full sixes and each court draws the two
+        // regulation lines of three that trading places is tried on.
+        ("ماجد السهلي", "معدّ"), ("حاتم الشمري", "ضارب يمين"), ("يزيد العمري", "ليبرو")
     ]
 
     private static let basketSeed: [(name: String, position: String)] = [
@@ -820,9 +824,24 @@ enum HomeDebugMemberFixture {
         return UUID(uuidString: String(format: "F3B00000-0000-4000-8000-%012d", index + 10))!
     }
 
+    /// Position in the volleyball rosters (open game first, league second).
+    static func volleyPlayerIndex(_ id: UUID) -> Int? {
+        for base in [200, 220] {
+            for index in volleySeed.indices
+            where UUID(uuidString: String(format: "F3B00000-0000-4000-8000-%012d", base + index)) == id {
+                return index
+            }
+        }
+        return nil
+    }
+
     static func isFixturePlayer(_ id: UUID) -> Bool {
         guard isEnabled else { return false }
-        return (0..<rosterSeed.count).contains { playerID(at: $0) == id }
+        return CommunityScheduleFixture.isPlayer(id)
+            || isCardPlayer(id)
+            || volleyPlayerIndex(id) != nil
+            || cardsPlayerIndex(id) != nil
+            || (0..<rosterSeed.count).contains { playerID(at: $0) == id }
             || (0..<ownerAccountSeed.count).contains { ownerPlayerID(at: $0) == id }
     }
 
@@ -839,11 +858,33 @@ enum HomeDebugMemberFixture {
             awareness: 87
         )
     ]
+    // And the card player I open the rating tryout having rated already
+    // (HomeDebugMemberFixture+RatingStates.swift).
+    .merging(ratingStateSubmittedRatings) { mine, _ in mine }
 
     /// Ratings other people already left, so the average the flow reveals is a
     /// crowd's rather than an echo of the one rating just submitted. Two per
     /// player, deterministic, spread wide enough that the six bars differ.
-    static func seededRatings(for player: UUID) -> [PlayerRatingScores] {
+    /// The rating tryout's card players have four, so the outlier warning,
+    /// which needs three other raters, can be reached there and nowhere else.
+    static func seededRatings(for player: UUID, sport: RatingSport = .football) -> [PlayerRatingScores] {
+        if sport == .volleyball {
+            // The volleyball group's players, rated on volleyball's six by the
+            // same spiral. The first has nobody's rating yet.
+            guard let index = volleyPlayerIndex(player), index != 0 else { return [] }
+            return (0..<2).map { rater in
+                var scores = PlayerRatingScores.neutral
+                for (offset, attribute) in sport.attributes.enumerated() {
+                    scores[attribute] = 52 + ((index * 13) + (offset * 17) + (rater * 9)) % 44
+                }
+                return scores
+            }
+        }
+        if let card = cardPlayerRatings(for: player) { return card }
+        if CommunityScheduleFixture.isPlayer(player) {
+            return [CommunityScheduleFixture.scores(70), CommunityScheduleFixture.scores(70)]
+        }
+        if let cards = cardsSeededRatings(for: player) { return cards }
         // Nobody in the organizer group has been rated yet: that group is for
         // running an exercise end to end, and a lineup built from unrated
         // players is the ordinary case it has to handle.

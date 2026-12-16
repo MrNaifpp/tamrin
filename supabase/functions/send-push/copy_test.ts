@@ -153,7 +153,25 @@ Deno.test("lineup_published copy interpolates the event name", () => {
   const c = copyFor("lineup_published", "تمرين الخميس");
   assertEquals(c, {
     title: "نزلت التشكيلة🔥",
-    body: "ادخل التطبيق وشف فريقك ومركزك",
+    body: "ادخل التطبيق وشف فريقك ومركزك، واكتب خاطرتك عن التشكيلة",
+  });
+});
+
+Deno.test("registration_reacted copy names the exercise", () => {
+  assertEquals(copyFor("registration_reacted", "تمرين الخميس"), {
+    title: "تفاعلوا مع تسجيلك 👏",
+    body: "وصلك تفاعل على تسجيلك في تمرين الخميس",
+  });
+});
+
+Deno.test("lineup thought copy names the exercise and has no em dash", () => {
+  assertEquals(copyFor("lineup_thought_reacted", "تمرين الخميس"), {
+    title: "تفاعلوا مع خاطرتك 🔥",
+    body: "وصلك تفاعل على خاطرتك في تشكيلة تمرين الخميس",
+  });
+  assertEquals(copyFor("lineup_thought_replied", "تمرين الخميس"), {
+    title: "رد على خاطرتك 💬",
+    body: "وصلك رد على خاطرتك في تشكيلة تمرين الخميس",
   });
 });
 
@@ -229,8 +247,222 @@ Deno.test("registration copy has no em dash", () => {
   const all = [
     copyFor("member_registered", "x", { actorName: "فهد", guestCount: 3, fillPct: 75 })!,
     copyFor("member_added_guests", "x", { actorName: "فهد", guestCount: 12, fillPct: 100 })!,
+    // The reserve, reopened-seat and group-join kinds, named and unnamed.
+    ...[
+      "member_waitlisted",
+      "waitlist_left",
+      "seat_reopened",
+      "workspace_join_requested",
+      "workspace_join_accepted",
+    ].flatMap((type) => [
+      copyFor(type, "x", { actorName: "فهد", workspaceName: "شباب الخميس" })!,
+      copyFor(type, "x")!,
+    ]),
   ];
   for (const c of all) {
     assertEquals(c.title.includes("—") || c.body.includes("—"), false);
   }
+});
+
+Deno.test("member_waitlisted names the player who took a reserve place", () => {
+  assertEquals(
+    copyFor("member_waitlisted", "تمرين الخميس", { actorName: "فهد" }),
+    { title: "احتياط جديد 🕒", body: "فهد سجّل احتياط في تمرين الخميس" },
+  );
+});
+
+Deno.test("waitlist_left names the player and says it was the reserve", () => {
+  assertEquals(
+    copyFor("waitlist_left", "تمرين الخميس", { actorName: "فهد" }),
+    { title: "اعتذار من الاحتياط", body: "فهد اعتذر عن تمرين الخميس، وكان في الاحتياط." },
+  );
+});
+
+Deno.test("the reserve kinds fall back to لاعب without a name", () => {
+  for (const actorName of [null, undefined, "", "   "]) {
+    assertEquals(
+      copyFor("member_waitlisted", "تمرين الخميس", { actorName })!.body,
+      "لاعب سجّل احتياط في تمرين الخميس",
+    );
+    assertEquals(
+      copyFor("waitlist_left", "تمرين الخميس", { actorName })!.body,
+      "لاعب اعتذر عن تمرين الخميس، وكان في الاحتياط.",
+    );
+  }
+});
+
+Deno.test("seat_reopened is one fixed sentence: no name and no count", () => {
+  const fixed = {
+    title: "باقي مكان 🎟️",
+    body: "لاعب اعتذر عن تمرين الخميس، وباقي مكان. الحق عليه.",
+  };
+  assertEquals(copyFor("seat_reopened", "تمرين الخميس"), fixed);
+  // Whatever the row carries, the group reads the same words.
+  assertEquals(
+    copyFor("seat_reopened", "تمرين الخميس", { actorName: "فهد", guestCount: 2, fillPct: 100 }),
+    fixed,
+  );
+  const c = copyFor("seat_reopened", "تمرين", { actorName: "فهد", guestCount: 2 })!;
+  assertEquals(/[0-9٠-٩]/.test(c.title + c.body), false);
+  assertEquals((c.title + c.body).includes("فهد"), false);
+});
+
+Deno.test("workspace_join_requested names who asked and the group", () => {
+  assertEquals(
+    copyFor("workspace_join_requested", "", { actorName: "فهد", workspaceName: "شباب الخميس" }),
+    { title: "طلب انضمام 🙋", body: "فهد يبغى ينضم لـ شباب الخميس. ادخل ورد عليه." },
+  );
+});
+
+Deno.test("workspace_join_requested reads the same with or without an exercise", () => {
+  // event_id is only where the tap lands; the wording is about the group.
+  const details = { actorName: "فهد", workspaceName: "شباب الخميس" };
+  assertEquals(
+    copyFor("workspace_join_requested", "تمرين الخميس", details),
+    copyFor("workspace_join_requested", "", details),
+  );
+});
+
+Deno.test("workspace_join_requested falls back for a missing name or group", () => {
+  assertEquals(
+    copyFor("workspace_join_requested", "", { actorName: "  ", workspaceName: "شباب الخميس" })!.body,
+    "لاعب جديد يبغى ينضم لـ شباب الخميس. ادخل ورد عليه.",
+  );
+  assertEquals(
+    copyFor("workspace_join_requested", "", { actorName: "فهد", workspaceName: null })!.body,
+    "فهد يبغى ينضم لمجموعتك. ادخل ورد عليه.",
+  );
+  assertEquals(
+    copyFor("workspace_join_requested", "")!.body,
+    "لاعب جديد يبغى ينضم لمجموعتك. ادخل ورد عليه.",
+  );
+});
+
+Deno.test("workspace_join_accepted welcomes the requester into the group", () => {
+  assertEquals(
+    copyFor("workspace_join_accepted", "تمرين الخميس", {
+      actorName: "نايف",
+      workspaceName: "شباب الخميس",
+    }),
+    { title: "حيّاك معنا 🎉", body: "قُبل طلبك في شباب الخميس. سجّل في التمرين الجاي." },
+  );
+  assertEquals(
+    copyFor("workspace_join_accepted", "", { workspaceName: "  " })!.body,
+    "قُبل طلبك في المجموعة. سجّل في التمرين الجاي.",
+  );
+});
+
+Deno.test("added_to_event names the organizer and the event", () => {
+  const c = copyFor("added_to_event", "تمرين الخميس", { actorName: "نايف" });
+  assertEquals(c, { title: "دعوة جديدة ⚽", body: "نايف أضافك إلى «تمرين الخميس». سجّل مكانك 👍" });
+});
+
+Deno.test("added_to_event falls back when the organizer has no name", () => {
+  const c = copyFor("added_to_event", "تمرين الخميس", { actorName: "  " });
+  assertEquals(c?.body, "المشرف أضافك إلى «تمرين الخميس». سجّل مكانك 👍");
+});
+
+Deno.test("match award notifications cover nomination, secret voting and results", () => {
+  assertEquals(copyFor("match_award_nominate", "الخميس"), {
+    title: "من كان نجمها؟ 🏆", body: "انتهى الخميس. رشّح ثلاثة لاعبين لرجل المباراة وخلّ الفريق يختار.",
+  });
+  assertEquals(copyFor("match_award_vote", "الخميس"), {
+    title: "صوّت لرجل المباراة 🏆", body: "وصلت ترشيحات الخميس. اختر نجمك؛ صوتك سرّي والتصويت مفتوح ساعة واحدة.",
+  });
+  assertEquals(copyFor("match_award_result", "الخميس"), {
+    title: "رجل المباراة انكشف 🏆", body: "انتهى تصويت الخميس. افتح وشوف مين طلع.",
+  });
+  assertEquals(copyFor("match_award_won", "الخميس"), {
+    title: "أنت رجل المباراة 🏆", body: "اختارك الفريق نجم الخميس. افتح وشوف بطاقتك.",
+  });
+  assertEquals(copyFor("match_award_cheered", "الخميس"), {
+    title: "الفريق يهنّيك 👏", body: "وصلتك تهاني على رجل المباراة في الخميس.",
+  });
+});
+
+Deno.test("rating_momentum names the player and the group, never a rater", () => {
+  assertEquals(
+    copyFor("rating_momentum", "تمرين الأربعاء", { actorName: "فهد", workspaceName: "شباب الخميس" }),
+    {
+      title: "فهد عليه زخم تقييمات 🔥",
+      body: "الشباب في شباب الخميس قاعدين يقيّمونه اليوم. وش تقييمك أنت؟",
+    },
+  );
+});
+
+Deno.test("rating_momentum falls back for a missing name or group", () => {
+  assertEquals(
+    copyFor("rating_momentum", "", { actorName: "  ", workspaceName: null }),
+    { title: "لاعب عليه زخم تقييمات 🔥", body: "الشباب قاعدين يقيّمونه اليوم. وش تقييمك أنت؟" },
+  );
+});
+
+Deno.test("match_award_rerate asks the group to revisit the winner's rating", () => {
+  assertEquals(
+    copyFor("match_award_rerate", "نهائي الأحد", { actorName: "فهد" }),
+    {
+      title: "فهد رجل المباراة 🏆",
+      body: "بعد المستوى اللي قدّمه في نهائي الأحد، ودّك تغيّر تقييمه؟",
+    },
+  );
+  assertEquals(
+    copyFor("match_award_rerate", "", { actorName: null }),
+    { title: "لاعب رجل المباراة 🏆", body: "بعد المستوى اللي قدّمه، ودّك تغيّر تقييمه؟" },
+  );
+});
+
+Deno.test("rating_reminder nudges a quiet rater toward his group", () => {
+  assertEquals(
+    copyFor("rating_reminder", "تمرين الأربعاء", { workspaceName: "شباب الخميس" }),
+    {
+      title: "من زمان ما قيّمت ⭐",
+      body: "ودّك تاخذ لفّة على الشباب في شباب الخميس؟ تقييمك يفرق معهم.",
+    },
+  );
+  assertEquals(
+    copyFor("rating_reminder", "")!.body,
+    "ودّك تاخذ لفّة على الشباب؟ تقييمك يفرق معهم.",
+  );
+});
+
+Deno.test("the rating pushes carry no em dash and no «تم»", () => {
+  const details = { actorName: "فهد", workspaceName: "شباب الخميس" };
+  for (const type of ["rating_momentum", "match_award_rerate", "rating_reminder"]) {
+    const c = copyFor(type, "نهائي الأحد", details)!;
+    for (const text of [c.title, c.body]) {
+      assertEquals(text.includes("—"), false, `${type}: ${text}`);
+      assertEquals(/(^|\s)تم(\s|$)/.test(text), false, `${type}: ${text}`);
+    }
+  }
+});
+
+// 20261217100000: the four roster pushes Faris's PR left out.
+
+Deno.test("member_declined names the member and who took the seat", () => {
+  const plain = copyFor("member_declined", "تمرين الخميس", { actorName: "أحمد" });
+  assertEquals(plain?.body, "أحمد اعتذر عن تمرين الخميس.");
+  const swapped = copyFor("member_declined", "تمرين الخميس", {
+    actorName: "أحمد",
+    subjectName: "سالم",
+  });
+  assertEquals(swapped?.body, "أحمد اعتذر عن تمرين الخميس، ودخل مكانه سالم من الاحتياط.");
+});
+
+Deno.test("member_declined without an actor keeps the old wording", () => {
+  const c = copyFor("member_declined", "تمرين الخميس", {});
+  assertEquals(c?.body, "اعتذر أحد اللاعبين عن تمرين الخميس، افتح التمرين لمراجعة القائمة.");
+});
+
+Deno.test("seat_refilled says who left and who came in", () => {
+  const c = copyFor("seat_refilled", "تمرين الخميس", { actorName: "أحمد", subjectName: "سالم" });
+  assertEquals(c?.title, "تغيير في القائمة 🔁");
+  assertEquals(c?.body, "أحمد اعتذر عن تمرين الخميس، ودخل مكانه سالم من الاحتياط.");
+});
+
+Deno.test("member_joined_workspace names the player and the group", () => {
+  const c = copyFor("member_joined_workspace", "", { actorName: "فهد", workspaceName: "شباب الحي" });
+  assertEquals(c?.title, "عضو جديد 👋");
+  assertEquals(c?.body, "فهد انضم إلى شباب الحي.");
+  const noGroup = copyFor("member_joined_workspace", "", { actorName: "فهد" });
+  assertEquals(noGroup?.body, "فهد انضم إلى مجموعتك.");
 });

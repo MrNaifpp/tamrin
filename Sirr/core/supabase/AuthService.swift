@@ -18,6 +18,15 @@ struct UserRecord: Codable {
     let position: String
     let avatarUrl: String?
     let stcPayNumber: String?
+    var hometownName: String?
+    var hometownLatitude: Double?
+    var hometownLongitude: Double?
+
+    /// Where he says he is from, when he has said it.
+    var hometown: Hometown? {
+        guard let hometownName, let hometownLatitude, let hometownLongitude else { return nil }
+        return Hometown(name: hometownName, latitude: hometownLatitude, longitude: hometownLongitude)
+    }
 
     init(userId: UUID, name: String, position: String, avatarUrl: String?, stcPayNumber: String? = nil) {
         self.userId = userId
@@ -33,6 +42,34 @@ struct UserRecord: Codable {
         case position = "postion"
         case avatarUrl = "avatar_url"
         case stcPayNumber = "stc_pay_number"
+        case hometownName = "hometown_name"
+        case hometownLatitude = "hometown_lat"
+        case hometownLongitude = "hometown_lng"
+    }
+}
+
+/// Payload for the hometown columns alone. Kept apart from the name update so
+/// a server without these columns yet can't take the name save down with it.
+private struct UpdateHometownPayload: Encodable {
+    let name: String?
+    let latitude: Double?
+    let longitude: Double?
+    let regionId: String?
+
+    enum CodingKeys: String, CodingKey {
+        case name = "hometown_name"
+        case latitude = "hometown_lat"
+        case longitude = "hometown_lng"
+        case regionId = "hometown_region_id"
+    }
+
+    // Nil is written as null: clearing the place has to reach the row.
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(name, forKey: .name)
+        try c.encode(latitude, forKey: .latitude)
+        try c.encode(longitude, forKey: .longitude)
+        try c.encode(regionId, forKey: .regionId)
     }
 }
 
@@ -242,6 +279,19 @@ final class AuthService {
             if let e = error as? URLError {
                 authLogger.error("URLError: \(String(describing: e), privacy: .public)")
             }
+            throw error
+        }
+    }
+
+    /// Saves where the current user is from, or clears it.
+    func updateHometown(_ hometown: Hometown?) async throws {
+        let userId = try await client.auth.session.user.id
+        let payload = UpdateHometownPayload(name: hometown?.name, latitude: hometown?.latitude,
+                                            longitude: hometown?.longitude, regionId: hometown?.regionId)
+        do {
+            try await client.from("users").update(payload).eq("user_id", value: userId).execute()
+        } catch {
+            authLogger.error("API updateHometown failed: \(String(describing: error), privacy: .public)")
             throw error
         }
     }

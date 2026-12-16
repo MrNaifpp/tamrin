@@ -27,6 +27,11 @@ struct WorkspaceRecord: Codable, Identifiable, Hashable {
     /// The colour picked beside the symbol. Nil on a server that predates it.
     let color: String?
     let memberCount: Int?
+    /// 'open' or 'approval'. Nil on a server that predates the switch, where
+    /// every group is open.
+    var joinPolicy: String? = nil
+    /// People waiting on the admin. The server answers 0 to everyone else.
+    var pendingJoinRequests: Int? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, name, symbol, sport, color
@@ -34,6 +39,8 @@ struct WorkspaceRecord: Codable, Identifiable, Hashable {
         case inviteCode = "invite_code"
         case imageUrl = "image_url"
         case memberCount = "member_count"
+        case joinPolicy = "join_policy"
+        case pendingJoinRequests = "pending_join_requests"
     }
 
     /// Universal invite link (same domain as event links).
@@ -76,12 +83,44 @@ struct WorkspaceInvitePreview: Codable {
     let ownerName: String?
     let memberCount: Int
     let isMember: Bool
+    /// 'open' or 'approval'. Nil on a server that predates the switch.
+    var joinPolicy: String? = nil
+    /// 'pending' or 'declined' when I have already asked to join this group.
+    var myRequestStatus: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, name
         case ownerName = "owner_name"
         case memberCount = "member_count"
         case isMember = "is_member"
+        case joinPolicy = "join_policy"
+        case myRequestStatus = "my_request_status"
+    }
+
+    /// The link leads to a request, not straight into the group.
+    var needsApproval: Bool {
+        !isMember && joinPolicy == GroupJoinPolicy.approval.rawValue
+    }
+
+    var myRequest: MyJoinRequestStatus? {
+        isMember ? nil : myRequestStatus.flatMap(MyJoinRequestStatus.init(rawValue:))
+    }
+}
+
+/// Row of get_workspace_join_requests.
+private struct JoinRequestRecord: Decodable {
+    let id: UUID
+    let userId: UUID
+    let displayName: String?
+    let avatarUrl: String?
+    let playerPosition: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case userId = "user_id"
+        case displayName = "display_name"
+        case avatarUrl = "avatar_url"
+        case playerPosition = "player_position"
     }
 }
 
@@ -135,24 +174,106 @@ final class WorkspaceService {
     }
 
     func getInvitePreview(code: String) async throws -> WorkspaceInvitePreview {
+        #if DEBUG
+        // The fixture's own invite codes never reach the server, so both doors
+        // (the link screen and the pasted code) can be tried without one.
+        if let local = HomeDebugMemberFixture.invitePreview(code: code) { return local }
+        #endif
         let response = try await client
             .rpc("get_workspace_by_invite", params: ["p_code": code])
             .execute()
         return try JSONDecoder().decode(WorkspaceInvitePreview.self, from: response.data)
     }
 
-    /// Joins via invite code; returns the workspace id (idempotent server-side).
-    func joinWorkspace(code: String) async throws -> UUID {
+    /// Uses an invite code (idempotent server-side). An open group answers
+    /// with its id; one that asks for approval answers that the request is
+    /// with the admin, or that he already declined it.
+    func joinWorkspace(code: String) async throws -> JoinWorkspaceOutcome {
+        #if DEBUG
+        if let local = HomeDebugMemberFixture.join(code: code) { return local }
+        #endif
         struct JoinResult: Decodable {
-            let workspaceId: UUID
-            enum CodingKeys: String, CodingKey { case workspaceId = "workspace_id" }
+            let status: String?
+            let workspaceId: UUID?
+            enum CodingKeys: String, CodingKey {
+                case status
+                case workspaceId = "workspace_id"
+            }
         }
         let response = try await client
             .rpc("join_workspace", params: ["p_code": code])
             .execute()
         let result = try JSONDecoder().decode(JoinResult.self, from: response.data)
-        wsLogger.info("API joinWorkspace succeeded (id: \(result.workspaceId))")
-        return result.workspaceId
+        switch result.status {
+        case "requested":
+            wsLogger.info("API joinWorkspace asked for approval")
+            return .requested
+        case "declined":
+            return .declined
+        default:
+            // 'joined', and a server from before the status meant anything.
+            guard let id = result.workspaceId else {
+                throw DecodingError.dataCorrupted(DecodingError.Context(
+                    codingPath: [],
+                    debugDescription: "join_workspace answered without a workspace id"
+                ))
+            }
+            wsLogger.info("API joinWorkspace succeeded (id: \(id))")
+            return .joined(id)
+        }
+    }
+
+    // MARK: Join requests
+
+    /// Admin only: who is waiting to be let into the group, oldest first.
+    func joinRequests(workspaceId: UUID) async throws -> [FeedJoinRequest] {
+        let response = try await client
+            .rpc("get_workspace_join_requests", params: ["p_workspace_id": workspaceId.uuidString])
+            .execute()
+        return try JSONDecoder().decode([JoinRequestRecord].self, from: response.data).map {
+            FeedJoinRequest(
+                id: $0.id,
+                userId: $0.userId,
+                name: $0.displayName ?? String(localized: "عضو"),
+                avatarUrl: $0.avatarUrl,
+                position: $0.playerPosition ?? ""
+            )
+        }
+    }
+
+    func respondJoinRequest(id: UUID, accept: Bool) async throws -> JoinRequestResponse {
+        let params: [String: AnyJSON] = [
+            "p_request_id": .string(id.uuidString),
+            "p_accept": .bool(accept)
+        ]
+        let response = try await client
+            .rpc("respond_workspace_join_request", params: params)
+            .execute()
+        let status = (try? JSONSerialization.jsonObject(with: response.data) as? [String: Any])?["status"] as? String
+        return status.flatMap(JoinRequestResponse.init(rawValue:)) ?? .notFound
+    }
+
+    /// Returns the group as saved. Going back to open lets in everyone who
+    /// was waiting, which the server does in the same call.
+    func setJoinPolicy(workspaceId: UUID, policy: GroupJoinPolicy) async throws -> WorkspaceRecord {
+        let params = [
+            "p_workspace_id": workspaceId.uuidString,
+            "p_policy": policy.rawValue
+        ]
+        let response = try await client
+            .rpc("set_workspace_join_policy", params: params)
+            .execute()
+        return try JSONDecoder().decode(WorkspaceRecord.self, from: response.data)
+    }
+
+    /// Takes back my own request while it is still waiting.
+    func withdrawJoinRequest(workspaceId: UUID) async throws {
+        #if DEBUG
+        if HomeDebugMemberFixture.withdrawJoinRequest(workspaceID: workspaceId) { return }
+        #endif
+        try await client
+            .rpc("withdraw_workspace_join_request", params: ["p_workspace_id": workspaceId.uuidString])
+            .execute()
     }
 
     func leaveWorkspace(id: UUID) async throws {

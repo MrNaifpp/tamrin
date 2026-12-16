@@ -17,6 +17,9 @@
         }
       }
     },
+    "·" : {
+
+    },
     "«%@» جاهز!" : {
       "localizations" : {
         "en" : {
@@ -39,6 +42,26 @@
     },
     "%@" : {
 
+    },
+    "%@  التهاني · %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@  التهاني · %2$@"
+          }
+        }
+      }
+    },
+    "%@ %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@"
+          }
+        }
+      }
     },
     "%@ أقوى" : {
       "localizations" : {
@@ -69,6 +92,9 @@
           }
         }
       }
+    },
+    "%@ تهنئة" : {
+
     },
     "%@ ر.س" : {
       "localizations" : {
@@ -182,6 +208,19 @@
         }
       }
     },
+    "%@ من %@ شافوها %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ من %2$@ شافوها %3$@"
+          }
+        }
+      }
+    },
+    "%@ من الفريق" : {
+
+    },
     "%@ وسائل دفع" : {
       "localizations" : {
         "en" : {
@@ -278,7 +317,6 @@
       }
     },
     "%@، لا يوجد موعد" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -308,11 +346,20 @@
         }
       }
     },
+    "%@/%@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@/%2$@"
+          }
+        }
+      }
+    },
     "%lld" : {
 
     },
     "%lld أصوات" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "variations" : {
@@ -335,7 +382,6 @@
       }
     },
     "%lld أصوات · شكرًا لكل من شارك" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "variations" : {
@@ -401,6 +447,16 @@
         }
       }
     },
+    "%lld ثانية · عادةً أقل من ١٠ ثواني" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld seconds · usually under 10 seconds"
+          }
+        }
+      }
+    },
     "%lld ثانية من %lld" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -418,6 +474,12 @@
         }
       }
     },
+    "%lld لاعب" : {
+
+    },
+    "%lld لاعبين" : {
+
+    },
     "%lld من %lld" : {
       "localizations" : {
         "ar" : {
@@ -430,6 +492,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "%lld من %lld · يوصلهم إشعار ويسجّلون بأنفسهم" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld من %2$lld · يوصلهم إشعار ويسجّلون بأنفسهم"
           }
         }
       }
@@ -466,6 +538,629 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$lld/%2$lld"
+          }
+        }
+      }
+    },
+    "أعدّل التقييم" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit Rating"
+          }
+        }
+      }
+    },
+    "أي أحد معه رابط الدعوة يدخل المجموعة على طول." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anyone with the invite link joins the group right away."
+          }
+        }
+      }
+    },
+    "إزالة %@ من المجموعة؟" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove %@ from the group?"
+          }
+        }
+      }
+    },
+    "إزالة اللاعب من المجموعة" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from group"
+          }
+        }
+      }
+    },
+    "اختر مكانًا داخل السعودية." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick a place inside Saudi Arabia."
+          }
+        }
+      }
+    },
+    "اسم القرية أو المحافظة أو المدينة" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Village, governorate or city name"
+          }
+        }
+      }
+    },
+    "اطلب الانضمام" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Request to Join"
+          }
+        }
+      }
+    },
+    "اكتب أصغر مكان أنت منه: القرية أو المحافظة أو المدينة. منه يبدأ إعلانك لو صرت رجل المباراة." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type the smallest place you are from: your village, governorate or city. Your announcement starts there if you are Man of the Match."
+          }
+        }
+      }
+    },
+    "الانضمام للمجموعة" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Joining the Group"
+          }
+        }
+      }
+    },
+    "الانضمام لهذه المجموعة بموافقة المشرف" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The admin approves who joins this group"
+          }
+        }
+      }
+    },
+    "اللي يفتح رابط الدعوة يرسل طلب، وأنت تقبله أو ترفضه. هذا عن دخول المجموعة نفسها، مو عن التسجيل في الموعد." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anyone who opens the invite link sends a request, and you accept or decline it. This is about joining the group itself, not registering for a session."
+          }
+        }
+      }
+    },
+    "المشرف ما قبل طلبك." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The admin declined your request."
+          }
+        }
+      }
+    },
+    "بدّل %@ مكانه مع %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ swapped places with %2$@"
+          }
+        }
+      }
+    },
+    "بعدين" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Later"
+          }
+        }
+      }
+    },
+    "بموافقتي" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By Approval"
+          }
+        }
+      }
+    },
+    "بيطلع من المجموعة كلها ومن مواعيدها القادمة. ما يرجع إلا بموافقتك." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They leave the whole group and its upcoming sessions. They can only come back with your approval."
+          }
+        }
+      }
+    },
+    "بيطلع من المجموعة كلها ومن مواعيدها القادمة. يقدر يرجع برمز الدعوة." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They leave the whole group and its upcoming sessions. They can come back with the invite code."
+          }
+        }
+      }
+    },
+    "تجربة: كروت اللاعبين" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tryout: player cards"
+          }
+        }
+      }
+    },
+    "تعذر إرسال الطلب. حاول مرة أخرى." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't send the request. Try again."
+          }
+        }
+      }
+    },
+    "تعذرت إزالة اللاعب" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t remove the player"
+          }
+        }
+      }
+    },
+    "تقييمك أعلى بكثير من متوسط تقييمات زملائه." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your rating is far above the average of their teammates' ratings."
+          }
+        }
+      }
+    },
+    "تقييمك أقل بكثير من متوسط تقييمات زملائه." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your rating is far below the average of their teammates' ratings."
+          }
+        }
+      }
+    },
+    "حدّد لاعبًا ثم انقله بالزر أو اختر لاعبًا ثانيًا للتبديل. اسحب اللاعب على زميله ليتبادلا المكان، واسحب أرضية الملعب للتمرير." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select a player, then move them with the button or pick a second player to swap. Drag a player onto a teammate to swap places, and drag the court to scroll."
+          }
+        }
+      }
+    },
+    "خارق" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elite"
+          }
+        }
+      }
+    },
+    "خاف الله في الرجال" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go Easy on Them"
+          }
+        }
+      }
+    },
+    "خلّك حقّاني" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep It Fair"
+          }
+        }
+      }
+    },
+    "رجل المباراة: %@، من %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Man of the Match: %1$@, from %2$@"
+          }
+        }
+      }
+    },
+    "ستغادر المجموعة بالكامل، وتختفي تمارينها من عندك. الرجوع لها يحتاج موافقة المشرف." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You'll leave the whole group, and its sessions will disappear from your list. Coming back needs the admin's approval."
+          }
+        }
+      }
+    },
+    "سوّ بطاقتك" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make your card"
+          }
+        }
+      }
+    },
+    "سيء" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poor"
+          }
+        }
+      }
+    },
+    "سيء جدًا" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Very poor"
+          }
+        }
+      }
+    },
+    "طلبات الانضمام" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join Requests"
+          }
+        }
+      }
+    },
+    "فيه طلبات انضمام تنتظرك" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join requests are waiting"
+          }
+        }
+      }
+    },
+    "قدّمه كما هو" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Submit As Is"
+          }
+        }
+      }
+    },
+    "القرية أو المحافظة أو المدينة" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Village, governorate or city"
+          }
+        }
+      }
+    },
+    "قيّمك %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rated by %@"
+          }
+        }
+      }
+    },
+    "قيّمه %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rated by %@"
+          }
+        }
+      }
+    },
+    "قيّمه وتنفتح لك أرقامه" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rate to Unlock Their Numbers"
+          }
+        }
+      }
+    },
+    "لاعب قيّمك" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "player rated you"
+          }
+        }
+      }
+    },
+    "لاعب قيّمه" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "player rated him"
+          }
+        }
+      }
+    },
+    "لاعب قيّموك" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "players rated you"
+          }
+        }
+      }
+    },
+    "لاعب قيّموه" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "players rated him"
+          }
+        }
+      }
+    },
+    "لاعبين قيّموك" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "players rated you"
+          }
+        }
+      }
+    },
+    "لاعبين قيّموه" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "players rated him"
+          }
+        }
+      }
+    },
+    "ما قيّمه أحد، كن الأول" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No ratings yet. Be the first"
+          }
+        }
+      }
+    },
+    "مع الحفظ يدخل المجموعة كل اللي ينتظرون موافقتك الآن." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saving lets in everyone who is waiting for your approval now."
+          }
+        }
+      }
+    },
+    "مفتوح" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open"
+          }
+        }
+      }
+    },
+    "ممتاز جدًا" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Excellent"
+          }
+        }
+      }
+    },
+    "من وين طال عمرك؟" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Where are you from?"
+          }
+        }
+      }
+    },
+    "ميزة جديدة، رجل المباراة ✨" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New: Man of the Match ✨"
+          }
+        }
+      }
+    },
+    "بعد كل تمرين يختار الفريق نجمه، وتنقلب بطاقته خضراء." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After every session the group picks its star, and his card turns green."
+          }
+        }
+      }
+    },
+    "المشرف يرشّح ثلاثة والفريق يصوّت. التصويت سرّي ومدته ساعة." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The admin nominates three and the group votes. Voting is secret and lasts an hour."
+          }
+        }
+      }
+    },
+    "والبداية من بطاقتك" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It starts with your card"
+          }
+        }
+      }
+    },
+    "بطاقتك جاهزة، وأرقامها من تقييم زملائك." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your card is ready, and its numbers come from your teammates' ratings."
+          }
+        }
+      }
+    },
+    "صورة منك تصير صورة استوديو، وأرقامك من تقييم زملائك." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One photo of you becomes a studio portrait, and your numbers come from your teammates' ratings."
+          }
+        }
+      }
+    },
+    "صوتك" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your vote"
+          }
+        }
+      }
+    },
+    "بطاقتك" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your card"
+          }
+        }
+      }
+    },
+    "بطاقة رجل المباراة" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Man of the Match card"
+          }
+        }
+      }
+    },
+    "ثلاث بطاقات لمرشحين، وصوتك على واحدة منها" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Three nominee cards, with your vote on one of them"
+          }
+        }
+      }
+    },
+    "يحدده، ثم اختر لاعبًا ثانيًا للتبديل" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selects them; then pick a second player to swap"
+          }
+        }
+      }
+    },
+    "يوصلك تنبيه أول ما يرد عليك المشرف." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You'll get a notification as soon as the admin answers."
+          }
+        }
+      }
+    },
+    "•" : {
+
+    },
+    "© OpenStreetMap" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "© OpenStreetMap"
           }
         }
       }
@@ -554,6 +1249,9 @@
         }
       }
     },
+    "أبي أكون حارس 🧤" : {
+
+    },
     "أحد هذه الأسماء مسجل معك مسبقًا." : {
       "localizations" : {
         "en" : {
@@ -563,6 +1261,9 @@
           }
         }
       }
+    },
+    "أخذ آخر مقعد" : {
+
     },
     "أخرى" : {
       "localizations" : {
@@ -957,7 +1658,6 @@
       }
     },
     "أعلى وأسفل" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -1029,7 +1729,6 @@
       }
     },
     "أنت" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -1139,8 +1838,13 @@
         }
       }
     },
+    "أنشئ التمرين وأرسل رابط الدعوة" : {
+
+    },
+    "أنشئ بدون لاعبين" : {
+
+    },
     "أنشئ بطاقتك" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -1169,6 +1873,9 @@
           }
         }
       }
+    },
+    "أنشئ مجموعة جديدة وادعُ لاعبيها برابط" : {
+
     },
     "أُنشئ موعد جديد" : {
       "extractionState" : "stale",
@@ -1212,6 +1919,9 @@
         }
       }
     },
+    "أول تمرين له معكم" : {
+
+    },
     "أول ما يتحرر مقعد ينحجز لك ويوصلك تنبيه." : {
       "localizations" : {
         "en" : {
@@ -1231,6 +1941,9 @@
           }
         }
       }
+    },
+    "أول واحد سجّل" : {
+
     },
     "أيام" : {
       "localizations" : {
@@ -1282,6 +1995,9 @@
         }
       }
     },
+    "إرس" : {
+
+    },
     "إرسال الإشعار" : {
       "localizations" : {
         "en" : {
@@ -1291,6 +2007,9 @@
           }
         }
       }
+    },
+    "إرسال الرد" : {
+
     },
     "إزالة" : {
       "localizations" : {
@@ -1331,6 +2050,9 @@
           }
         }
       }
+    },
+    "إزالة الرياضة" : {
+
     },
     "إزالة العضو" : {
       "localizations" : {
@@ -1377,7 +2099,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Remove from Group"
+            "value" : "Remove from group"
           }
         }
       }
@@ -1442,6 +2164,9 @@
         }
       }
     },
+    "إضافة رياضة" : {
+
+    },
     "إضافة صورة الحساب" : {
       "localizations" : {
         "en" : {
@@ -1482,6 +2207,16 @@
         }
       }
     },
+    "إعادة" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replay"
+          }
+        }
+      }
+    },
     "إعادة إرسال الرمز" : {
       "localizations" : {
         "en" : {
@@ -1509,6 +2244,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reshuffle"
+          }
+        }
+      }
+    },
+    "إعادة العرض" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replay the reveal"
           }
         }
       }
@@ -1544,7 +2289,6 @@
       }
     },
     "إعادة ضبط الموضع" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -1553,6 +2297,9 @@
           }
         }
       }
+    },
+    "إعد" : {
+
     },
     "إعدادات إضافية" : {
       "localizations" : {
@@ -1585,7 +2332,6 @@
       }
     },
     "إغلاق إنشاء البطاقة؟" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -1596,7 +2342,6 @@
       }
     },
     "إغلاق البطاقة" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -1617,7 +2362,6 @@
       }
     },
     "إغلاق دون حفظ" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -1647,6 +2391,9 @@
         }
       }
     },
+    "إلغاء التحديد" : {
+
+    },
     "إلغاء الطلب" : {
       "localizations" : {
         "en" : {
@@ -1668,7 +2415,6 @@
       }
     },
     "إنستجرام" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -1689,7 +2435,6 @@
       }
     },
     "إنشاء المواعيد متاح للمشرف فقط." : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -1710,7 +2455,6 @@
       }
     },
     "إنشاء موعد" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -1721,7 +2465,6 @@
       }
     },
     "إنشاء موعد جديد" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -1771,6 +2514,9 @@
           }
         }
       }
+    },
+    "ابحث بالاسم" : {
+
     },
     "ابحث عن الملعب" : {
       "localizations" : {
@@ -1852,8 +2598,17 @@
         }
       }
     },
+    "اختر صورة ملامح وجهك باينه فيها." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a photo where your face is clearly visible."
+          }
+        }
+      }
+    },
     "اختر صورة واضحة لشخص واحد." : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -1882,6 +2637,9 @@
           }
         }
       }
+    },
+    "اختر من اللاعبين اللي لعبوا معك قبل" : {
+
     },
     "اختر نتيجة لحفظ الاسم والموقع على الخريطة" : {
       "localizations" : {
@@ -1974,7 +2732,6 @@
       }
     },
     "اختيار %@ من المشاركة" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -1995,7 +2752,6 @@
       }
     },
     "اختيار صورة جديدة للبطاقة" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -2111,6 +2867,9 @@
         }
       }
     },
+    "استاهلها 🐐" : {
+
+    },
     "استثنائي" : {
       "localizations" : {
         "en" : {
@@ -2147,8 +2906,20 @@
         }
       }
     },
+    "استخدمت كل محاولاتك. بطاقتك الحالية هي النهائية." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You've used all your tries. Your current card is final."
+          }
+        }
+      }
+    },
+    "استق" : {
+
+    },
     "استمر في الضغط" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -2358,6 +3129,9 @@
         }
       }
     },
+    "اضغط للإزالة" : {
+
+    },
     "اضغط للتحديد" : {
       "localizations" : {
         "en" : {
@@ -2528,6 +3302,15 @@
         }
       }
     },
+    "اكتب تهنئة" : {
+
+    },
+    "اكتب خاطرتك" : {
+
+    },
+    "اكتب ردك أول." : {
+
+    },
     "اكتمل العدد" : {
       "localizations" : {
         "en" : {
@@ -2588,6 +3371,9 @@
         }
       }
     },
+    "الآراء متقاربة" : {
+
+    },
     "الآن يمديك تقييم اللاعبين اللي معك في التمرين." : {
       "localizations" : {
         "en" : {
@@ -2619,7 +3405,6 @@
       }
     },
     "الأرقام مبدئية إلى أن يتوفر تقييم زملائك." : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -2679,6 +3464,12 @@
         }
       }
     },
+    "الإرسال" : {
+
+    },
+    "الإرســال" : {
+
+    },
     "الإشعارات" : {
       "localizations" : {
         "en" : {
@@ -2698,6 +3489,12 @@
           }
         }
       }
+    },
+    "الإعداد" : {
+
+    },
+    "الإعــداد" : {
+
     },
     "الإعدادات" : {
       "localizations" : {
@@ -2770,7 +3567,6 @@
       }
     },
     "الاحتفاظ باختياري السابق" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -2779,6 +3575,9 @@
           }
         }
       }
+    },
+    "الاستقبال" : {
+
     },
     "الاسم" : {
       "localizations" : {
@@ -3031,7 +3830,6 @@
       }
     },
     "التسديــد" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -3051,6 +3849,9 @@
         }
       }
     },
+    "التصويت سرّي ومدته ساعة، وينتهي قبلها إذا صوّت الجميع." : {
+
+    },
     "التصويت سرّي. النتيجة تظهر بعد 24 ساعة." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3063,7 +3864,6 @@
       }
     },
     "التصويت غير متاح" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -3074,7 +3874,6 @@
       }
     },
     "التصويت للمسجلين في الموعد فقط" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -3093,6 +3892,12 @@
           }
         }
       }
+    },
+    "التفاعلات" : {
+
+    },
+    "التفاعلات: %@" : {
+
     },
     "التقييم" : {
       "localizations" : {
@@ -3165,7 +3970,6 @@
       }
     },
     "التمريــر" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -3255,6 +4059,9 @@
         }
       }
     },
+    "التهاني" : {
+
+    },
     "الثلاثاء" : {
       "localizations" : {
         "en" : {
@@ -3305,6 +4112,9 @@
         }
       }
     },
+    "الخاطرة 60 حرفًا بالكثير." : {
+
+    },
     "الخروج من «%@»؟" : {
       "localizations" : {
         "en" : {
@@ -3351,6 +4161,12 @@
         }
       }
     },
+    "الخواطر" : {
+
+    },
+    "الخواطر للاعبين المسجلين في التمرين." : {
+
+    },
     "الدراجات" : {
       "localizations" : {
         "en" : {
@@ -3372,7 +4188,6 @@
       }
     },
     "الدفــاع" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -3381,6 +4196,9 @@
           }
         }
       }
+    },
+    "الدفاع جدار 🧱" : {
+
     },
     "الدفع" : {
       "localizations" : {
@@ -3495,6 +4313,12 @@
         }
       }
     },
+    "الرد 60 حرفًا بالكثير." : {
+
+    },
+    "الردود" : {
+
+    },
     "الرسائل" : {
       "localizations" : {
         "en" : {
@@ -3556,7 +4380,6 @@
       }
     },
     "السرعــة" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -3565,6 +4388,12 @@
           }
         }
       }
+    },
+    "الصد" : {
+
+    },
+    "الصــد" : {
+
     },
     "الضيف لازم يضيفه عضو في التمرين." : {
       "localizations" : {
@@ -3618,7 +4447,6 @@
       }
     },
     "العودة لاختيار صورة أخرى" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -3629,7 +4457,6 @@
       }
     },
     "العودة للمواعيد" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -3800,7 +4627,6 @@
       }
     },
     "اللمسات الأخيرة…" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -3821,7 +4647,6 @@
       }
     },
     "اللياقــة" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -3830,6 +4655,9 @@
           }
         }
       }
+    },
+    "الليلة لنا 🔥" : {
+
     },
     "الماضية" : {
       "localizations" : {
@@ -3911,6 +4739,19 @@
         }
       }
     },
+    "المحاولات المتبقية: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tries left: %lld"
+          }
+        }
+      }
+    },
+    "المرة الجاية دوري 😤" : {
+
+    },
     "المركـز المفضـل" : {
       "localizations" : {
         "en" : {
@@ -3957,6 +4798,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Registered: %@"
+          }
+        }
+      }
+    },
+    "المسودة تبقى عندك وحدك لين تنشرها." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The draft stays with you alone until you publish it."
           }
         }
       }
@@ -4062,6 +4913,9 @@
         }
       }
     },
+    "المنطقة" : {
+
+    },
     "المنظم" : {
       "localizations" : {
         "en" : {
@@ -4073,7 +4927,6 @@
       }
     },
     "المواعيد" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -4127,7 +4980,6 @@
 
     },
     "الموعد التالي" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -4138,7 +4990,6 @@
       }
     },
     "الموعد السابق" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -4167,6 +5018,18 @@
           }
         }
       }
+    },
+    "الهجــوم" : {
+
+    },
+    "الهجوم" : {
+
+    },
+    "الوعــي" : {
+
+    },
+    "الوعي" : {
+
     },
     "الوعي الكروي" : {
       "localizations" : {
@@ -4228,6 +5091,9 @@
         }
       }
     },
+    "انتهت خواطر هذا التمرين." : {
+
+    },
     "انتهت هذه السلسلة." : {
       "localizations" : {
         "en" : {
@@ -4249,12 +5115,21 @@
       }
     },
     "انتهى التصويت" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Voting Has Ended"
+          }
+        }
+      }
+    },
+    "انتهى التصويت. نجهّز صورة الفائز، وتظهر النتيجة خلال لحظات." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voting has closed. We're preparing the winner's photo; the result will appear in a moment."
           }
         }
       }
@@ -4278,6 +5153,9 @@
           }
         }
       }
+    },
+    "انحذفت الخاطرة" : {
+
     },
     "انخفض التقييم الإجمالي بمقدار %@، آخر تغيّر في %@" : {
       "localizations" : {
@@ -4538,7 +5416,6 @@
       }
     },
     "بانتظار الترشيحات" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -4589,7 +5466,6 @@
       }
     },
     "بانتظار ترشيحات المشرف. يلزم وجود ثلاثة لاعبين مسجلين على الأقل." : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -4710,7 +5586,6 @@
       }
     },
     "بطاقة %@، %@" : {
-      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -4727,7 +5602,6 @@
       }
     },
     "بطاقتك جاهزة" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -4738,7 +5612,6 @@
       }
     },
     "بطاقتك، بطريقتك" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -4820,7 +5693,6 @@
       }
     },
     "تأكد من ظهور الوجه والرأس والكتفين بالكامل." : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -4861,7 +5733,6 @@
       }
     },
     "تأكيد التصويت" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -4872,7 +5743,6 @@
       }
     },
     "تأكيد التصويت لهذا اللاعب؟" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -4955,6 +5825,16 @@
     "تتحكم كيف يسجّل اللاعبين في تمرينك." : {
 
     },
+    "تجاهل التغييرات" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard Changes"
+          }
+        }
+      }
+    },
     "تجربــة مثاليـــة" : {
       "localizations" : {
         "en" : {
@@ -5029,12 +5909,24 @@
       }
     },
     "تحديث" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Refresh"
+          }
+        }
+      }
+    },
+    "تحديد الكل" : {
+
+    },
+    "تفعيل التنبيهات" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enable notifications"
           }
         }
       }
@@ -5045,6 +5937,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The session and all its participants will be permanently deleted. This can't be undone."
+          }
+        }
+      }
+    },
+    "تحفظ التشكيلة قبل ما تطلع؟" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save the lineup before you leave?"
           }
         }
       }
@@ -5108,6 +6010,9 @@
           }
         }
       }
+    },
+    "تخطي" : {
+
     },
     "تخطي الموعد" : {
       "localizations" : {
@@ -5188,6 +6093,9 @@
           }
         }
       }
+    },
+    "تسجيل %@" : {
+
     },
     "تسجيل الخروج" : {
       "localizations" : {
@@ -5292,7 +6200,6 @@
       }
     },
     "تصويتك" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -5303,7 +6210,6 @@
       }
     },
     "تصويتك · بانتظار النتائج" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -5314,7 +6220,6 @@
       }
     },
     "تصويتك ✓" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -5375,7 +6280,6 @@
       }
     },
     "تعديل البطاقة" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -5416,7 +6320,6 @@
       }
     },
     "تعديل موضع الصورة" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -5452,6 +6355,19 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn't send the reminder. Check your connection and try again."
+          }
+        }
+      }
+    },
+    "تعذّر إرسال التهنئة. حاول مجددًا." : {
+
+    },
+    "تعذّر إرسال الصورة. تأكد من الاتصال وحاول مرة ثانية." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't send the photo. Check your connection and try again."
           }
         }
       }
@@ -5698,7 +6614,6 @@
       }
     },
     "تعذّر تجهيز المشاركة. حاول مرة أخرى." : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -5729,7 +6644,6 @@
       }
     },
     "تعذّر تحديد الحساب لحفظ البطاقة. حاول مرة أخرى." : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -5750,7 +6664,6 @@
       }
     },
     "تعذّر تحميل التصويت" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -5791,12 +6704,21 @@
       }
     },
     "تعذّر تحميل رجل المباراة. حاول مجددًا." : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn't load Man of the Match. Try again."
+          }
+        }
+      }
+    },
+    "تعذّر تحميل صورتك. تأكد من الاتصال وحاول مرة ثانية." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't load your portrait. Check your connection and try again."
           }
         }
       }
@@ -5932,7 +6854,6 @@
       }
     },
     "تعذّر حفظ البطاقة على الجهاز. حاول مرة ثانية." : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -5973,7 +6894,6 @@
       }
     },
     "تعذّر حفظ صوتك. قد يكون التصويت انتهى؛ حدّث الصفحة وحاول مجددًا." : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -6015,7 +6935,6 @@
       }
     },
     "تعذّر فتح الصورة. جرّب صورة أخرى أصغر من 25 ميجابايت." : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -6076,7 +6995,6 @@
       }
     },
     "تعذّر نشر الترشيحات. حدّث القائمة وحاول مجددًا." : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -6087,7 +7005,6 @@
       }
     },
     "تعليمات الصورة" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -6118,7 +7035,6 @@
       }
     },
     "تغيير اختياري" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -6153,10 +7069,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Player Details"
+            "value" : "Player details"
           }
         }
       }
+    },
+    "تفاعل مع التسجيل" : {
+
     },
     "تفعيل" : {
       "localizations" : {
@@ -6194,6 +7113,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "You can edit any single session later without changing the template."
+          }
+        }
+      }
+    },
+    "تقدر تقفل الصفحة، وبتلقى صورتك هنا لما تفتحها." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can close this page; your portrait will be here when you come back."
           }
         }
       }
@@ -6239,7 +7168,6 @@
       }
     },
     "تكبير بطاقة %@" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -6292,7 +7220,6 @@
       }
     },
     "تم توحيد حجم الوجه وموضعه تلقائيًا. راجع الشعر والكتفين قبل المتابعة." : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -6382,6 +7309,17 @@
         }
       }
     },
+    "تمرين لا يحتفظ بصورتك الأصلية. نحفظ صورة البطاقة فقط بعد ما توافق عليها." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tamrin doesn't keep your original photo. We only save the card portrait once you approve it."
+          }
+        }
+      }
+    },
     "تمرين واحد" : {
       "localizations" : {
         "en" : {
@@ -6411,6 +7349,9 @@
           }
         }
       }
+    },
+    "تهنئتك" : {
+
     },
     "توزيع عشوائي" : {
       "localizations" : {
@@ -6463,6 +7404,9 @@
           }
         }
       }
+    },
+    "جارٍ التحميل…" : {
+
     },
     "جارٍ الحذف…" : {
       "localizations" : {
@@ -6533,6 +7477,9 @@
           }
         }
       }
+    },
+    "جاهز 💪" : {
+
     },
     "جيد" : {
       "localizations" : {
@@ -6616,7 +7563,6 @@
       }
     },
     "حجم اللاعب" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -6708,6 +7654,9 @@
           }
         }
       }
+    },
+    "حدّد منطقة كل مرشح؛ منها يبدأ إعلان الفائز." : {
+
     },
     "حدد نوع الموعد ووقته" : {
       "localizations" : {
@@ -6809,6 +7758,9 @@
         }
       }
     },
+    "حذف الرد" : {
+
+    },
     "حذف الصورة" : {
       "localizations" : {
         "en" : {
@@ -6838,6 +7790,12 @@
           }
         }
       }
+    },
+    "حذف تهنئتي" : {
+
+    },
+    "حذف خاطرتي" : {
+
     },
     "حسابي" : {
       "localizations" : {
@@ -6910,6 +7868,16 @@
         }
       }
     },
+    "حفظ كمسودة" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save as Draft"
+          }
+        }
+      }
+    },
     "حفظ لهذا الموعد فقط" : {
       "localizations" : {
         "en" : {
@@ -6926,6 +7894,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Save and Continue"
+          }
+        }
+      }
+    },
+    "حُفظت البطاقة على جهازك، وبنشاركها مع فريقك لما تحفظها مرة ثانية والاتصال متوفر." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your card is saved on your phone. We'll share it with your team when you save again with a connection."
           }
         }
       }
@@ -6970,6 +7948,19 @@
         }
       }
     },
+    "خاطرة %@: %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "خاطرة %1$@: %2$@"
+          }
+        }
+      }
+    },
+    "خاطرتك" : {
+
+    },
     "خرائط قوقل" : {
       "localizations" : {
         "en" : {
@@ -6991,7 +7982,6 @@
       }
     },
     "خلّنا نبدأ" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -7152,6 +8142,9 @@
         }
       }
     },
+    "رأيك في التشكيلة" : {
+
+    },
     "رابط الانضمام، رمز الدعوة %@" : {
       "localizations" : {
         "en" : {
@@ -7222,6 +8215,9 @@
         }
       }
     },
+    "رجع بعد غياب" : {
+
+    },
     "رجّعه لمركزه في ملفه" : {
       "localizations" : {
         "en" : {
@@ -7233,12 +8229,21 @@
       }
     },
     "رجل المباراة" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Man of the Match"
+          }
+        }
+      }
+    },
+    "رجل المباراة: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Man of the Match: %@"
           }
         }
       }
@@ -7263,8 +8268,10 @@
         }
       }
     },
+    "رد…" : {
+
+    },
     "رشّح ثلاثة لاعبين" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -7275,7 +8282,6 @@
       }
     },
     "رشّح ثلاثة لاعبين، وخلّ الاختيار للفريق." : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -7286,7 +8292,6 @@
       }
     },
     "رشّح نجوم المباراة" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -7487,7 +8492,6 @@
       }
     },
     "ستُضاف الصورة التوضيحية هنا" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -7517,8 +8521,17 @@
         }
       }
     },
+    "ستوري" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Story"
+          }
+        }
+      }
+    },
     "ستوري إنستجرام" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -7529,7 +8542,6 @@
       }
     },
     "ستوري سناب" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -7720,6 +8732,9 @@
         }
       }
     },
+    "سجّل ومعه ضيوف" : {
+
+    },
     "سجّل يوم" : {
       "localizations" : {
         "en" : {
@@ -7830,8 +8845,17 @@
         }
       }
     },
+    "سناب" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snapchat"
+          }
+        }
+      }
+    },
     "سناب شات" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -7842,7 +8866,6 @@
       }
     },
     "سنجهّز البطاقة بمقاس %@. في هذه النسخة اختر %@ من ورقة المشاركة، أو احفظ الصورة واستخدمها في الستوري." : {
-      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -7925,6 +8948,9 @@
         }
       }
     },
+    "سيصل تنبيه للاعبين المسجلين. يستمر التصويت ساعة، وينتهي قبلها إذا صوّت الجميع. لا يمكن تغيير المرشحين بعد النشر." : {
+
+    },
     "سيصله تنبيه بأن القطة ما وصلت، ويظهر له زر دفع القطة مجددًا. يبقى مكانه ومقاعد ضيوفه محفوظة." : {
       "localizations" : {
         "en" : {
@@ -7996,7 +9022,6 @@
       }
     },
     "شاركها، وخلّ أصحابك يشوفونها." : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -8007,7 +9032,6 @@
       }
     },
     "شاهد بطاقتك ثم شاركها مع أصحابك." : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -8047,6 +9071,12 @@
         }
       }
     },
+    "صادّ" : {
+
+    },
+    "صد" : {
+
+    },
     "صمّم التمرين" : {
       "localizations" : {
         "en" : {
@@ -8068,7 +9098,6 @@
       }
     },
     "صوت" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -8078,8 +9107,17 @@
         }
       }
     },
+    "صوّت %@ من %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "صوّت %1$@ من %2$@"
+          }
+        }
+      }
+    },
     "صوّت لـ %@" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -8090,7 +9128,6 @@
       }
     },
     "صوّت لرجل المباراة" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -8101,7 +9138,6 @@
       }
     },
     "صوّت للاعبك" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -8112,7 +9148,6 @@
       }
     },
     "صوتك محفوظ" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -8123,7 +9158,6 @@
       }
     },
     "صوتك محفوظ، واختيارك يبقى سرّيًا" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -8153,8 +9187,18 @@
         }
       }
     },
-    "صورة واضحة لك، وبطاقة تحمل اسمك وتقييم زملائك." : {
+    "صورة بطاقتك تظهر لزملائك في مساحة العمل." : {
       "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your card portrait is visible to your teammates in the workspace."
+          }
+        }
+      }
+    },
+    "صورة واضحة لك، وبطاقة تحمل اسمك وتقييم زملائك." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -8163,6 +9207,15 @@
           }
         }
       }
+    },
+    "ضارب يسار" : {
+
+    },
+    "ضارب يمين" : {
+
+    },
+    "ضمّ %@" : {
+
     },
     "ضيف" : {
       "localizations" : {
@@ -8244,12 +9297,25 @@
         }
       }
     },
+    "ظالمة" : {
+
+    },
     "ظرف الطقس" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Weather"
+          }
+        }
+      }
+    },
+    "عادي صورة وأنت بثوب، أهم شيء تكون فيها ادرم/احسر/مفرع (منت لابس شماغ)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A photo in a thobe is fine, as long as your head is uncovered (no shemagh)."
           }
         }
       }
@@ -8294,6 +9360,9 @@
         }
       }
     },
+    "عدّل تهنئتك" : {
+
+    },
     "عدل حسابك" : {
       "localizations" : {
         "en" : {
@@ -8315,7 +9384,6 @@
       }
     },
     "عرض النتيجة" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -8505,6 +9573,9 @@
         }
       }
     },
+    "غير محددة" : {
+
+    },
     "غير محدود" : {
       "localizations" : {
         "en" : {
@@ -8556,7 +9627,6 @@
       }
     },
     "فتح الموعد بكامل الشاشة" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -8585,6 +9655,9 @@
           }
         }
       }
+    },
+    "فريقنا أقوى 😤" : {
+
     },
     "فشل في الانضمام: %@" : {
       "localizations" : {
@@ -8672,6 +9745,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Session Template"
+          }
+        }
+      }
+    },
+    "قبل ما نرسل صورتك" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Before we send your photo"
           }
         }
       }
@@ -8816,6 +9900,9 @@
         }
       }
     },
+    "قل له كلمة" : {
+
+    },
     "قلة العدد" : {
       "localizations" : {
         "en" : {
@@ -8936,6 +10023,9 @@
         }
       }
     },
+    "كفو يا بطل 👏" : {
+
+    },
     "كل %@" : {
       "localizations" : {
         "en" : {
@@ -8976,6 +10066,12 @@
         }
       }
     },
+    "كم إرساله يدخل ويصعّب الاستقبال؟" : {
+
+    },
+    "كم إعداده يوصل للضارب في المكان الصح؟" : {
+
+    },
     "كم تسديداته تصير أهداف؟" : {
       "localizations" : {
         "en" : {
@@ -8995,6 +10091,9 @@
           }
         }
       }
+    },
+    "كم ضرباته تنهي النقطة؟" : {
+
     },
     "كم قيمة الملعب؟" : {
       "localizations" : {
@@ -9016,6 +10115,9 @@
         }
       }
     },
+    "كم يستقبل الإرسال والضربات ويرفعها نظيفة؟" : {
+
+    },
     "كم يقرأ اللعب ويختار القرار الصح؟" : {
       "localizations" : {
         "en" : {
@@ -9026,6 +10128,9 @@
         }
       }
     },
+    "كم يقرأ الملعب ويختار القرار الصح؟" : {
+
+    },
     "كم يقطع الكرة ويغلق الفراغات؟" : {
       "localizations" : {
         "en" : {
@@ -9035,6 +10140,9 @@
           }
         }
       }
+    },
+    "كم يقفل الشبكة ويرد الضربات؟" : {
+
     },
     "كم يكمّل التمرين بنفس المستوى؟" : {
       "localizations" : {
@@ -9186,6 +10294,16 @@
         }
       }
     },
+    "لا يفوتك التمرين" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Never miss a session"
+          }
+        }
+      }
+    },
     "لا يمكن إزالة منظّم التمرين من قائمته." : {
       "localizations" : {
         "en" : {
@@ -9328,7 +10446,6 @@
       }
     },
     "لاعب" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -9337,6 +10454,9 @@
           }
         }
       }
+    },
+    "لاعب واحد" : {
+
     },
     "لاعب واحد سجّل بعد آخر تقسيم وما دخل التشكيلة." : {
       "localizations" : {
@@ -9347,6 +10467,9 @@
           }
         }
       }
+    },
+    "لاعبَين" : {
+
     },
     "لاعبين ضيوف" : {
       "localizations" : {
@@ -9430,7 +10553,6 @@
       }
     },
     "لرجل المباراة" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -9461,7 +10583,6 @@
       }
     },
     "لم تُسجّل أصوات هذه المرة." : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -9514,7 +10635,6 @@
       }
     },
     "لم نحدّد وجهًا واحدًا بوضوح. اضبط الحجم والموضع قبل المتابعة." : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -9636,15 +10756,24 @@
         }
       }
     },
+    "ليبرو" : {
+
+    },
     "ليس الآن" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Not Now"
+            "value" : "Not now"
           }
         }
       }
+    },
+    "ليلتك والله 🔥" : {
+
+    },
+    "ما أحد قال رأيه بعد" : {
+
     },
     "ما أضفت طرق دفع بعد." : {
       "localizations" : {
@@ -9662,6 +10791,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "You're not a member of this group."
+          }
+        }
+      }
+    },
+    "ما انحفظت المسودة. تأكد من الاتصال وحاول مجددًا." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The draft wasn't saved. Check your connection and try again."
           }
         }
       }
@@ -9786,12 +10925,25 @@
         }
       }
     },
+    "ما فيه لاعبين" : {
+
+    },
     "ما فيه لاعبين مسجلين لتذكيرهم." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "No registered players to remind."
+          }
+        }
+      }
+    },
+    "ما قدرنا نجهّز صورتك، والمحاولة ما انحسبت. جرّب مرة ثانية." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We couldn't make your portrait, and the try wasn't counted. Please try again."
           }
         }
       }
@@ -9957,6 +11109,9 @@
         }
       }
     },
+    "متوازنة" : {
+
+    },
     "متى تتمرنون؟" : {
       "localizations" : {
         "en" : {
@@ -9968,7 +11123,6 @@
       }
     },
     "مثال للصورة المناسبة" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -10038,6 +11192,12 @@
         }
       }
     },
+    "مجموعاتك" : {
+
+    },
+    "مجموعة جديدة" : {
+
+    },
     "محدد" : {
       "localizations" : {
         "en" : {
@@ -10102,7 +11262,6 @@
 
     },
     "مرشّح" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -10111,6 +11270,9 @@
           }
         }
       }
+    },
+    "مركزك في الطائرة" : {
+
     },
     "مركزك في الملعب" : {
       "localizations" : {
@@ -10152,12 +11314,25 @@
         }
       }
     },
+    "مستقبل" : {
+
+    },
     "مسدّدة" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Paid"
+          }
+        }
+      }
+    },
+    "مسودة، ما يشوفها غيرك" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Draft, only you can see it"
           }
         }
       }
@@ -10173,7 +11348,6 @@
       }
     },
     "مشاركة البطاقة" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -10284,7 +11458,6 @@
       }
     },
     "معاينة بطاقتك" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -10293,6 +11466,9 @@
           }
         }
       }
+    },
+    "معدّ" : {
+
     },
     "مغادرة" : {
       "localizations" : {
@@ -10449,7 +11625,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Excellent"
+            "value" : "Great"
           }
         }
       }
@@ -10490,8 +11666,17 @@
         }
       }
     },
+    "من تطبيق تمرين" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From the Tamrin app"
+          }
+        }
+      }
+    },
     "من صنع الفارق؟" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -10511,6 +11696,9 @@
         }
       }
     },
+    "منطقة اللاعب" : {
+
+    },
     "منظّم التمرين لم يضف وسيلة دفع لهذا الموعد بعد." : {
       "localizations" : {
         "en" : {
@@ -10522,7 +11710,6 @@
       }
     },
     "مواعيد التمرين" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -10532,8 +11719,18 @@
         }
       }
     },
-    "موعد جديد" : {
+    "موافق، أكمل" : {
       "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agree and continue"
+          }
+        }
+      }
+    },
+    "موعد جديد" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -10596,6 +11793,9 @@
         }
       }
     },
+    "مين بيلعب معك؟" : {
+
+    },
     "ن" : {
       "localizations" : {
         "en" : {
@@ -10605,6 +11805,9 @@
           }
         }
       }
+    },
+    "نار" : {
+
     },
     "نتحقق من الدفع" : {
       "localizations" : {
@@ -10628,7 +11831,6 @@
       }
     },
     "نتيجة رجل المباراة" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -10639,7 +11841,6 @@
       }
     },
     "نجمها باختياركم" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -10650,7 +11851,6 @@
       }
     },
     "نجهّز بطاقتك" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -10681,6 +11881,16 @@
         }
       }
     },
+    "نحفظ…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saving…"
+          }
+        }
+      }
+    },
     "نحمّل تمارين أقدم" : {
       "localizations" : {
         "en" : {
@@ -10701,6 +11911,16 @@
         }
       }
     },
+    "نحوّل صورتك بالذكاء الاصطناعي إلى صورة لاعب احترافية. عدد المحاولات محدود، فاختر صورتك بعناية." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI turns your photo into a professional player portrait. Tries are limited, so pick your photo carefully."
+          }
+        }
+      }
+    },
     "نرتّب الصورة داخل البطاقة…" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -10708,6 +11928,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Placing your photo on the card…"
+          }
+        }
+      }
+    },
+    "نرسل صورتك إلى OpenAI لتصميم صورة بطاقتك بأسلوب صور اللاعبين الرسمية." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We send your photo to OpenAI to design your card portrait in the style of official player photos."
           }
         }
       }
@@ -10728,6 +11959,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copy"
+          }
+        }
+      }
+    },
+    "ننبّهك إذا فتح التسجيل وقبل موعد التمرين." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Get a heads-up when registration opens and a reminder before your session."
           }
         }
       }
@@ -10822,8 +12063,20 @@
         }
       }
     },
+    "نُشر الترشيح وفُتح التصويت" : {
+
+    },
+    "نشر التعديلات" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Publish Changes"
+          }
+        }
+      }
+    },
     "نشر المرشحين · %lld/3" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -10834,7 +12087,6 @@
       }
     },
     "نشر المرشحين الثلاثة؟" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -10845,12 +12097,51 @@
       }
     },
     "نشر وفتح التصويت" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Publish and Open Voting"
+          }
+        }
+      }
+    },
+    "نصمّم صورتك بإضاءة الاستوديو…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Designing your studio portrait…"
+          }
+        }
+      }
+    },
+    "نصمّم منها صورة لاعب بإضاءة استوديو داخل بطاقتك." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We turn it into a studio-lit player portrait on your card."
+          }
+        }
+      }
+    },
+    "نعلن النتيجة…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Announcing the result…"
+          }
+        }
+      }
+    },
+    "نعلن رجل المباراة…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Announcing the man of the match…"
           }
         }
       }
@@ -10912,7 +12203,6 @@
       }
     },
     "نلعبها سوا" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -10951,6 +12241,9 @@
           }
         }
       }
+    },
+    "هجم" : {
+
     },
     "هجوم" : {
       "localizations" : {
@@ -11031,6 +12324,9 @@
           }
         }
       }
+    },
+    "هذا الرد انحذف." : {
+
     },
     "هذا الرقم يستلم مدفوعات الفعاليات المدفوعة." : {
       "localizations" : {
@@ -11162,6 +12458,9 @@
         }
       }
     },
+    "هذي الخاطرة انحذفت." : {
+
+    },
     "هل أنت متأكد من الاعتذار؟ سيتاح مكانك لبقية أعضاء التمرين، ويمكنك إضافة السبب بشكل اختياري." : {
       "localizations" : {
         "en" : {
@@ -11257,7 +12556,6 @@
       }
     },
     "وســط" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -11296,6 +12594,9 @@
           }
         }
       }
+    },
+    "وش في بالك عن التشكيلة؟" : {
+
     },
     "وصف التمرين" : {
       "localizations" : {
@@ -11358,7 +12659,6 @@
       }
     },
     "وعي كروي" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -11441,13 +12741,12 @@
         }
       }
     },
-    "يبدأ الترشيح بعد نهاية التمرين بخمس دقائق." : {
-      "extractionState" : "stale",
+    "يبدأ الترشيح بعد نهاية التمرين." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nominations open five minutes after the session ends."
+            "value" : "Nominations open when the session ends."
           }
         }
       }
@@ -11643,6 +12942,16 @@
         }
       }
     },
+    "يحدده، ثم اختر لاعبًا من الفريق الآخر للتبديل" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selects them; then pick a player from the other team to swap"
+          }
+        }
+      }
+    },
     "يُحذف التمرين وجميع مواعيده ومشاركيه نهائيًا. لا يمكن التراجع." : {
       "localizations" : {
         "en" : {
@@ -11794,6 +13103,12 @@
         }
       }
     },
+    "يعرض كل التهاني" : {
+
+    },
+    "يعرض من تفاعل" : {
+
+    },
     "يعكس التغيّر في متوسط تقييمات المجموعة، وليس تقييم شخص بعينه." : {
       "localizations" : {
         "en" : {
@@ -11825,7 +13140,6 @@
       }
     },
     "يفتح إنشاء موعد إضافي في المجموعة نفسها" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -11876,7 +13190,6 @@
       }
     },
     "يفتح التمرين وأعضاءه" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -11897,7 +13210,6 @@
       }
     },
     "يفتح تأكيد التصويت لهذا اللاعب" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -12049,7 +13361,6 @@
       }
     },
     "يفتح مواعيد التمرين" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -12110,7 +13421,6 @@
       }
     },
     "يمين ويسار" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {

@@ -28,7 +28,7 @@ Everything is server-side. The App Store build gets it without a release.
 | Tap that crosses a milestone | Organizer gets **one combined push**: «فهد سجّل في … . نص المقاعد انحجزت 🔥» |
 | Whoever crossed the milestone | Does not get the milestone push; they just did it |
 | Organizer's own actions | No push to the organizer (as today); the group still gets the milestone |
-| Waitlist joins | **No push.** A waitlist row takes no seat |
+| Waitlist joins | **No push.** A waitlist row takes no seat. *Reversed on 2026-12-16 by `20261216110000_reserve_and_reopened_seat_pushes.sql`: the organizer now gets `member_waitlisted`, a kind of its own, still neither a registration push nor a milestone.* |
 | Seats carried by the weekly roll-over | No registration push, no group milestone; the organizer still gets the milestone alone, as today |
 | Milestone thresholds and "once, ever" rule | Unchanged from 2026-08-27 |
 
@@ -160,7 +160,7 @@ The group receives the existing `event_fill_25/50/75` and `event_full` copy unch
 3. A member who already holds a seat adds guests only: one `member_added_guests` row. Their earlier seat is already announced, so it doesn't count.
 4. A tap crossing 50 %: the owner gets one `member_registered` row with `fill_pct = 50` and no separate `event_fill_50`. Every other member gets `event_fill_50`, the actor doesn't.
 5. The owner registers or adds a player by hand: no row to the owner, and the group gets any milestone.
-6. A waitlist join on a full event: no rows.
+6. A waitlist join on a full event: no rows. *Since 2026-12-16: no rows of this feature's kinds, and exactly one `member_waitlisted` to the owner.*
 7. An event without a cap: a registration push, no milestone.
 8. A system insert (no `auth.uid()`) crossing a milestone: the owner gets `event_fill_*` alone and the group gets nothing. When that member later adds a guest, it reads as `member_added_guests`, because their carried seat was marked.
 
@@ -182,6 +182,6 @@ Known side effect: prod users hold 2–4 device tokens each (open push-token iss
 
 ## Out of scope
 
-- A push to the organizer for waitlist joins.
+- A push to the organizer for waitlist joins. *No longer out of scope: added on 2026-12-16 as `member_waitlisted`, see the decision table above.*
 - Letting a member mute group milestones.
 - Showing these in an in-app notification list.

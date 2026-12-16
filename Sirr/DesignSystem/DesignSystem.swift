@@ -31,7 +31,9 @@ enum TamrinFontWeight {
 enum TamrinFont {
     /// Thmanyah's identity alternates. CoreText enables Arabic shaping,
     /// ligatures, kerning and marks automatically; `ss01` is the intentional
-    /// brand alternate and must stay enabled everywhere text is rendered.
+    /// brand alternate and stays enabled everywhere text is rendered, except
+    /// where a design asks for the plain letterforms (`brandAlternates: false`,
+    /// the attribute names on the player card).
     private static let brandFeatures: [[UIFontDescriptor.FeatureKey: Any]] = [
         [
             .type: kStylisticAlternativesType,
@@ -39,10 +41,12 @@ enum TamrinFont {
         ]
     ]
 
-    static func uiFont(size: CGFloat, weight: TamrinFontWeight = .regular) -> UIFont {
+    static func uiFont(size: CGFloat, weight: TamrinFontWeight = .regular,
+                       brandAlternates: Bool = true) -> UIFont {
         guard let base = UIFont(name: weight.postScriptName, size: size) else {
             preconditionFailure("Missing bundled Thmanyah font: \(weight.postScriptName)")
         }
+        guard brandAlternates else { return base }
         let descriptor = base.fontDescriptor.addingAttributes([
             .featureSettings: brandFeatures
         ])
@@ -54,8 +58,9 @@ enum TamrinFont {
         return result
     }
 
-    static func font(size: CGFloat, weight: TamrinFontWeight = .regular) -> Font {
-        Font(uiFont(size: size, weight: weight) as CTFont)
+    static func font(size: CGFloat, weight: TamrinFontWeight = .regular,
+                     brandAlternates: Bool = true) -> Font {
+        Font(uiFont(size: size, weight: weight, brandAlternates: brandAlternates) as CTFont)
     }
 
     static let body = font(size: 17, weight: .regular)
@@ -259,21 +264,19 @@ private struct FittedSheetDetent: ViewModifier {
         return measured + (includesNavigationBar ? Self.navigationBarHeight : 0)
     }
 
-    private var scene: UIWindowScene? {
-        UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .first
-    }
+    /// The window this sheet is shown in. It changes size on iPhone Duo as
+    /// the phone folds, unfolds and turns, so it is read, never assumed.
+    @State private var window: HostWindowMetrics?
 
     private var availableHeight: CGFloat {
-        (scene?.screen.bounds.height ?? 852) * maxFraction
+        (window?.size.height ?? 852) * maxFraction
     }
 
     /// A detent's height spans the whole sheet, but the content is laid out
     /// inside the bottom safe area — so that strip has to be added on, or the
     /// sheet ends up with a dead band under the last control.
     private var bottomInset: CGFloat {
-        scene?.keyWindow?.safeAreaInsets.bottom ?? 0
+        window?.safeArea.bottom ?? 0
     }
 
     private var resolvedHeight: CGFloat {
@@ -302,6 +305,7 @@ private struct FittedSheetDetent: ViewModifier {
                 measuredContent = newHeight
             }
             .frame(maxHeight: .infinity, alignment: .top)
+            .onHostWindowChange { window = $0 }
             // Covers the safe-area strip too, which a `.background` on the
             // content itself cannot reach.
             .presentationBackground(background)
