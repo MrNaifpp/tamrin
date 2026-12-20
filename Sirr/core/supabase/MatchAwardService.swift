@@ -12,11 +12,16 @@ struct MatchAwardPlayer: Codable, Identifiable, Equatable {
     /// nomination. Awards from before players had a hometown carry only
     /// this, and the walkout's map closes in on the region instead.
     var regionId: String?
-    /// The place he put on his profile. The walkout's map lands on it.
+    /// The place he put on his profile. The walkout's map lands on it. The
+    /// winner's carries its border (`hometown.boundary`) once the result is
+    /// out; everyone else's comes without.
     var hometown: Hometown?
     var votes: Int?
     /// Set on the winner only, from `MatchAward.winnerAwardImageURL`; never in the JSON.
     var awardImageURL: String?
+    /// Set on the winner only, from `MatchAward.winnerBoost`: what this award
+    /// added to his card. The walkout counts up from the overall before it.
+    var awardBoost: MatchAwardBoostResult?
 
     /// The region he is filed under: the one stored with the nomination,
     /// else the one his hometown falls in.
@@ -59,6 +64,9 @@ struct MatchAward: Codable, Identifiable {
     var winnerId: UUID?
     /// The winner's OpenAI goal-celebration portrait, once it's made.
     var winnerAwardImageURL: String?
+    /// What the award added to the winner's card, once the result is out.
+    /// Nil for a guest, a winner nobody has rated, or an older server.
+    var winnerBoost: MatchAwardBoostResult?
     var canCheer: Bool?
     var cheers: [MatchAwardCheer]?
     var myCheer: MyCheer?
@@ -68,6 +76,7 @@ struct MatchAward: Codable, Identifiable {
         guard status == .closed, let winnerId,
               var player = players.first(where: { $0.id == winnerId }) else { return nil }
         player.awardImageURL = winnerAwardImageURL
+        player.awardBoost = winnerBoost ?? player.awardBoost
         return player
     }
     var actionTitle: String {

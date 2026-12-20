@@ -70,7 +70,8 @@ struct DesignerHomeView: View {
         self.appState = appState
         _feed = State(initialValue: feed ?? HomeStore())
         #if DEBUG
-        _showsPast = State(initialValue: ProcessInfo.processInfo.arguments.contains("-demoMatchAwardJourney"))
+        _showsPast = State(initialValue: ProcessInfo.processInfo.arguments.contains("-demoMatchAwardJourney")
+                                       || HomeDebugMemberFixture.isFocused)
         #endif
     }
 

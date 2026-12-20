@@ -894,6 +894,40 @@ final class HomeStore {
     /// Installs a realistic non-admin team beside live workspaces without ever
     /// creating corresponding backend records. Existing local participation is
     /// preserved across refreshes so register/decline/withdraw can be tested.
+    /// The organizer's group alone, with the player-cards exercise ahead
+    /// and «تمرين رجل المباراة» among the played ones. Every other fixture
+    /// group and tryout is left out, and so is any real group.
+    private func installFocusedFixture(fixtureUserID: UUID) {
+        let ownerTeamID = HomeDebugMemberFixture.ownerTeamID
+        teams = [HomeDebugMemberFixture.ownerTeam]
+        selectedTeamID = ownerTeamID
+        ownerByTeam[ownerTeamID] = fixtureUserID
+        membersByTeam[ownerTeamID] = HomeDebugMemberFixture.ownerTeamMembers(
+            currentUserID: fixtureUserID,
+            profileName: profileName
+        )
+        let cards = HomeDebugMemberFixture.cardsOccurrence()
+        let award = HomeDebugMemberFixture.matchAwardOccurrence()
+        occurrencesByTeam = [ownerTeamID: [cards, award]]
+        pastOccurrencesByTeam = [ownerTeamID: [award]]
+        plansByTeam[ownerTeamID] = []
+        paymentMethodsByTeam[ownerTeamID] = []
+        rosterCache[cards.id] = HomeDebugMemberFixture.cardsRoster()
+        myEventStatus[cards.id] = .registered
+        let roster = HomeDebugMemberFixture.matchAwardRoster()
+        rosterCache[award.id] = roster
+        myEventStatus[award.id] = .registered
+        if LineupStore.cached(eventID: award.id) == nil {
+            LineupStore.save(LineupPlan(first: Array(roster.prefix(8).map(\.id)),
+                                       second: Array(roster.suffix(8).map(\.id))),
+                             positions: LineupPositions(), eventID: award.id)
+        }
+        for index in occurrencesByTeam[ownerTeamID, default: []].indices {
+            occurrencesByTeam[ownerTeamID]?[index].latitude = 24.7743 - Double(index) * 0.011
+            occurrencesByTeam[ownerTeamID]?[index].longitude = 46.7386 + Double(index) * 0.011
+        }
+    }
+
     private func installDebugMemberFixtureIfNeeded() {
         // Off unless the scheme asks for it: see HomeDebugMemberFixture.isEnabled.
         guard HomeDebugMemberFixture.isEnabled else { return }
@@ -911,6 +945,14 @@ final class HomeStore {
             playerPosition = "وسط"
         }
         let fixtureUserID = currentUserID ?? HomeDebugMemberFixture.memberFallbackID
+
+        // `-demoFocus`: Home holds only what is being worked on now, the
+        // man of the match and the player cards, in the one group I run.
+        if HomeDebugMemberFixture.isFocused {
+            installFocusedFixture(fixtureUserID: fixtureUserID)
+            previewLaunchPushIfAsked()
+            return
+        }
 
         let teamID = HomeDebugMemberFixture.teamID
         if !teams.contains(where: { $0.id == teamID }) {
@@ -3040,14 +3082,17 @@ final class HomeStore {
             )
         }
 
+        // Man of the match rides on top of the crowd's numbers, as in the RPC.
+        let bonus = sport == .football ? HomeDebugMemberFixture.matchAwardBonuses[playerID] ?? 0 : 0
+
         var averaged = PlayerRatingScores.neutral
         for attribute in sport.attributes {
             let total = all.reduce(0) { $0 + $1[attribute] }
-            averaged[attribute] = roundedMean(total: total, count: all.count)
+            averaged[attribute] = MatchAwardBoost.boosted(roundedMean(total: total, count: all.count), by: bonus)
         }
 
         let overallTotal = all.reduce(0) { $0 + $1.overall(for: resolved) }
-        let averageOverall = roundedMean(total: overallTotal, count: all.count)
+        let averageOverall = MatchAwardBoost.boosted(roundedMean(total: overallTotal, count: all.count), by: bonus)
 
         return PlayerRatingSummary(
             position: position,

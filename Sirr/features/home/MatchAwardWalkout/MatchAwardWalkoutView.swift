@@ -58,7 +58,8 @@ struct MatchAwardWalkoutView: View {
         let place = WalkoutPlace(for: player)
         self.place = place
         line = WalkoutTimeline(hasMap: place != nil, hasRating: stats.isKnown,
-                               hasPosition: !PlayerCardView.positionTitle(player.position).isEmpty)
+                               hasPosition: !PlayerCardView.positionTitle(player.position).isEmpty,
+                               hasBoost: false)
     }
 
     var body: some View {
@@ -139,10 +140,13 @@ struct MatchAwardWalkoutView: View {
         if line.hasRating {
             beats.append((line.ratingStart + 0.15, { Haptics.impact(.heavy) }))
         }
-        var beat = line.backIn + 0.3
+        if line.hasBoost {
+            beats.append((line.boostStart + 0.05, { Haptics.impact(.rigid, intensity: 0.7) }))
+        }
+        var beat = line.lightIn + 0.3
         var gap = 0.5
         while beat < line.cardStart - 0.1 {
-            let k = (beat - line.backIn) / (line.cardStart - line.backIn)
+            let k = (beat - line.lightIn) / (line.cardStart - line.lightIn)
             beats.append((beat, { Haptics.drumRollPulse(intensity: 0.5 + 0.5 * k) }))
             beat += gap
             gap = max(0.12, gap * 0.78)
@@ -197,10 +201,9 @@ struct MatchAwardWalkoutView: View {
             if line.hasRating, t >= line.ratingStart, t < line.ratingEnd {
                 rating(t: t, size: size)
             }
-            if t >= line.backIn { card(t: t, size: size, layout: layout) }
+            if t >= line.lightIn { card(t: t, size: size, layout: layout) }
         }
         .frame(width: size.width, height: size.height)
-        .background(MatchAwardStage.ground)
     }
 
     // MARK: Position and rating
@@ -227,10 +230,14 @@ struct MatchAwardWalkoutView: View {
         let enter = between(t, line.ratingStart, line.ratingEnterEnd)
         let exit = Ease.smooth(between(t, line.ratingExitStart, line.ratingEnd))
         let scale = enter < 0.78 ? lerp(0.86, 1.03, Ease.out(enter / 0.78)) : lerp(1.03, 1, Ease.smooth((enter - 0.78) / 0.22))
-        // The number rolls up into place, the way a pack rolls its rating.
-        let shown = Int(lerp(Double(max(40, stats.overall - 25)), Double(stats.overall), Ease.out(min(1, enter * 1.25))).rounded())
+        // The number rolls up into place, the way a pack rolls its rating,
+        // straight to his overall with the award in it.
+        let overall = stats.overall
+        let rolled = lerp(Double(max(40, overall - 25)), Double(overall), Ease.out(min(1, enter * 1.25)))
+        let shown = Int(rolled.rounded())
+        let fontSize = min(220, size.width * 0.55)
         return Text(shown.tamrinNumber)
-            .font(TamrinFont.font(size: min(220, size.width * 0.55), weight: .bold))
+            .font(TamrinFont.font(size: fontSize, weight: .bold))
             .monospacedDigit()
             .foregroundStyle(.white)
             .shadow(color: .white.opacity(0.25 * Ease.out(enter)), radius: 30)
@@ -243,11 +250,9 @@ struct MatchAwardWalkoutView: View {
     // MARK: The card
 
     private func card(t: Double, size: CGSize, layout: WalkoutLayout) -> some View {
-        // The back fades in and rises while the heartbeat quickens.
-        let backIn = Ease.out(between(t, line.backIn, line.backIn + 0.8))
-        let rise = Ease.smooth(between(t, line.backIn, line.cardStart))
-        // Then the turn: half of one, the face taking over at 90°.
-        let angle = Ease.out(between(t, line.cardStart, line.cardStart + WalkoutTimeline.turn)) * 180
+        // The light gathers while the heartbeat quickens, then the face
+        // arrives into it.
+        let arrival = Ease.out(between(t, line.cardStart, line.cardStart + WalkoutTimeline.arrival))
         let land = between(t, line.cardStart, line.cardEnd)
         let pop = land < 0.55 ? lerp(1, 1.05, Ease.out(land / 0.55)) : lerp(1.05, 1, Ease.smooth((land - 0.55) / 0.45))
         let titleIn = Ease.out(between(t, line.cardEnd - 0.2, line.settled))
@@ -272,30 +277,24 @@ struct MatchAwardWalkoutView: View {
             .position(x: size.width / 2, y: layout.titleY)
             .environment(\.layoutDirection, .tamrin)
 
-            ZStack {
-                if angle < 90 {
-                    AwardCardBack(charge: line.charge(at: t))
-                } else {
-                    MatchAwardPlayerCard(player: player, workspaceID: workspaceID, isDemo: isDemo, style: .award)
-                        // Past 90° the card is seen from behind. This turns
-                        // the face back so it reads the right way round.
-                        .rotation3DEffect(.degrees(180), axis: (x: 0, y: 1, z: 0))
-                }
+            AwardCardGatheringLight(charge: line.charge(at: t) * (1 - 0.8 * arrival), width: w)
+                .position(x: size.width / 2, y: layout.cardCenterY)
+
+            if t >= line.cardStart {
+                MatchAwardPlayerCard(player: player, workspaceID: workspaceID, isDemo: isDemo, style: .award)
+                    .frame(width: w, height: h)
+                    // Behind the card and inside its pose, so the shadow and
+                    // the glow keep to its outline.
+                    .background {
+                        AwardCardShadow(corner: corner).opacity(arrival)
+                        AwardCardHalation(corner: corner, level: line.glow(at: t),
+                                          breathing: reduceMotion ? nil : max(0, rested))
+                    }
+                    .modifier(AwardCardArrival(progress: arrival))
+                    .modifier(AwardCardDrift(time: rested, isStill: reduceMotion))
+                    .scaleEffect(pop)
+                    .position(x: size.width / 2, y: layout.cardCenterY)
             }
-            .frame(width: w, height: h)
-            .opacity(backIn)
-            // Behind the card and inside its turn, so the shadow and the
-            // glow keep to its outline at every angle.
-            .background {
-                AwardCardShadow(corner: corner).opacity(backIn)
-                AwardCardHalation(corner: corner, level: line.glow(at: t),
-                                  breathing: reduceMotion ? nil : max(0, rested))
-            }
-            .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0), perspective: 0.4)
-            .modifier(AwardCardDrift(time: rested, isStill: reduceMotion))
-            .scaleEffect(lerp(0.78, 1, rise) * pop)
-            .offset(y: lerp(70, 0, rise))
-            .position(x: size.width / 2, y: layout.cardCenterY)
         }
         .frame(width: size.width, height: size.height)
         // The pose has a side. Pinned, so it is the screen-left edge that
@@ -316,15 +315,20 @@ struct WalkoutTimeline {
     /// False when no position is on file for him, as for a guest. That beat
     /// is left out too: an empty word would hold a bare stage for its length.
     var hasPosition = true
+    /// True when this award lifted a rated card. The rating beat holds a
+    /// moment longer while the number climbs from the old overall to the new.
+    var hasBoost = false
 
-    // The map: in, a point of light, the camera's dive, the name, out.
+    // The map: the whole country with his place lit on it, held long
+    // enough to be found; then the dive, slow at first and quicker all the
+    // way in; the name; out.
     let mapIn = 0.4
-    let markIn = 0.95
-    let mapZoomStart = 1.2
-    let mapZoomEnd = 3.2
-    let labelIn = 2.9
-    let mapOutStart = 4.4
-    let mapEnd = 4.9
+    let markIn = 0.4
+    let mapZoomStart = 1.6
+    let mapZoomEnd = 6.4
+    let labelIn = 5.8
+    let mapOutStart = 7.4
+    let mapEnd = 7.9
     /// The ring opens as the camera arrives, and the soft haptic with it.
     var markRing: Double { mapZoomEnd - 0.1 }
 
@@ -335,11 +339,15 @@ struct WalkoutTimeline {
     var positionEnd: Double { hasPosition ? base + 1.5 : base }
     var ratingStart: Double { positionEnd }
     var ratingEnterEnd: Double { ratingStart + 0.6 }
-    var ratingExitStart: Double { ratingStart + 1.3 }
-    var ratingEnd: Double { hasRating ? ratingStart + 1.7 : ratingStart }
-    /// The card back follows the last word directly.
-    var backIn: Double { ratingEnd + 0.1 }
-    var cardStart: Double { backIn + 1.9 }
+    var ratingExitStart: Double { ratingStart + (hasBoost ? 2.1 : 1.3) }
+    var ratingEnd: Double { hasRating ? ratingExitStart + 0.4 : ratingStart }
+    /// The award's lift, once the number has rolled to his old overall.
+    var boostStart: Double { ratingStart + 0.9 }
+    var boostEnd: Double { boostStart + 0.6 }
+    /// The light gathers right after the last word, and the card arrives
+    /// into it.
+    var lightIn: Double { ratingEnd + 0.1 }
+    var cardStart: Double { lightIn + 1.3 }
     var cardEnd: Double { cardStart + 0.95 }
     /// The reveal is over: the cheers come in and replay is offered.
     var settled: Double { cardStart + 1.3 }
@@ -348,30 +356,30 @@ struct WalkoutTimeline {
     /// a watched result opens on, and the one Reduce Motion shows.
     var rest: Double { max(end, cardEnd + AwardCardDrift.Pose().settle) }
 
-    /// How long the card takes to turn over.
-    static let turn = 0.65
+    /// How long the card takes to arrive.
+    static let arrival = 0.7
 
     // What the map stage reads, each 0…1 and already eased.
-    func mapAppear(_ t: Double) -> Double { Ease.out(between(t, mapIn, mapIn + 0.9)) }
-    func mapZoom(_ t: Double) -> Double { Ease.zoom(between(t, mapZoomStart, mapZoomEnd)) }
+    func mapAppear(_ t: Double) -> Double { between(t, mapIn, mapIn + 0.25) }
+    /// Eased in only: it gathers speed gently and is quickest at the end.
+    func mapZoom(_ t: Double) -> Double { pow(between(t, mapZoomStart, mapZoomEnd), 2.4) }
     func mapDissolve(_ t: Double) -> Double { Ease.smooth(between(t, mapOutStart, mapEnd)) }
-    func markAppear(_ t: Double) -> Double { Ease.out(between(t, markIn, markIn + 0.45)) }
+    func markAppear(_ t: Double) -> Double { between(t, markIn, markIn + 0.25) }
     /// Linear, because the ring fades on the same count it grows on.
     func markRingProgress(_ t: Double) -> Double { between(t, markRing, markRing + 0.9) }
     func labelAppear(_ t: Double) -> Double { Ease.out(between(t, labelIn, labelIn + 0.5)) }
 
-    /// 0…1 as the turn gets closer: how hard the back's trophy burns.
-    func charge(at t: Double) -> Double { pow(between(t, backIn + 0.6, cardStart), 2) }
+    /// 0…1 as the card gets closer: how much light has gathered.
+    func charge(at t: Double) -> Double { pow(between(t, lightIn, cardStart), 1.6) }
 
-    /// How much light the card gives off (`AwardCardHalation.level`). It
-    /// gathers behind the back, swells past its resting level as the card
-    /// turns, which is the beat a white flash used to mark, and is at rest
-    /// by the time the card has landed.
+    /// How much light the card's edges give off (`AwardCardHalation.level`).
+    /// It swells past its resting level as the face arrives, which is the
+    /// beat a white flash used to mark, and is at rest once it has landed.
     func glow(at t: Double) -> Double {
-        let gathered = 0.5, swell = 1.45, swellAt = 0.16
+        let swell = 1.45, swellAt = 0.22
         let since = t - cardStart
-        guard since >= 0 else { return gathered * charge(at: t) }
-        if since < swellAt { return lerp(gathered, swell, Ease.out(since / swellAt)) }
+        guard since >= 0 else { return 0 }
+        if since < swellAt { return lerp(0, swell, Ease.out(since / swellAt)) }
         return lerp(swell, 1, Ease.smooth((since - swellAt) / (cardEnd - cardStart - swellAt)))
     }
 }

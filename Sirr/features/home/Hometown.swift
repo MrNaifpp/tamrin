@@ -8,13 +8,55 @@ nonisolated struct Hometown: Codable, Equatable, Hashable, Sendable {
     var name: String
     var latitude: Double
     var longitude: Double
+    /// The place's real border, looked up once when he picked it. Nil for a
+    /// place saved before borders, or when the lookup found none: the
+    /// walkout then lights his region, as it always did.
+    var boundary: HometownBoundary? = nil
 
     var coordinate: CLLocationCoordinate2D {
         CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
     }
 
+    /// What the border is: `village`, `town`, `city`, `neighbourhood`,
+    /// `governorate`…
+    var boundaryKind: String? { boundary?.kind }
+
     /// The Saudi region it falls in (`sa-01`…), or nil outside the kingdom.
     var regionId: String? { SaudiRegionMap.shared.regionID(containing: self) }
+}
+
+/// A place's border from OpenStreetMap (© OpenStreetMap contributors, ODbL):
+/// its own outline when it has one, else the governorate it is in.
+nonisolated struct HometownBoundary: Codable, Equatable, Hashable, Sendable {
+    /// OpenStreetMap's word for what the outline is (`village`, `town`,
+    /// `city`, `neighbourhood`), or `governorate` when the place had no
+    /// outline of its own.
+    var kind: String
+    /// The name the outline carries there («ذو عين», «محافظة الرس»), which
+    /// need not be the one he typed.
+    var name: String
+    /// Polygons → rings (the outline first, then any holes) → `[lon, lat]`.
+    /// A governorate with islands has one polygon per island.
+    var polygons: [[[[Double]]]]
+
+    init(kind: String, name: String, polygons: [[[[Double]]]]) {
+        self.kind = kind
+        self.name = name
+        self.polygons = polygons
+    }
+
+    private enum CodingKeys: String, CodingKey { case kind, name, polygons }
+
+    /// Never throws: a border that doesn't read is no border, and must not
+    /// take the profile or the award it rides in down with it.
+    init(from decoder: Decoder) throws {
+        let c = try? decoder.container(keyedBy: CodingKeys.self)
+        kind = (try? c?.decode(String.self, forKey: .kind)) ?? "place"
+        name = (try? c?.decode(String.self, forKey: .name)) ?? ""
+        polygons = (try? c?.decode([[[[Double]]]].self, forKey: .polygons)) ?? []
+    }
+
+    var isEmpty: Bool { !polygons.contains { ($0.first?.count ?? 0) > 2 } }
 }
 
 extension SaudiRegionMap {
@@ -163,8 +205,11 @@ struct HometownPicker: View {
         resolving = result.title + result.subtitle
         Task {
             defer { resolving = nil }
-            guard let place = await search.resolve(result) else { return }
+            guard var place = await search.resolve(result) else { return }
             guard place.regionId != nil else { outside = true; return }
+            // The border is looked up once, here. A lookup that fails or
+            // finds nothing saves the place without one.
+            place.boundary = await HometownBoundaryLookup.boundary(for: place)
             done(place)
             dismiss()
         }

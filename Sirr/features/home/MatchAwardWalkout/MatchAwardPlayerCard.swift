@@ -6,6 +6,12 @@ struct MatchAwardPlayerStats: Equatable {
     var overall: Int
     var scores: PlayerRatingScores
     var isKnown: Bool
+    /// How far this man-of-the-match award lifted his overall. Already in
+    /// `overall` and `scores`; the walkout counts up through it.
+    var boost: Int = 0
+
+    /// His overall before the award.
+    var overallBeforeBoost: Int { overall - boost }
 
     static let unknown = MatchAwardPlayerStats(overall: 50, scores: .neutral, isKnown: false)
 
@@ -19,7 +25,20 @@ struct MatchAwardPlayerStats: Equatable {
         }
     }
 
+    /// The demo's fixed numbers, with the award on top for its winner: the
+    /// fixture has no server to add it.
     static func demo(for player: MatchAwardPlayer, isDemo: Bool) -> MatchAwardPlayerStats? {
+        guard var stats = demoBase(for: player, isDemo: isDemo) else { return nil }
+        if let award = player.awardBoost {
+            stats.scores = MatchAwardBoost.apply(award.bonus, to: stats.scores)
+            stats.overall = MatchAwardBoost.boosted(stats.overall, by: award.bonus)
+            stats.boost = max(0, stats.overall - award.overallBefore)
+        }
+        return stats
+    }
+
+    /// The demo's numbers as its teammates rated them, before any award.
+    static func demoBase(for player: MatchAwardPlayer, isDemo: Bool) -> MatchAwardPlayerStats? {
         switch demoAsset(for: player, isDemo: isDemo) {
         case "MatchAwardDemoAhmed":
             return .init(overall: 74, scores: PlayerRatingScores(pace: 71, passing: 61, shooting: 63, stamina: 78, defending: 89, awareness: 63), isKnown: true)
@@ -38,8 +57,11 @@ struct MatchAwardPlayerStats: Equatable {
         guard !isDemo, let workspaceID, let userID = player.userId,
               let rating = try? await RatingService.shared.getPlayerRating(workspaceId: workspaceID, userId: userID)
         else { return .unknown }
-        return .init(overall: rating.averageOverall ?? 50, scores: rating.average ?? .neutral,
-                     isKnown: rating.average != nil)
+        // The server's numbers already carry the award.
+        let overall = rating.averageOverall ?? 50
+        return .init(overall: overall, scores: rating.average ?? .neutral,
+                     isKnown: rating.average != nil,
+                     boost: rating.average == nil ? 0 : min(player.awardBoost?.lift ?? 0, overall))
     }
 }
 

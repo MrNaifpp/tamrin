@@ -3,6 +3,8 @@ import SwiftUI
 /// What the man-of-the-match card stands on and how it carries itself once it
 /// has turned over. The walkout and the launch announcement both draw from
 /// here, so the card looks the same in the two places it is revealed.
+/// It is never shown from behind: the light gathers first, and the face
+/// arrives into it.
 ///
 /// Nothing lights the card from outside: no lamps, no beams, no sheen passing
 /// over it. The only light on the page is what leaves the card's own edges.
@@ -16,43 +18,43 @@ enum MatchAwardStage {
     static let paleGreen = Color(hex: 0xCEF3DA)
 }
 
-// MARK: - The back
+// MARK: - Before the card
 
-/// The back of the card: dark glass, a thin rim that catches the light, and
-/// the trophy, glowing harder as the turn gets closer. Drawn to the card's own
-/// scale and outline, so nothing jumps when the face takes over at 90°.
-struct AwardCardBack: View {
-    /// 0…1, how close the turn is.
+/// What stands where the card will be before it arrives: no card at all, only
+/// its light gathering in the dark. Warm white at the centre, the card's own
+/// green further out, so the face lands into a glow that was already its own.
+struct AwardCardGatheringLight: View {
+    /// 0…1, how close the card is.
     let charge: Double
-
-    /// The width its measurements were drawn at.
-    private static let designWidth: CGFloat = 300
+    /// The card's width, which the light is sized to.
+    let width: CGFloat
 
     var body: some View {
-        GeometryReader { proxy in
-            let unit = proxy.size.width / Self.designWidth
-            let shape = RoundedRectangle(cornerRadius: proxy.size.width * MatchAwardCardView.cornerRatio,
-                                         style: .continuous)
-            ZStack {
-                shape.fill(LinearGradient(colors: [Color(white: 0.16), Color(white: 0.07)],
-                                          startPoint: .top, endPoint: .bottom))
-                shape.fill(RadialGradient(colors: [MatchAwardCardView.green.opacity(0.10 + 0.5 * charge), .clear],
-                                          center: .center, startRadius: 0, endRadius: 160 * unit))
-                MatchAwardArrow()
-                    .fill(.white.opacity(0.05 + 0.1 * charge))
-                    .frame(width: 120 * unit, height: 120 * unit)
-                    .offset(y: -10 * unit)
-                Image(systemName: "trophy.fill")
-                    .font(.system(size: 34 * unit, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.35 + 0.65 * charge))
-                    .shadow(color: MatchAwardCardView.green.opacity(charge), radius: 18 * unit)
-                    .offset(y: 30 * unit)
-                shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.5 + 0.5 * charge), .white.opacity(0.06)],
-                                                  startPoint: .top, endPoint: .bottom), lineWidth: 1.2)
-            }
-            .frame(width: proxy.size.width, height: proxy.size.height)
-        }
-        .accessibilityHidden(true)
+        RadialGradient(colors: [Color(red: 1, green: 0.96, blue: 0.89).opacity(0.30),
+                                MatchAwardCardView.green.opacity(0.22),
+                                .clear],
+                       center: .center, startRadius: 0, endRadius: width * 0.8)
+            .frame(width: width * 1.8, height: width * 1.8)
+            .scaleEffect(0.55 + 0.45 * charge)
+            .opacity(charge)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+/// How the card face arrives, in one number: out of a blur, tipped back a
+/// little and lifted, onto its place. No turn and no back to turn from.
+struct AwardCardArrival: ViewModifier {
+    /// 0…1, already eased.
+    let progress: Double
+
+    func body(content: Content) -> some View {
+        content
+            .blur(radius: (1 - progress) * 18)
+            .rotation3DEffect(.degrees((1 - progress) * 16), axis: (x: 1, y: 0, z: 0), perspective: 0.5)
+            .scaleEffect(0.86 + 0.14 * progress)
+            .offset(y: (1 - progress) * 30)
+            .opacity(min(1, progress * 1.6))
     }
 }
 
@@ -100,9 +102,9 @@ struct AwardCardHalation: View {
         /// Each layer's own strength, from the outline outward. The fringe is
         /// kept slight: any stronger and it is a green wash again, which on a
         /// grey page turns olive.
-        var rim = 0.75
-        var bloom = 0.42
-        var fringe = 0.14
+        var rim = 0.16
+        var bloom = 0.14
+        var fringe = 0.20
         /// The breath: this share of the light, either way.
         var breathDepth = 0.06
         /// Seconds for one breath.
@@ -129,25 +131,36 @@ struct AwardCardHalation: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
         let amount = max(0, level) * breath * look.opacity
-        ZStack {
-            // The fringe: wide and faint, the last of the light.
-            shape.fill(look.fringeTint)
-                .blur(radius: 44 * look.radius)
-                .scaleEffect(1.03)
-                .opacity(min(1, look.fringe * amount))
-                .blendMode(.plusLighter)
-            // The bloom: the body of the glow. Halation follows brightness,
-            // and the card is white at its foot and green at its head.
-            shape.fill(LinearGradient(colors: [look.coreTint.opacity(0.45), look.coreTint],
-                                      startPoint: .top, endPoint: .bottom))
-                .blur(radius: 16 * look.radius)
-                .opacity(min(1, look.bloom * amount))
-                .blendMode(.plusLighter)
-            // The rim: a thin hot line on the outline itself.
-            shape.stroke(look.coreTint, lineWidth: 3)
-                .blur(radius: 4 * look.radius)
-                .opacity(min(1, look.rim * amount))
-                .blendMode(.plusLighter)
+        // Where the light leans. Never even all round: it pools off one
+        // corner and the one across from it, and the lean turns slowly with
+        // the breath, so the glow moves without anyone seeing it move.
+        let turn = (breathing ?? 0) / (look.breathPeriod * 3) * 2 * Double.pi
+        let lean = CGPoint(x: cos(turn + 2.4), y: sin(turn + 2.4))
+        GeometryReader { proxy in
+            let w = proxy.size.width, h = proxy.size.height
+            ZStack {
+                // The far light: very wide, very faint, the card's green.
+                shape.fill(look.fringeTint)
+                    .blur(radius: 90 * look.radius)
+                    .scaleEffect(1.18)
+                    .offset(x: lean.x * w * 0.10, y: lean.y * h * 0.08)
+                    .opacity(min(1, look.fringe * amount))
+                    .blendMode(.plusLighter)
+                // The warm light off the opposite corner, weaker still.
+                shape.fill(look.coreTint)
+                    .blur(radius: 60 * look.radius)
+                    .scaleEffect(1.06)
+                    .offset(x: -lean.x * w * 0.08, y: -lean.y * h * 0.07)
+                    .opacity(min(1, look.bloom * amount))
+                    .blendMode(.plusLighter)
+                // What is left of the edge itself: a soft breath of light
+                // hugging the outline, no line in it.
+                shape.fill(look.coreTint)
+                    .blur(radius: 18 * look.radius)
+                    .opacity(min(1, look.rim * amount))
+                    .blendMode(.plusLighter)
+            }
+            .frame(width: w, height: h)
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -156,25 +169,22 @@ struct AwardCardHalation: View {
 
 // MARK: - The pose
 
-/// How the landed card carries itself: it settles into a three-quarter pose,
-/// its screen-left edge falling away, then sways around that pose so slowly it
-/// reads as weight rather than as motion.
-///
-/// One rotation about one axis. Two sines on two axes and a bob, which is what
-/// this replaces, read as jitter. Apply it outside the card's flip: inside,
-/// the face is seen through a half turn and every sign is mirrored.
+/// How the landed card carries itself: it settles into a lean with its
+/// top-left corner falling away, then sways around that lean in a slow circle,
+/// so each corner in turn dips away from the viewer: top left, top right,
+/// bottom right, bottom left. Small enough that it is felt more than seen.
 struct AwardCardDrift: ViewModifier {
     struct Pose {
         /// Degrees about the vertical axis at rest. Negative turns the
-        /// screen-left edge away from the viewer; positive, the right one.
-        var yaw = -9.0
+        /// screen-left edge away from the viewer.
+        var yaw = -7.0
         /// Degrees about the horizontal axis at rest. Positive tips the top
-        /// edge away. None by default: the pose is a turn, not a lean.
-        var pitch = 0.0
-        /// Degrees of sway either side of `yaw`.
-        var sway = 2.5
-        /// Seconds for one full sway.
-        var period = 7.0
+        /// edge away. With `yaw`, the top-left corner leads.
+        var pitch = 3.0
+        /// Degrees of the circle around the rest pose.
+        var sway = 3.2
+        /// Seconds for one turn of the circle.
+        var period = 9.0
         var perspective: CGFloat = 0.6
         /// Seconds the card takes to ease into the pose once it has landed.
         var settle = 1.4
@@ -189,10 +199,13 @@ struct AwardCardDrift: ViewModifier {
     func body(content: Content) -> some View {
         let progress: Double = isStill ? 0 : min(1, max(0, time / pose.settle))
         let settled = progress * progress * (3 - 2 * progress)
-        // The sway starts from zero as the pose does, so nothing jumps.
+        // The circle starts from the rest pose as the pose itself does, so
+        // nothing jumps. A slower second wave keeps it from reading as a
+        // machine going round.
         let phase = max(0, time) / pose.period * 2 * Double.pi
-        let yaw = settled * (pose.yaw + pose.sway * sin(phase))
-        let pitch = settled * pose.pitch
+        let wobble = sin(phase * 0.37) * 0.25 + 1
+        let yaw = settled * (pose.yaw + pose.sway * wobble * sin(phase))
+        let pitch = settled * (pose.pitch + pose.sway * wobble * (cos(phase) - 1))
         // Small turns add like vectors, so the two make one rotation with
         // one perspective instead of two stacked effects with one each.
         let angle = hypot(yaw, pitch)

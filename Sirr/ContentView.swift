@@ -38,6 +38,16 @@ struct ContentView: View {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-demoMatchAward") {
             MatchAwardFlowView(eventID: matchAwardDemo.eventID, model: matchAwardDemo)
+                .background {
+                    // A stand-in for the exercise page the cover opens over.
+                    ZStack {
+                        Image(exerciseArt: "ExerciseArt3")
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                        OverPageGround()
+                    }
+                    .ignoresSafeArea()
+                }
         } else if ProcessInfo.processInfo.arguments.contains("-demoPaymentArchive") {
             DesignerHomeView(appState: appState, feed: paymentArchivePreview)
         } else if ProcessInfo.processInfo.arguments.contains("-demoGuestOnlyDetailScreen") {

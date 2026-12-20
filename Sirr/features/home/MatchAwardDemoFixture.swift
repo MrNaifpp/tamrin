@@ -5,7 +5,19 @@ extension HomeDebugMemberFixture {
     static let matchAwardEventID = UUID(uuidString: "E3B00000-0000-4000-8000-000000000025")!
     /// v2: a journey saved before players had hometowns decodes without
     /// them, and its walkout would skip the map with nothing to say why.
-    static let matchAwardStateKey = "demo.matchAward.journey.v2"
+    /// v3: likewise for their borders, without which it lights the region.
+    static let matchAwardStateKey = "demo.matchAward.journey.v3"
+
+    /// Man-of-the-match bonuses the demo handed out this session, by player.
+    /// The fixture's rating backend (`HomeStore.debugRatingSummary`) adds
+    /// them on top of the seeded average, as the rating RPCs do. The demo's
+    /// awards are football ones.
+    nonisolated(unsafe) static var matchAwardBonuses: [UUID: Int] = [:]
+
+    static func recordMatchAwardBoost(_ boost: MatchAwardBoostResult, for userID: UUID?) {
+        guard let userID else { return }
+        matchAwardBonuses[userID, default: 0] += boost.bonus
+    }
 
     static func matchAwardOccurrence(referenceDate: Date = .now) -> FeedOccurrence {
         FeedOccurrence(id: matchAwardEventID, title: "تمرين رجل المباراة",
@@ -37,6 +49,11 @@ extension HomeDebugMemberFixture {
     /// 6 on they are there to strain the map: a village of a few houses, a
     /// neighbourhood inside a city, an island off the coast, and the far
     /// north-west and far east corners, where the camera runs out of country.
+    ///
+    /// Each carries the border the picker's lookup found for it
+    /// (`HometownBoundaryLookup`), saved in DemoHometownBoundaries.json so
+    /// the demo needs no network: «ذي عين» and «حي السويدي» their own
+    /// outline, the rest the governorate they are in.
     static let demoHometowns: [Hometown] = [
         Hometown(name: "بلجرشي", latitude: 19.8590, longitude: 41.5590),
         Hometown(name: "رجال ألمع", latitude: 18.2150, longitude: 42.2630),
@@ -49,7 +66,19 @@ extension HomeDebugMemberFixture {
         Hometown(name: "فرسان", latitude: 16.7020, longitude: 42.1180),
         Hometown(name: "حقل", latitude: 29.2861, longitude: 34.9386),
         Hometown(name: "البطحاء", latitude: 24.1300, longitude: 51.5700)
-    ]
+    ].map { place in
+        var place = place
+        place.boundary = demoBoundaries[place.name]
+        return place
+    }
+
+    /// By the demo place's name. © OpenStreetMap contributors, ODbL.
+    private static let demoBoundaries: [String: HometownBoundary] = {
+        guard let url = Bundle.main.url(forResource: "DemoHometownBoundaries", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let file = try? JSONDecoder().decode([String: HometownBoundary].self, from: data) else { return [:] }
+        return file
+    }()
 
     // MARK: Walkout launch arguments
 

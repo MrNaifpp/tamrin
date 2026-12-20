@@ -642,6 +642,16 @@
         }
       }
     },
+    "الترشيحات عند المشرف" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The admin is nominating"
+          }
+        }
+      }
+    },
     "اللي يفتح رابط الدعوة يرسل طلب، وأنت تقبله أو ترفضه. هذا عن دخول المجموعة نفسها، مو عن التسجيل في الموعد." : {
       "localizations" : {
         "en" : {
@@ -658,6 +668,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The admin declined your request."
+          }
+        }
+      }
+    },
+    "النتيجة تطلع أول ما يخلص التصويت." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The result comes out when voting ends."
           }
         }
       }
@@ -802,12 +822,32 @@
         }
       }
     },
+    "رجل المباراة بعد لحظات." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The man of the match in a moment."
+          }
+        }
+      }
+    },
     "رجل المباراة: %@، من %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Man of the Match: %1$@, from %2$@"
+          }
+        }
+      }
+    },
+    "رشّح الحين" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nominate now"
           }
         }
       }
@@ -852,12 +892,62 @@
         }
       }
     },
+    "شوف" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watch"
+          }
+        }
+      }
+    },
+    "شوف من اختاره الفريق." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "See who the team chose."
+          }
+        }
+      }
+    },
+    "صوّت الحين" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vote now"
+          }
+        }
+      }
+    },
+    "صوّت لرجل المباراة. التصويت سرّي." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vote for the man of the match. Votes are secret."
+          }
+        }
+      }
+    },
     "طلبات الانضمام" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Join Requests"
+          }
+        }
+      }
+    },
+    "طلع رجل المباراة" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The man of the match is out"
           }
         }
       }
@@ -1062,6 +1152,16 @@
         }
       }
     },
+    "مين صنع الفارق اليوم؟" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Who made the difference today?"
+          }
+        }
+      }
+    },
     "والبداية من بطاقتك" : {
       "localizations" : {
         "en" : {
@@ -1132,12 +1232,42 @@
         }
       }
     },
+    "والفريق يصوّت على واحد منهم." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Then the team votes for one of them."
+          }
+        }
+      }
+    },
+    "وصل صوتك" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your vote is in"
+          }
+        }
+      }
+    },
     "يحدده، ثم اختر لاعبًا ثانيًا للتبديل" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Selects them; then pick a second player to swap"
+          }
+        }
+      }
+    },
+    "يوصلك تنبيه أول ما يبدأ التصويت." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You will be notified when voting opens."
           }
         }
       }
@@ -9056,7 +9186,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "See Result"
+            "value" : "See the result"
           }
         }
       }

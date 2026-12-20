@@ -11,6 +11,9 @@ enum HomeDebugMemberFixture {
     /// enables the fixture when opened directly from the iPhone home screen.
     /// Neither path exists in a Release build because this whole file is DEBUG-only.
     static let isEnabled = CommunityScheduleFixture.isEnabled || ProcessInfo.processInfo.arguments.contains("-demoMemberFixture")
+    /// `-demoFocus` (with the fixture on): Home shows only the man of the
+    /// match and the player cards. See `installFocusedFixture`.
+    static let isFocused = isEnabled && ProcessInfo.processInfo.arguments.contains("-demoFocus")
         || Bundle.main.bundleIdentifier?.hasSuffix(".tamrin.local") == true
     /// Starts the member already registered after the organizer requested the
     /// contribution, so the persistent T-40 entry point can be checked on a

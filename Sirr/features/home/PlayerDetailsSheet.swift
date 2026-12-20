@@ -164,6 +164,12 @@ struct PlayerDetailsSheet: View {
 
     private var editingCard: Bool { draft?.hasCard == true }
 
+    private static let ground = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(white: 0.12, alpha: 1)
+            : UIColor(white: 0.9, alpha: 1)
+    })
+
     var body: some View {
         NavigationStack {
             GeometryReader { viewport in
@@ -216,6 +222,10 @@ struct PlayerDetailsSheet: View {
         .environment(\.layoutDirection, .tamrin)
         .presentationDetents(editingCard ? [.large] : [.medium, .large], selection: $detent)
         .presentationDragIndicator(editingCard ? .hidden : .visible)
+        // The card's own ground is a pale grey that fades to white at its
+        // edges, so on a white sheet it had no outline at all. Two steps
+        // down in light mode give it one; dark keeps the system sheet.
+        .presentationBackground(Self.ground)
         .fullScreenCover(isPresented: $isRatingOnboardingOpen, onDismiss: beginRating) {
             RatingOnboardingSheet { isRatingOnboardingOpen = false }
         }

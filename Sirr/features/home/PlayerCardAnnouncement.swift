@@ -55,14 +55,10 @@ struct PlayerCardAnnouncementCover: View {
                 .transition(.opacity)
             }
         }
-        // The card page's own ground, there from the start so the pages can
-        // fade off it rather than cut to it.
-        .presentationBackground {
-            ZStack {
-                Rectangle().fill(.ultraThinMaterial)
-                Color.black.opacity(0.3)
-            }.environment(\.colorScheme, .dark)
-        }
+        // Home stays under the announcement, blurred and dimmed: this is
+        // news about the app he is already in, not a place apart. The card
+        // page that follows stands on the same ground, so nothing cuts.
+        .overPageGround()
     }
 }
 
@@ -94,7 +90,9 @@ private struct PlayerCardAnnouncementPages: View {
         .tabViewStyle(.page(indexDisplayMode: .never))
         .safeAreaInset(edge: .top) { topBar }
         .safeAreaInset(edge: .bottom) { controls }
-        .background(TamrinTheme.page.ignoresSafeArea())
+        // The vertical bar's stack paints a ground of its own; cleared, so
+        // the cover's blur is what the pages stand on.
+        .containerBackground(.clear, for: .navigation)
         .toolbar {
             // On iPhone Duo's cover screen the way out would sit under the
             // camera, so it moves to the system's vertical bar.
@@ -126,12 +124,12 @@ private struct PlayerCardAnnouncementPages: View {
         HStack {
             Spacer()
             if !hasVerticalBar, showsWayOut {
+                // Glass on the blur, like the excused list's close button.
                 wayOut
-                    .buttonStyle(.plain)
-                    .font(TamrinFont.font(size: 16, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.7))
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(.rect)
+                    .font(TamrinFont.font(size: 15, weight: .bold))
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.regular)
             }
         }
         .frame(height: 44)
@@ -240,12 +238,6 @@ private struct PlayerCardAnnouncementPages: View {
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 12)
-        .background {
-            // The art runs behind this, so the controls keep the page under them.
-            LinearGradient(colors: [TamrinTheme.page.opacity(0), TamrinTheme.page],
-                           startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
-        }
     }
 
     private var progress: some View {
@@ -328,18 +320,19 @@ private func eased(_ t: Double, _ from: Double, _ to: Double) -> Double {
 
 // MARK: - The winner
 
-/// The walkout in one breath: the dark back rises, gathers its light, and
-/// turns over into the green card, which then rests the way the landed one
-/// does. The back, the glow off its edges and the pose are the walkout's own
-/// pieces (`MatchAwardCardStage`), so the two can never look different.
+/// The walkout in one breath: the light gathers, and the green card arrives
+/// into it and rests the way the landed one does. The light, the glow off its
+/// edges and the pose are the walkout's own pieces (`MatchAwardCardStage`),
+/// so the two can never look different.
 private struct AnnouncementAwardArt: View {
     let height: CGFloat
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var start = Date()
 
-    private static let turn = 1.05
-    private static let flipDuration = 0.65
+    /// When the face starts to arrive, and how long it takes.
+    private static let arrives = 0.75
+    private static let arrival = 0.7
 
     var body: some View {
         let width = height * MatchAwardCardView.aspectRatio
@@ -347,47 +340,37 @@ private struct AnnouncementAwardArt: View {
         let player = AnnouncementPlayer.winner
         TimelineView(.animation(paused: reduceMotion)) { timeline in
             let t = reduceMotion ? 60 : timeline.date.timeIntervalSince(start)
-            let rise = eased(t, 0, 0.7)
-            let charge = eased(t, 0.25, Self.turn)
-            let flip = eased(t, Self.turn, Self.turn + Self.flipDuration)
-            let angle = flip * 180
-            // Seconds since the turn ended. The pose and the glow's breath
-            // run on it; before that it is negative and both stay at rest.
-            let landed = t - Self.turn - Self.flipDuration
-            // The light gathers behind the back and reaches its resting
-            // level as the face comes round.
-            let glow = 0.5 * charge + 0.5 * flip
+            let charge = eased(t, 0, Self.arrives)
+            let arrival = eased(t, Self.arrives, Self.arrives + Self.arrival)
+            // Seconds since it landed. The pose and the glow's breath run on
+            // it; before that it is negative and both stay at rest.
+            let landed = t - Self.arrives - Self.arrival
+            // The edges flare as the face comes in, then settle.
+            let glow = arrival < 0.35 ? 1.4 * arrival / 0.35 : 1.4 - 0.4 * (arrival - 0.35) / 0.65
 
             ZStack {
-                if angle < 90 {
-                    AwardCardBack(charge: charge)
-                } else {
-                    MatchAwardCardView(name: player.name, position: player.position, overall: player.overall,
-                                       scores: player.scores, portrait: player.portrait,
-                                       portraitRect: AnnouncementPlayer.slot)
-                        .rotation3DEffect(.degrees(180), axis: (x: 0, y: 1, z: 0))
-                }
+                AwardCardGatheringLight(charge: charge * (1 - 0.8 * arrival), width: width)
+
+                MatchAwardCardView(name: player.name, position: player.position, overall: player.overall,
+                                   scores: player.scores, portrait: player.portrait,
+                                   portraitRect: AnnouncementPlayer.slot)
+                    .frame(width: width, height: height)
+                    .background {
+                        AwardCardShadow(corner: corner).opacity(arrival)
+                        AwardCardHalation(corner: corner, level: glow,
+                                          breathing: reduceMotion ? nil : max(0, landed))
+                    }
+                    .modifier(AwardCardArrival(progress: arrival))
+                    .modifier(AwardCardDrift(time: landed, isStill: reduceMotion))
             }
-            .frame(width: width, height: height)
-            // Behind the card and inside its turn, as in the walkout.
-            .background {
-                AwardCardShadow(corner: corner).opacity(rise)
-                AwardCardHalation(corner: corner, level: glow,
-                                  breathing: reduceMotion ? nil : max(0, landed))
-            }
-            .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0), perspective: 0.4)
-            .modifier(AwardCardDrift(time: landed, isStill: reduceMotion))
-            .scaleEffect(0.8 + 0.2 * rise)
-            .offset(y: (1 - rise) * 60)
-            .opacity(min(1, rise * 2.5))
         }
         // The pose has a side: the screen-left edge falls away in Arabic
         // and in English alike.
         .environment(\.layoutDirection, .leftToRight)
         .task {
-            // The one beat worth feeling: the card turning over.
+            // The one beat worth feeling: the card landing.
             guard !reduceMotion else { return }
-            try? await Task.sleep(for: .seconds(Self.turn + 0.3))
+            try? await Task.sleep(for: .seconds(Self.arrives + 0.2))
             guard !Task.isCancelled else { return }
             Haptics.impact(.medium)
         }

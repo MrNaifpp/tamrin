@@ -768,3 +768,32 @@ extension Date {
 extension Double {
     var cleanAmount: String { formatted(.number.precision(.fractionLength(0...2))) }
 }
+
+// MARK: - Over the page
+
+/// The ground of a page that opens over where you were instead of taking you
+/// somewhere else: what is underneath stays, blurred and dimmed, the way the
+/// excused list sits over its exercise. The dim deepens toward the bottom,
+/// where the buttons are, so they read without a band of their own.
+///
+/// Resolved in the dark scheme: a presentation background does not inherit
+/// the page's, and the light material turns into a near-white sheet that the
+/// white text on these pages disappears into.
+struct OverPageGround: View {
+    var body: some View {
+        ZStack {
+            Rectangle().fill(.ultraThinMaterial)
+            LinearGradient(colors: [.black.opacity(0.22), .black.opacity(0.32), .black.opacity(0.55)],
+                           startPoint: .top, endPoint: .bottom)
+        }
+        .environment(\.colorScheme, .dark)
+        .ignoresSafeArea()
+    }
+}
+
+extension View {
+    /// Clears a cover so `OverPageGround` shows through it.
+    func overPageGround() -> some View {
+        presentationBackground { OverPageGround() }
+    }
+}

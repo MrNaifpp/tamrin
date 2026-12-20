@@ -87,6 +87,7 @@ struct MatchAwardFlowView: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
+            .containerBackground(.clear, for: .navigation)
             // This bar is always shown, so only the flag is needed: the
             // walkout hands its floating control to it on iPhone Duo.
             .modifier(PublishesVerticalBar())
@@ -162,10 +163,11 @@ struct MatchAwardFlowView: View {
             .ignoresSafeArea()
             .accessibilityHidden(true)
         } else if model.award?.winner != nil {
-            // The walkout paints its own ground edge to edge. The same tone
-            // waits behind its loading spinner, so nothing changes when it
-            // starts and the winner's blurred card is not shown ahead of it.
-            MatchAwardStage.ground
+            // The walkout plays over the page it was opened from, through
+            // the cover's frosted ground (`overPageGround`), the way the
+            // onboarding and the declined list do. Nothing is painted here, so
+            // the winner's blurred card is not shown ahead of it either.
+            Color.clear
                 .ignoresSafeArea()
                 .accessibilityHidden(true)
         } else {

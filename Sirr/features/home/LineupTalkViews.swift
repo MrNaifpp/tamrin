@@ -325,6 +325,8 @@ struct LineupThoughtComposer: View {
                 .padding(.vertical, 15)
                 .background(TamrinTheme.card, in: .capsule)
 
+                // Only where the caller offers some: a cheer is his own words.
+                if !suggestions.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(suggestions, id: \.self) { suggestion in
@@ -343,6 +345,7 @@ struct LineupThoughtComposer: View {
                     }
                 }
                 .scrollClipDisabled()
+                }
 
                 if existing != nil {
                     Button(role: .destructive) {

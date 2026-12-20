@@ -33,12 +33,7 @@ struct MatchAwardCheersView: View {
                 title: String(localized: "تهنئتك"),
                 placeholder: String(localized: "قل له كلمة"),
                 deleteTitle: String(localized: "حذف تهنئتي"),
-                suggestions: [
-                    String(localized: "استاهلها 🐐"),
-                    String(localized: "ليلتك والله 🔥"),
-                    String(localized: "كفو يا بطل 👏"),
-                    String(localized: "المرة الجاية دوري 😤"),
-                ]
+                suggestions: []
             ) { note in
                 await model.cheer(emoji: award.myCheer?.emoji, note: note)
                 return model.error
@@ -49,12 +44,11 @@ struct MatchAwardCheersView: View {
     private var summary: some View {
         Button { showsList = true } label: {
             HStack(spacing: 10) {
-                HStack(spacing: -8) {
+                // Side by side with a hair of space, no ring: the faces are
+                // glass, and overlapped they muddied each other.
+                HStack(spacing: 3) {
                     ForEach(cheers.prefix(3)) { cheer in
                         MemberAvatar(name: cheer.name, size: 26, imageUrl: cheer.avatarURL)
-                            // The page's own tone, so the overlapping faces
-                            // read as cut apart rather than outlined.
-                            .overlay(Circle().stroke(MatchAwardStage.ground, lineWidth: 2))
                     }
                 }
                 VStack(alignment: .leading, spacing: 1) {

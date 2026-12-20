@@ -153,6 +153,12 @@ final class MatchAwardModel {
            let winner = award.players.firstIndex(where: { $0.id == award.winnerId }) {
             HomeDebugMemberFixture.placeWalkoutWinner(&award.players[winner], inJourney: true)
         }
+        // The fixture's rating backend lives in memory; a result saved on an
+        // earlier launch puts its winner's bonus back.
+        if let boost = award.winnerBoost,
+           let winner = award.players.first(where: { $0.id == award.winnerId }) {
+            HomeDebugMemberFixture.recordMatchAwardBoost(boost, for: winner.userId)
+        }
         model.award = award
         return model
     }()
@@ -161,6 +167,7 @@ final class MatchAwardModel {
         guard eventID == HomeDebugMemberFixture.matchAwardEventID else { return }
         confirmation = nil
         error = nil
+        HomeDebugMemberFixture.matchAwardBonuses = [:]
         award = HomeDebugMemberFixture.matchAwardInitialState()
     }
 
@@ -217,6 +224,14 @@ final class MatchAwardModel {
         if let winner = updated.players.firstIndex(where: { $0.id == updated.winnerId }) {
             HomeDebugMemberFixture.placeWalkoutWinner(
                 &updated.players[winner], inJourney: eventID == HomeDebugMemberFixture.matchAwardEventID)
+            // His card goes up, as the server does when it announces him
+            // (record_match_award_boost). A winner nobody has rated gets none.
+            if let base = MatchAwardPlayerStats.demoBase(for: updated.players[winner], isDemo: true) {
+                let boost = MatchAwardBoost.award(baseOverall: base.overall)
+                updated.winnerBoost = boost
+                updated.players[winner].awardBoost = boost
+                HomeDebugMemberFixture.recordMatchAwardBoost(boost, for: updated.players[winner].userId)
+            }
         }
         updated.canCheer = true
         updated.cheers = Self.demoCheers(excluding: updated.winnerId)
