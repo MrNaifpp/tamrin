@@ -29,6 +29,18 @@ enum RatingOnboarding {
 struct RatingOnboardingSheet: View {
     let onDone: () -> Void
 
+    // Hosted here rather than at each presentation, so every cover that
+    // shows these cards gives «تخطٍ» a bar to move into on iPhone Duo.
+    var body: some View {
+        RatingOnboardingPage(onDone: onDone)
+            .verticalBarHost()
+    }
+}
+
+private struct RatingOnboardingPage: View {
+    let onDone: () -> Void
+
+    @Environment(\.hasVerticalBar) private var hasVerticalBar
     @State private var step = 0
 
     private static let steps: [RatingOnboardingStep] = [
@@ -63,7 +75,8 @@ struct RatingOnboardingSheet: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .safeAreaInset(edge: .bottom) { controls }
-            .background(TamrinTheme.page.ignoresSafeArea())
+            // Clear, so the cover's blur over Home is what the cards stand on.
+            .containerBackground(.clear, for: .navigation)
             .toolbar {
                 // A way out that is not the last page. Marked as seen either
                 // way: skipping is a decision about this screen, and showing it
@@ -77,6 +90,7 @@ struct RatingOnboardingSheet: View {
         }
         .environment(\.layoutDirection, .tamrin)
         .environment(\.colorScheme, .dark)
+        .overPageGround()
     }
 
     private func page(_ card: RatingOnboardingStep) -> some View {
@@ -148,16 +162,10 @@ struct RatingOnboardingSheet: View {
         .padding(.horizontal, 20)
         .padding(.top, 14)
         .padding(.bottom, 8)
-        .background {
-            // The film runs behind this, so the controls need the page
-            // under them to stay readable.
-            LinearGradient(
-                colors: [TamrinTheme.page.opacity(0), TamrinTheme.page],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea()
-        }
+    }
+
+    private var skipButton: some View {
+        Button("تخطٍ") { finish() }
     }
 
     private func finish() {

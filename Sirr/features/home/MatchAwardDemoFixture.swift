@@ -1,0 +1,146 @@
+#if DEBUG
+import Foundation
+
+extension HomeDebugMemberFixture {
+    static let matchAwardEventID = UUID(uuidString: "E3B00000-0000-4000-8000-000000000025")!
+    /// v2: a journey saved before players had hometowns decodes without
+    /// them, and its walkout would skip the map with nothing to say why.
+    /// v3: likewise for their borders, without which it lights the region.
+    static let matchAwardStateKey = "demo.matchAward.journey.v3"
+
+    /// Man-of-the-match bonuses the demo handed out this session, by player.
+    /// The fixture's rating backend (`HomeStore.debugRatingSummary`) adds
+    /// them on top of the seeded average, as the rating RPCs do. The demo's
+    /// awards are football ones.
+    nonisolated(unsafe) static var matchAwardBonuses: [UUID: Int] = [:]
+
+    static func recordMatchAwardBoost(_ boost: MatchAwardBoostResult, for userID: UUID?) {
+        guard let userID else { return }
+        matchAwardBonuses[userID, default: 0] += boost.bonus
+    }
+
+    static func matchAwardOccurrence(referenceDate: Date = .now) -> FeedOccurrence {
+        FeedOccurrence(id: matchAwardEventID, title: "تمرين رجل المباراة",
+            startAt: referenceDate.addingTimeInterval(-7800),
+            endAt: referenceDate.addingTimeInterval(-600),
+            locationName: "ملعب الرواد", capacity: 16, price: 0,
+            isCancelled: false, artIndex: 1, isRecurring: false,
+            publishedAt: referenceDate.addingTimeInterval(-86400))
+    }
+
+    static func matchAwardRoster() -> [FeedMember] {
+        let names = ["لؤي الزهراني", "أحمد رشوان", "مراد الجهني", "خالد مسلمي",
+                     "عبدالرحمن الخزيم", "عماد العسيري", "عبدالله الشثري", "مازن الدوسري",
+                     "سلمان الحربي", "محمد القحطاني", "عمر العتيبي", "فهد الغامدي",
+                     "ناصر الشهري", "بدر السبيعي", "علي الدوسري", "يوسف الزهراني"]
+        let positions = ["حارس", "دفاع", "وسط", "هجوم", "دفاع", "وسط", "وسط", "هجوم"]
+        return names.enumerated().map { index, name in
+            let id = ownerPlayerID(at: 200 + index)
+            return FeedMember(id: id, name: name, status: .registered, userId: id,
+                              joinedAt: .now.addingTimeInterval(-86400),
+                              avatarUrl: DemoFaces.photo(at: index), position: positions[index % 8])
+        }
+    }
+
+    /// Where the demo players say they are from: a village, towns, a
+    /// neighbourhood, across several regions, so the walkout lands somewhere new.
+    ///
+    /// The order is what `-walkoutPlace N` counts in, so add at the end. From
+    /// 6 on they are there to strain the map: a village of a few houses, a
+    /// neighbourhood inside a city, an island off the coast, and the far
+    /// north-west and far east corners, where the camera runs out of country.
+    ///
+    /// Each carries the border the picker's lookup found for it
+    /// (`HometownBoundaryLookup`), saved in DemoHometownBoundaries.json so
+    /// the demo needs no network: «ذي عين» and «حي السويدي» their own
+    /// outline, the rest the governorate they are in.
+    static let demoHometowns: [Hometown] = [
+        Hometown(name: "بلجرشي", latitude: 19.8590, longitude: 41.5590),
+        Hometown(name: "رجال ألمع", latitude: 18.2150, longitude: 42.2630),
+        Hometown(name: "الرس", latitude: 25.8690, longitude: 43.4970),
+        Hometown(name: "العُلا", latitude: 26.6080, longitude: 37.9230),
+        Hometown(name: "ضرماء", latitude: 24.5970, longitude: 46.1350),
+        Hometown(name: "الجموم", latitude: 21.6170, longitude: 39.6980),
+        Hometown(name: "ذي عين", latitude: 19.9297, longitude: 41.4419),
+        Hometown(name: "حي السويدي", latitude: 24.5890, longitude: 46.6680),
+        Hometown(name: "فرسان", latitude: 16.7020, longitude: 42.1180),
+        Hometown(name: "حقل", latitude: 29.2861, longitude: 34.9386),
+        Hometown(name: "البطحاء", latitude: 24.1300, longitude: 51.5700)
+    ].map { place in
+        var place = place
+        place.boundary = demoBoundaries[place.name]
+        return place
+    }
+
+    /// By the demo place's name. © OpenStreetMap contributors, ODbL.
+    private static let demoBoundaries: [String: HometownBoundary] = {
+        guard let url = Bundle.main.url(forResource: "DemoHometownBoundaries", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let file = try? JSONDecoder().decode([String: HometownBoundary].self, from: data) else { return [:] }
+        return file
+    }()
+
+    // MARK: Walkout launch arguments
+
+    /// What `-walkoutPlace` asks for.
+    enum WalkoutPlaceChoice {
+        case hometown(Hometown)
+        /// As awards were before players had hometowns.
+        case regionOnly(String)
+        case nowhere
+    }
+
+    /// `-walkoutPlace N` gives the demo's winner a chosen place, so every
+    /// branch of the walkout's map is one launch argument away: N inside
+    /// `demoHometowns` is that place, the number after the last one (or the
+    /// word `region`) is a winner with only a region, and anything past that
+    /// (or `none`) is a winner with no place at all, where the map is skipped.
+    static var walkoutPlaceChoice: WalkoutPlaceChoice? {
+        guard let raw = UserDefaults.standard.string(forKey: "walkoutPlace") else { return nil }
+        // Riyadh: big enough that the region shot is a fit, not the zoom limit.
+        let region = WalkoutPlaceChoice.regionOnly("sa-01")
+        if raw == "region" { return region }
+        if raw == "none" { return .nowhere }
+        guard let index = Int(raw), index >= 0 else { return nil }
+        if index < demoHometowns.count { return .hometown(demoHometowns[index]) }
+        return index == demoHometowns.count ? region : .nowhere
+    }
+
+    /// `-walkoutFrom S` starts the walkout S seconds in, replays included.
+    /// Nothing skips the reveal any more, and this is how a later stage is
+    /// reached while it is being tuned.
+    static var walkoutStartOffset: Double { UserDefaults.standard.double(forKey: "walkoutFrom") }
+
+    /// Where the demo's winner is from when the result is revealed.
+    static func placeWalkoutWinner(_ winner: inout MatchAwardPlayer, inJourney: Bool) {
+        switch walkoutPlaceChoice {
+        case .hometown(let place)?:
+            winner.hometown = place
+            winner.regionId = nil
+        case .regionOnly(let id)?:
+            winner.hometown = nil
+            winner.regionId = id
+        case .nowhere?:
+            winner.hometown = nil
+            winner.regionId = nil
+        case nil:
+            // In the journey the winner takes the tester's own place, when he
+            // has typed one in his profile: the quickest way to watch the
+            // walkout land on a village only he knows.
+            if inJourney, let own = HomeStore.cachedHometown { winner.hometown = own }
+        }
+    }
+
+    static func matchAwardInitialState() -> MatchAward {
+        MatchAward(eventId: matchAwardEventID, title: "تمرين رجل المباراة", status: .nomination,
+                   canNominate: true, canVote: false, players: matchAwardRoster().map {
+            MatchAwardPlayer(id: $0.id, userId: $0.userId, name: $0.name,
+                             position: $0.position, avatarURL: $0.avatarUrl)
+        }.enumerated().map { index, player in
+            var player = player
+            player.hometown = demoHometowns[index % demoHometowns.count]
+            return player
+        })
+    }
+}
+#endif

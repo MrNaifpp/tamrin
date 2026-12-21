@@ -12,9 +12,13 @@ struct ExerciseDetailsOverlayPage: View {
     /// the physical display corners. Preserve the host's original top inset so
     /// the header itself still clears the status bar and Dynamic Island.
     let screenTopInset: CGFloat
+    /// The host's side insets, for the same reason: on iPhone Duo's cover
+    /// screen one side holds the camera and the vertical bar.
+    var screenSideInsets = EdgeInsets()
     let onLeave: () -> Void
     let onClose: () -> Void
 
+    @Environment(\.hasVerticalBar) private var hasVerticalBar
     @State private var memberInDetails: FeedTeamMember?
     @State private var showsTemplateEditor = false
 
@@ -28,6 +32,10 @@ struct ExerciseDetailsOverlayPage: View {
     @State private var leaveError: String?
     @State private var showsDeleteConfirm = false
     @State private var showsSkipSheet = false
+    /// The member the organizer asked to remove from the group, until he
+    /// confirms or backs out.
+    @State private var memberAwaitingRemoval: FeedTeamMember?
+    @State private var removalError: String?
 
     /// The editor refreshes HomeStore before it dismisses. Reading the event
     /// back by id keeps this still-present details page in sync instead of
@@ -49,6 +57,7 @@ struct ExerciseDetailsOverlayPage: View {
     private var usesFootballFeatures: Bool {
         LineupSportStyle(sport: team?.sport).usesFootballFeatures
     }
+    private var usesRatings: Bool { LineupSportStyle(sport: team?.sport).usesRatings }
 
     private var plans: [FeedPlan] {
         feed.plans(for: teamID)
@@ -162,6 +171,10 @@ struct ExerciseDetailsOverlayPage: View {
                         .font(TamrinFont.body)
                         .foregroundStyle(.white.opacity(0.75))
                 }
+                // People waiting to be let into the group, where the red dot
+                // on the details button leads. Above the members: answering
+                // one moves him down into that list. Empty for a member.
+                JoinRequestsSection(feed: feed, teamID: teamID)
                 membersSection
 
                 if isOwner {
@@ -170,12 +183,24 @@ struct ExerciseDetailsOverlayPage: View {
                     participantPaymentSection
                 }
             }
+            .animatesJoinRequests(feed: feed, teamID: teamID)
             .padding(.horizontal, 20)
+            .padding(.leading, screenSideInsets.leading)
+            .padding(.trailing, screenSideInsets.trailing)
             .padding(.top, 8)
             .padding(.bottom, 44)
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             topBar.padding(.top, screenTopInset)
+        }
+        // iPhone Duo's cover screen: the bar's buttons would sit under the
+        // camera, so the system places them in its vertical bar instead. The
+        // page that drew this overlay steps its own items aside meanwhile.
+        .toolbar {
+            if hasVerticalBar {
+                ToolbarItem(placement: .cancellationAction) { closeButton }
+                ToolbarItem(placement: .primaryAction) { optionsMenu }
+            }
         }
         .task {
             await feed.loadGroupDetails(teamID)
@@ -211,7 +236,34 @@ struct ExerciseDetailsOverlayPage: View {
             }
             Button("تراجع", role: .cancel) {}
         } message: {
-            Text("ستغادر المجموعة بالكامل، وتختفي تمارينها من عندك. تقدر ترجع للمجموعة برمز الدعوة.")
+            // A group that asks for approval does not simply take him back:
+            // there the invite code only sends its admin a request.
+            Text(feed.joinPolicy(for: teamID) == .approval
+                 ? String(localized: "ستغادر المجموعة بالكامل، وتختفي تمارينها من عندك. الرجوع لها يحتاج موافقة المشرف.")
+                 : String(localized: "ستغادر المجموعة بالكامل، وتختفي تمارينها من عندك. تقدر ترجع للمجموعة برمز الدعوة."))
+        }
+        .alert(
+            "إزالة \(memberAwaitingRemoval?.displayName ?? String(localized: "اللاعب")) من المجموعة؟",
+            isPresented: Binding(
+                get: { memberAwaitingRemoval != nil },
+                set: { if !$0 { memberAwaitingRemoval = nil } }
+            ),
+            presenting: memberAwaitingRemoval
+        ) { member in
+            Button("إزالة من المجموعة", role: .destructive) { removeFromGroup(member) }
+            Button("تراجع", role: .cancel) {}
+        } message: { _ in
+            Text(feed.joinPolicy(for: teamID) == .approval
+                 ? String(localized: "بيطلع من المجموعة كلها ومن مواعيدها القادمة. ما يرجع إلا بموافقتك.")
+                 : String(localized: "بيطلع من المجموعة كلها ومن مواعيدها القادمة. يقدر يرجع برمز الدعوة."))
+        }
+        .alert("تعذرت إزالة اللاعب", isPresented: Binding(
+            get: { removalError != nil },
+            set: { if !$0 { removalError = nil } }
+        )) {
+            Button("حسنًا", role: .cancel) { removalError = nil }
+        } message: {
+            Text(removalError ?? String(localized: "حاول مرة أخرى."))
         }
         .alert("تعذر الخروج من التمرين", isPresented: Binding(
             get: { leaveError != nil },
@@ -248,12 +300,13 @@ struct ExerciseDetailsOverlayPage: View {
                 member: player,
                 avatarImageData: member.id == feed.currentUserID ? feed.avatarData : nil,
                 share: 0,
-                loadRating: usesFootballFeatures && player.userId != nil
+                loadRating: usesRatings && player.userId != nil
                     ? { try await feed.playerRating(for: player) }
                     : nil,
-                submitRating: usesFootballFeatures && feed.canRate(player)
+                submitRating: usesRatings && feed.canRate(player)
                     ? { try await feed.submitPlayerRating($0, for: player) }
-                    : nil
+                    : nil,
+                ratingSport: feed.currentRatingSport
             )
         }
         .fullScreenCover(isPresented: $showsTemplateEditor) {
@@ -284,70 +337,25 @@ struct ExerciseDetailsOverlayPage: View {
             // Close sits where the exercise page's back button was (leading)
             // and the options menu where its details button was (trailing),
             // so the page opens with each control in the place it was tapped.
-            HStack {
-                Button {
-                    onClose()
-                } label: {
-                    Label("إغلاق", systemImage: "xmark")
-                        .labelStyle(.iconOnly)
-                        .font(.system(size: 17, weight: .semibold))
-                        .frame(
-                            width: TamrinControlMetrics.glassIconContent,
-                            height: TamrinControlMetrics.glassIconContent
-                        )
-                }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-                .controlSize(.regular)
-                .accessibilityLabel("إغلاق تفاصيل التمرين")
-                .disabled(isLeaving)
+            if !hasVerticalBar {
+                HStack {
+                    closeButton
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.circle)
+                        .controlSize(.regular)
 
-                Spacer(minLength: 0)
+                    Spacer(minLength: 0)
 
-                Menu {
-                    if isOwner {
-                        if canEditTemplate {
-                            Button("تعديل التمرين", systemImage: "pencil") {
-                                Haptics.impact(.light)
-                                showsTemplateEditor = true
-                            }
-                        }
-                        if canSkipOccurrence {
-                            Button("تخطي هذا الموعد", systemImage: "forward.end.fill") {
-                                Haptics.impact(.light)
-                                showsSkipSheet = true
-                            }
-                        }
-                        Button("حذف التمرين", systemImage: "trash", role: .destructive) {
-                            showsDeleteConfirm = true
-                        }
-                    } else {
-                        Button("الخروج من التمرين", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-                            showsLeaveConfirm = true
-                        }
-                    }
-                } label: {
-                    Group {
-                        if isLeaving {
-                            ProgressView().tint(.white)
-                        } else {
-                            Label("خيارات التمرين", systemImage: "ellipsis")
-                                .labelStyle(.iconOnly)
-                                .font(.system(size: 17, weight: .semibold))
-                        }
-                    }
-                    .frame(width: TamrinControlMetrics.glassIconContent,
-                           height: TamrinControlMetrics.glassIconContent)
+                    optionsMenu
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.circle)
+                        .controlSize(.regular)
                 }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-                .controlSize(.regular)
-                .accessibilityLabel("خيارات التمرين")
-                .accessibilityHint(isOwner ? String(localized: "تعديل التمرين أو حذفه") : String(localized: "الخروج من التمرين"))
-                .disabled(isLeaving)
             }
         }
         .padding(.horizontal, 20)
+        .padding(.leading, screenSideInsets.leading)
+        .padding(.trailing, screenSideInsets.trailing)
         .padding(.top, 4)
         .padding(.bottom, 16)
         .background {
@@ -364,6 +372,63 @@ struct ExerciseDetailsOverlayPage: View {
             }
             .ignoresSafeArea(edges: .top)
         }
+    }
+
+    private var closeButton: some View {
+        Button {
+            onClose()
+        } label: {
+            Label("إغلاق", systemImage: "xmark")
+                .labelStyle(.iconOnly)
+                .font(.system(size: 17, weight: .semibold))
+                .frame(
+                    width: TamrinControlMetrics.glassIconContent,
+                    height: TamrinControlMetrics.glassIconContent
+                )
+        }
+        .accessibilityLabel("إغلاق تفاصيل التمرين")
+        .disabled(isLeaving)
+    }
+
+    private var optionsMenu: some View {
+        Menu {
+            if isOwner {
+                if canEditTemplate {
+                    Button("تعديل التمرين", systemImage: "pencil") {
+                        Haptics.impact(.light)
+                        showsTemplateEditor = true
+                    }
+                }
+                if canSkipOccurrence {
+                    Button("تخطي هذا الموعد", systemImage: "forward.end.fill") {
+                        Haptics.impact(.light)
+                        showsSkipSheet = true
+                    }
+                }
+                Button("حذف التمرين", systemImage: "trash", role: .destructive) {
+                    showsDeleteConfirm = true
+                }
+            } else {
+                Button("الخروج من التمرين", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                    showsLeaveConfirm = true
+                }
+            }
+        } label: {
+            Group {
+                if isLeaving {
+                    ProgressView().tint(.white)
+                } else {
+                    Label("خيارات التمرين", systemImage: "ellipsis")
+                        .labelStyle(.iconOnly)
+                        .font(.system(size: 17, weight: .semibold))
+                }
+            }
+            .frame(width: TamrinControlMetrics.glassIconContent,
+                   height: TamrinControlMetrics.glassIconContent)
+        }
+        .accessibilityLabel("خيارات التمرين")
+        .accessibilityHint(isOwner ? String(localized: "تعديل التمرين أو حذفه") : String(localized: "الخروج من التمرين"))
+        .disabled(isLeaving)
     }
 
     private var templateSection: some View {
@@ -474,14 +539,19 @@ struct ExerciseDetailsOverlayPage: View {
                             avatarTint: .white.opacity(0.28),
                             avatarForeground: .white
                         ) {
-                            if member.role == .admin {
-                                Image(systemName: "crown.fill")
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(.white.opacity(0.5))
-                            } else if member.isPending {
-                                Image(systemName: "clock")
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(.orange)
+                            HStack(spacing: 6) {
+                                if member.role == .admin {
+                                    Image(systemName: "crown.fill")
+                                        .font(.system(size: 13))
+                                        .foregroundStyle(.white.opacity(0.5))
+                                } else if member.isPending {
+                                    Image(systemName: "clock")
+                                        .font(.system(size: 13))
+                                        .foregroundStyle(.orange)
+                                }
+                                if isOwner, member.role != .admin, member.id != feed.currentUserID {
+                                    memberMenu(for: member)
+                                }
                             }
                         }
                         .contentShape(.rect)
@@ -492,6 +562,37 @@ struct ExerciseDetailsOverlayPage: View {
                         .accessibilityAction { memberInDetails = member }
                     }
                 }
+            }
+        }
+    }
+
+    /// The same ellipsis the exercise roster puts on a seat, here for the
+    /// group itself: the organizer's way to take someone out of it for good.
+    private func memberMenu(for member: FeedTeamMember) -> some View {
+        Menu {
+            Button("تفاصيل اللاعب", systemImage: "info.circle") {
+                memberInDetails = member
+            }
+            Button("إزالة اللاعب من المجموعة", systemImage: "person.badge.minus", role: .destructive) {
+                memberAwaitingRemoval = member
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.7))
+                .frame(width: TamrinControlMetrics.touchTarget, height: TamrinControlMetrics.touchTarget)
+                .contentShape(.rect)
+        }
+        .accessibilityLabel("خيارات \(member.displayName)")
+    }
+
+    private func removeFromGroup(_ member: FeedTeamMember) {
+        Task {
+            if let failure = await feed.removeMember(member.id, from: teamID) {
+                Haptics.error()
+                removalError = failure
+            } else {
+                Haptics.success()
             }
         }
     }

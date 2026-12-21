@@ -42,17 +42,60 @@ struct RatingChangeIndicator: View {
         }
     }
 
+    private var rises: Bool { change.delta > 0 }
+
+    /// Green up, red down, the same pair on the card's light artwork and on
+    /// the dark sheet: deep enough to read on white, bright enough on black.
+    private var tint: Color {
+        rises
+            ? Color(red: 0.13, green: 0.66, blue: 0.33)
+            : Color(red: 0.89, green: 0.25, blue: 0.24)
+    }
+
     private var content: some View {
-            HStack(spacing: 5) {
-                Image(systemName: change.symbol)
-                Text(abs(change.delta).tamrinNumber).monospacedDigit()
-                if !compact { Text("آخر تغيّر") }
+        let size: CGFloat = compact ? 30 : 18
+        // The triangle stands on the digits' baseline and is as tall as they
+        // are, so up or down it spans exactly the figure beside it.
+        let digitHeight = UIFont(name: TamrinFontWeight.bold.postScriptName, size: size)?.capHeight ?? size * 0.7
+        return HStack(alignment: .firstTextBaseline, spacing: compact ? 7 : 5) {
+            // A solid triangle with soft corners, pointing the way it moved,
+            // in place of the outlined arrow glyph.
+            RoundedTriangle(pointsUp: rises)
+                .fill(tint)
+                .frame(width: digitHeight * 1.12, height: digitHeight)
+                .alignmentGuide(.firstTextBaseline) { $0[.bottom] }
+                .accessibilityHidden(true)
+            Text(abs(change.delta).tamrinNumber)
+                .font(TamrinFont.font(size: size, weight: .bold))
+                .monospacedDigit()
+            if !compact {
+                Text("آخر تغيّر")
+                    .font(TamrinFont.font(size: 12, weight: .medium))
             }
-            .font(TamrinFont.font(size: compact ? 14 : 12, weight: .medium))
-            .foregroundStyle(change.delta > 0
-                             ? (onLightArtwork ? Color(red: 0.12, green: 0.40, blue: 0.27) : Color.green)
-                             : (onLightArtwork ? Color(red: 0.65, green: 0.22, blue: 0.16) : Color.orange))
-            .padding(.vertical, 6)
-            .contentShape(.rect)
+        }
+        .foregroundStyle(tint)
+        .padding(.vertical, 6)
+        .contentShape(.rect)
+    }
+}
+
+/// An equilateral-ish triangle whose three corners are rounded, drawn as
+/// lines between the edge midpoints with arcs at each corner.
+struct RoundedTriangle: Shape {
+    var pointsUp: Bool
+    var cornerRadius: CGFloat = 3.6
+
+    func path(in rect: CGRect) -> Path {
+        let apex = CGPoint(x: rect.midX, y: pointsUp ? rect.minY : rect.maxY)
+        let left = CGPoint(x: rect.minX, y: pointsUp ? rect.maxY : rect.minY)
+        let right = CGPoint(x: rect.maxX, y: pointsUp ? rect.maxY : rect.minY)
+        let start = CGPoint(x: (left.x + right.x) / 2, y: left.y)
+        var path = Path()
+        path.move(to: start)
+        path.addArc(tangent1End: right, tangent2End: apex, radius: cornerRadius)
+        path.addArc(tangent1End: apex, tangent2End: left, radius: cornerRadius)
+        path.addArc(tangent1End: left, tangent2End: right, radius: cornerRadius)
+        path.closeSubpath()
+        return path
     }
 }

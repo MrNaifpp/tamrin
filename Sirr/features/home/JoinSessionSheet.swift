@@ -9,7 +9,11 @@ struct JoinSessionSheet: View {
     let occurrence: FeedOccurrence
 
     @Environment(\.dismiss) private var dismiss
-    /// Starts off, so taking a seat is a deliberate tap on your own card.
+    /// Starts off while there is a choice to make: an exercise that takes
+    /// guests lets a member register a guest and not himself, so taking his
+    /// own seat is a deliberate tap on his own card. With guests off there is
+    /// nothing else this sheet can register, so the tick is neither drawn nor
+    /// read: see `seatsSelf`.
     @State private var includesSelf = false
     @State private var guestNames: [String] = []
     @State private var isSubmitting = false
@@ -30,14 +34,29 @@ struct JoinSessionSheet: View {
             .filter { !$0.isEmpty }
     }
 
+    /// Whether the member's own seat is something to pick. While the exercise
+    /// takes guests it is, as it always was. With guests off, ticking his own
+    /// name before «تسجيل» wakes up is a question with one possible answer, so
+    /// it is not asked. Read from the live setting rather than fixed when the
+    /// sheet opens, so the sheet follows a switch the organizer flips under it.
+    private var choosesOwnSeat: Bool { settings.guestsAllowed }
+
+    /// What submit registers for the member: his tick where there is one,
+    /// always where there is not.
+    private var seatsSelf: Bool { !choosesOwnSeat || includesSelf }
+
+    private var myName: String {
+        feed.profileName.isEmpty ? String(localized: "أنا") : feed.profileName
+    }
+
     /// Guests can be switched off, and an approved exercise takes guests only
     /// alongside the member asking for them.
     private var offersGuests: Bool {
-        settings.guestsAllowed && (settings.approvalMode == .auto || includesSelf)
+        settings.guestsAllowed && (settings.approvalMode == .auto || seatsSelf)
     }
 
     private var canSubmit: Bool {
-        !isSubmitting && (includesSelf ? true : !validGuests.isEmpty)
+        !isSubmitting && (seatsSelf ? true : !validGuests.isEmpty)
     }
 
     var body: some View {
@@ -70,6 +89,7 @@ struct JoinSessionSheet: View {
             .animation(.smooth(duration: 0.28), value: errorMessage)
             .animation(.smooth(duration: 0.28), value: guestNames.count)
             .animation(.smooth(duration: 0.28), value: includesSelf)
+            .animation(.smooth(duration: 0.28), value: choosesOwnSeat)
             .sheetTitle(
                 String(localized: "سجّل في الموعد"),
                 subtitle: String(localized: "يوم \(occurrence.startAt.arabicDay)، الساعة \(occurrence.startAt.arabicTime)")
@@ -127,47 +147,76 @@ struct JoinSessionSheet: View {
     // MARK: Sections
 
     /// The member's own seat, drawn as the member card it becomes on the
-    /// list. The circle is the seat: empty until it is claimed.
+    /// list. Where the seat is a choice, the card is the control and the
+    /// circle is the seat: empty until it is claimed. Where it is not (guests
+    /// off), the same card only says whose seat «تسجيل» takes. It carries no
+    /// circle at all, not an empty one: an empty circle reads as a step still
+    /// to do, and there is none.
+    @ViewBuilder
     private var selfCard: some View {
-        Button {
-            Haptics.selection()
-            includesSelf.toggle()
-            errorMessage = nil
-            if !includesSelf, !offersGuests { guestNames = [] }
-        } label: {
-            HStack(spacing: 12) {
-                MemberAvatar(
-                    name: feed.profileName.isEmpty ? String(localized: "أنا") : feed.profileName,
-                    size: 40,
-                    imageData: feed.avatarData,
-                    imageUrl: feed.avatarUrl,
-                    tint: TamrinTheme.secondary,
-                    foreground: .primary
-                )
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(feed.profileName.isEmpty ? String(localized: "أنا") : feed.profileName)
-                        .font(TamrinFont.headline)
-                        .foregroundStyle(.primary)
-                    Text(includesSelf ? String(localized: "مقعدك محجوز") : String(localized: "اضغط لتحجز مقعدك"))
+        if choosesOwnSeat {
+            Button {
+                Haptics.selection()
+                includesSelf.toggle()
+                errorMessage = nil
+                if !includesSelf, !offersGuests { guestNames = [] }
+            } label: {
+                selfCardLabel(
+                    subtitle: includesSelf ? String(localized: "مقعدك محجوز") : String(localized: "اضغط لتحجز مقعدك")
+                ) {
+                    Image(systemName: includesSelf ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(includesSelf ? Color.accentColor : Color.secondary.opacity(0.35))
+                        .contentTransition(.symbolEffect(.replace))
+                }
+                .contentShape(.rect(cornerRadius: 22, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .disabled(isSubmitting)
+            .accessibilityAddTraits(includesSelf ? .isSelected : [])
+        } else {
+            // No line under the name either. «اضغط لتحجز مقعدك» has nothing
+            // to press, and «مقعدك محجوز» is not true yet: the exercise may be
+            // full, or the seat may wait on the organizer.
+            selfCardLabel(subtitle: nil) { EmptyView() }
+                .accessibilityElement(children: .combine)
+        }
+    }
+
+    /// The card both states share, so the fixed one is the selectable one
+    /// minus its control rather than a second design. The avatar sets the
+    /// height, so the card is as tall with the line under the name as without.
+    private func selfCardLabel<Trailing: View>(
+        subtitle: String?,
+        @ViewBuilder trailing: () -> Trailing
+    ) -> some View {
+        HStack(spacing: 12) {
+            MemberAvatar(
+                name: myName,
+                size: 40,
+                imageData: feed.avatarData,
+                imageUrl: feed.avatarUrl,
+                tint: TamrinTheme.secondary,
+                foreground: .primary
+            )
+            VStack(alignment: .leading, spacing: 2) {
+                Text(myName)
+                    .font(TamrinFont.headline)
+                    .foregroundStyle(.primary)
+                if let subtitle {
+                    Text(subtitle)
                         .font(TamrinFont.caption)
                         .foregroundStyle(.secondary)
                         .contentTransition(.interpolate)
                 }
-                Spacer(minLength: 8)
-                Image(systemName: includesSelf ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(includesSelf ? Color.accentColor : Color.secondary.opacity(0.35))
-                    .contentTransition(.symbolEffect(.replace))
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(TamrinTheme.card, in: .rect(cornerRadius: 22, style: .continuous))
-            .contentShape(.rect(cornerRadius: 22, style: .continuous))
+            Spacer(minLength: 8)
+            trailing()
         }
-        .buttonStyle(.plain)
-        .disabled(isSubmitting)
-        .accessibilityAddTraits(includesSelf ? .isSelected : [])
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(TamrinTheme.card, in: .rect(cornerRadius: 22, style: .continuous))
     }
 
     @ViewBuilder
@@ -257,8 +306,11 @@ struct JoinSessionSheet: View {
         isSubmitting = true
         errorMessage = nil
         focusedGuest = nil
-        let guests = validGuests
-        let withoutSelf = !includesSelf
+        // Names typed before the organizer switched guests off are dropped
+        // here rather than sent into a refusal: his own seat is still what
+        // the member came for, and the fields are already gone from the sheet.
+        let guests = settings.guestsAllowed ? validGuests : []
+        let withoutSelf = !seatsSelf
 
         Task {
             let failure = await register(guests: guests, withoutSelf: withoutSelf)

@@ -113,6 +113,7 @@ struct LoginOnbord: View {
                         .padding(.horizontal, 24)
                         .padding(.bottom, 16)
 
+                        #if !TAMRIN_PERSONAL_TEAM
                         Button {
                             Task { await vm.signInWithApple() }
                         } label: {
@@ -141,13 +142,17 @@ struct LoginOnbord: View {
                         .disabled(vm.isLoading)
                         .padding(.horizontal, 24)
                         .padding(.bottom, 24)
+                        #endif
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color(red: 248/255.0, green: 248/255.0, blue: 247/255.0))
             }
-            .ignoresSafeArea()
+            // Top and bottom only: the text and the sign-in buttons keep the
+            // side insets, which on iPhone Duo's cover screen hold the camera.
+            .ignoresSafeArea(edges: .vertical)
+            .background(Color(red: 248/255.0, green: 248/255.0, blue: 247/255.0).ignoresSafeArea())
         }
     }
 }

@@ -1,6 +1,12 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { copyFor } from "./copy.ts";
-import { makeApnsJwt, sendApns } from "./apns.ts";
+import {
+  apnsData,
+  makeApnsJwt,
+  PROVIDER_TOKEN_MAX_AGE_SECONDS,
+  sendApns,
+  sharedProviderToken,
+} from "./apns.ts";
 import { makeWebPushServer, sendWebPush, type WebResult, webPushPayload } from "./webpush.ts";
 
 const SEND_PUSH_SECRET = Deno.env.get("SEND_PUSH_SECRET")!;
@@ -79,15 +85,35 @@ Deno.serve(async (req) => {
     actorName = actor?.name ?? null;
   }
 
+  // 4c. The group, for the pushes about joining it. Only those rows carry a
+  // workspace_id, and before its migration the column is simply not there.
+  let workspaceName: string | null = null;
+  if (row.workspace_id) {
+    const { data: workspace } = await admin
+      .from("workspaces").select("name").eq("id", row.workspace_id).single();
+    workspaceName = workspace?.name ?? null;
+  }
+
+  // 4d. The reserve player who took a withdrawn seat (member_declined,
+  // seat_refilled since 20261217100000).
+  let subjectName: string | null = null;
+  if (row.subject_id) {
+    const { data: subject } = await admin
+      .from("users").select("name").eq("user_id", row.subject_id).single();
+    subjectName = subject?.name ?? null;
+  }
+
   // 5. Copy.
   const copy = copyFor(row.type, eventName, {
     actorName,
     guestCount: row.guest_count ?? null,
     fillPct: row.fill_pct ?? null,
+    workspaceName,
+    subjectName,
   });
   if (!copy) return await fail(`no copy for type ${row.type}`);
 
-  // 6a. Apple: sign once, send to every device.
+  // 6a. Apple: one shared token for every device (see sharedProviderToken).
   // 400 BadDeviceToken means the token belongs to the other environment, not
   // that it is dead — the same token still delivers on the sibling host.
   const isWrongEnvironment = (r: { status: number; text: string }) =>
@@ -100,7 +126,7 @@ Deno.serve(async (req) => {
       jwt,
       title: copy.title,
       body: copy.body,
-      data: { event_id: row.event_id },
+      data: apnsData(row),
     };
     const first = await sendApns({ host: APNS_HOST, ...payload });
     if (first.ok || !isWrongEnvironment(first)) return first;
@@ -115,11 +141,32 @@ Deno.serve(async (req) => {
   };
 
   const appleResults = apple.length === 0 ? [] : await (async () => {
-    const jwt = await makeApnsJwt({
-      keyId: Deno.env.get("APNS_KEY_ID")!,
-      teamId: Deno.env.get("APNS_TEAM_ID")!,
-      authKeyPem: Deno.env.get("APNS_AUTH_KEY")!,
+    // A missing table or function (send-push deployed before the migration)
+    // leaves data null, and the call signs its own token as it used to.
+    const jwt = await sharedProviderToken({
       nowSeconds: Math.floor(Date.now() / 1000),
+      mint: (nowSeconds) =>
+        makeApnsJwt({
+          keyId: Deno.env.get("APNS_KEY_ID")!,
+          teamId: Deno.env.get("APNS_TEAM_ID")!,
+          authKeyPem: Deno.env.get("APNS_AUTH_KEY")!,
+          nowSeconds,
+        }),
+      read: async () => {
+        const { data } = await admin
+          .from("apns_provider_token").select("token, issued_at").eq("id", 1).maybeSingle();
+        return data
+          ? { token: data.token, issuedAt: Math.floor(Date.parse(data.issued_at) / 1000) }
+          : null;
+      },
+      claim: async (token, issuedAt) => {
+        const { data } = await admin.rpc("claim_apns_provider_token", {
+          p_token: token,
+          p_issued_at: new Date(issuedAt * 1000).toISOString(),
+          p_max_age_seconds: PROVIDER_TOKEN_MAX_AGE_SECONDS,
+        });
+        return data ?? null;
+      },
     });
     return await Promise.all(apple.map((t) => deliverApple(jwt, t.apns_token)));
   })();
