@@ -65,7 +65,8 @@ struct MatchAwardPlayerStats: Equatable {
     }
 }
 
-/// A nominee's card. `style: .award` is the green man-of-the-match card.
+/// A nominee's card. `style: .award` is the green man-of-the-match card; it
+/// carries the same photo as his player card, not a generated one.
 struct MatchAwardPlayerCard: View {
     enum Style { case standard, award }
 
@@ -75,7 +76,6 @@ struct MatchAwardPlayerCard: View {
     var backgroundOnly = false
     var style: Style = .standard
     @State private var localPortrait: UIImage?
-    @State private var awardPortrait: UIImage?
     @State private var stats: MatchAwardPlayerStats?
 
     static func aspectRatio(_ style: Style) -> CGFloat {
@@ -88,8 +88,6 @@ struct MatchAwardPlayerCard: View {
         Group {
             if let demoAsset {
                 card(Image(demoAsset))
-            } else if style == .award, let awardPortrait {
-                card(Image(uiImage: awardPortrait))
             } else if let localPortrait {
                 card(Image(uiImage: localPortrait))
             } else if let raw = player.portraitURL, let url = URL(string: raw) {
@@ -99,10 +97,6 @@ struct MatchAwardPlayerCard: View {
             } else {
                 card(nil)
             }
-        }
-        .task(id: player.awardImageURL) {
-            guard style == .award, let raw = player.awardImageURL, let url = URL(string: raw) else { return }
-            awardPortrait = await AwardPortraitLoader.portrait(for: url)
         }
         .task(id: player.id) {
             localPortrait = PlayerCardLibrary.shared.portrait(for: player.userId)

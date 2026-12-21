@@ -119,7 +119,7 @@ begin
   perform pg_temp.mvp_assert(public.begin_player_card_job(other)->>'status'='no_attempts', 'a duplicate row does not reset the tries');
 end $$;
 
--- Man of the match: the winner's image is made before the result is shown.
+-- Man of the match: the result shows once announced; no image is made.
 insert into public.workspaces(id,name,owner_id) values ('75000000-0000-0000-0001-000000000001','بورتريه','75000000-0000-0000-0000-000000000001');
 insert into public.workspace_members(workspace_id,user_id) values
 ('75000000-0000-0000-0001-000000000001','75000000-0000-0000-0000-000000000001'),
@@ -165,39 +165,18 @@ begin
     'closed but not yet announced is announcing, with nothing revealed');
   perform pg_temp.mvp_assert(a->'players'->0->'votes'='null'::jsonb, 'announcing hides vote counts');
 
+  -- No generated image (20261221100000): announcing makes no award job and
+  -- the result shows at once, with no image URL.
   perform pg_temp.mvp_auth(null);
   perform public.announce_match_award(e1);
   perform public.announce_match_award(e1);
-  perform pg_temp.mvp_assert((select count(*)=1 from public.player_portrait_jobs where event_id=e1 and kind='award'), 'one award job per win');
-  select * into job from public.player_portrait_jobs where event_id=e1;
-  perform pg_temp.mvp_assert(job.user_id=me and job.source_url='https://x/card.png?v=1' and job.status='running', 'award job uses the winner''s current card, not the nomination copy');
-
-  perform pg_temp.mvp_auth(me);
-  perform pg_temp.mvp_assert(public.get_match_award(e1)->>'status'='announcing', 'announcing while the image is made');
-
-  perform pg_temp.mvp_auth(null);
-  perform public.finish_player_portrait_job(job.id, 'https://x/award.png?v=1', null);
+  perform pg_temp.mvp_assert(not exists(select 1 from public.player_portrait_jobs where event_id=e1 and kind='award'), 'a win makes no award image job');
   perform pg_temp.mvp_auth(me);
   a := public.get_match_award(e1);
-  perform pg_temp.mvp_assert(a->>'status'='closed' and a->>'winnerAwardImageURL'='https://x/award.png?v=1'
-    and a->>'winnerId'='75000000-0000-0000-0003-000000000011', 'finished image reveals the result');
+  perform pg_temp.mvp_assert(a->>'status'='closed' and a->'winnerAwardImageURL'='null'::jsonb
+    and a->>'winnerId'='75000000-0000-0000-0003-000000000011', 'carded winner shows at once, without an image');
 
-  -- The image is late: after three minutes the result shows without it.
-  perform pg_temp.mvp_auth(null);
-  perform public.announce_match_award(e2);
-  update public.match_award_polls set result_announced_at=now()-interval '4 minutes' where event_id=e2;
-  perform pg_temp.mvp_auth(me);
-  a := public.get_match_award(e2);
-  perform pg_temp.mvp_assert(a->>'status'='closed' and a->'winnerAwardImageURL'='null'::jsonb, 'a late image does not hold the result past three minutes');
-
-  -- A failed image reveals at once.
-  perform pg_temp.mvp_auth(null);
-  update public.match_award_polls set result_announced_at=now() where event_id=e2;
-  perform public.finish_player_portrait_job((select id from public.player_portrait_jobs where event_id=e2), null, 'openai_error');
-  perform pg_temp.mvp_auth(me);
-  perform pg_temp.mvp_assert(public.get_match_award(e2)->>'status'='closed', 'a failed image reveals at once');
-
-  -- A guest has no account and no card: no job, no wait.
+  -- A guest winner shows at once too.
   perform pg_temp.mvp_auth(null);
   perform public.announce_match_award(e3);
   perform pg_temp.mvp_assert(not exists(select 1 from public.player_portrait_jobs where event_id=e3), 'guest winner gets no job');
