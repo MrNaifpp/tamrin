@@ -1,5 +1,5 @@
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { copyFor } from "./copy.ts";
+import { type AwardDetails, copyFor } from "./copy.ts";
 
 Deno.test("payment_submitted copy interpolates the event name", () => {
   const c = copyFor("payment_submitted", "تمرين كرة قدم");
@@ -25,14 +25,6 @@ Deno.test("payment_rejected copy interpolates the event name", () => {
   });
 });
 
-Deno.test("event_reminder copy interpolates the event name", () => {
-  const c = copyFor("event_reminder", "تمرين كرة قدم");
-  assertEquals(c, {
-    title: "تذكير بتمرينك ⏰",
-    body: "لا تنسى تمرين كرة قدم القادم. نشوفك في الملعب🏃‍♂️",
-  });
-});
-
 Deno.test("event_opened copy interpolates the event name", () => {
   const c = copyFor("event_opened", "تمرين الأربعاء");
   assertEquals(c, {
@@ -41,11 +33,11 @@ Deno.test("event_opened copy interpolates the event name", () => {
   });
 });
 
-Deno.test("event_invited copy interpolates the event name", () => {
+Deno.test("event_invited reads as one sentence with the event name quoted in it", () => {
   const c = copyFor("event_invited", "تمرين الخميس");
   assertEquals(c, {
-    title: "جتك دعوة للتمرين ⚽",
-    body: "دعاك المشرف لحضور تمرين الخميس، افتح التطبيق لتأكيد حضورك.",
+    title: 'نزل التمرين "تمرين الخميس" ⚽',
+    body: "الحق وسجّل.",
   });
 });
 
@@ -62,6 +54,14 @@ Deno.test("payment_reminder copy interpolates the event name", () => {
   assertEquals(c, {
     title: "تذكير بالقطة 💸",
     body: "المشرف يذكّرك بقطة تمرين الخميس. سدّدها قبل الموعد 🙏",
+  });
+});
+
+Deno.test("payment_reminder after the exercise does not ask for it before", () => {
+  const c = copyFor("payment_reminder", "تمرين الخميس", { eventEnded: true });
+  assertEquals(c, {
+    title: "تذكير بالقطة 💸",
+    body: "انتهى تمرين الخميس وباقي قطتك. افتح الموعد وسدّدها 🙏",
   });
 });
 
@@ -129,24 +129,55 @@ Deno.test("event_fill_75 copy interpolates the event name", () => {
   });
 });
 
-Deno.test("event_full copy interpolates the event name", () => {
-  const c = copyFor("event_full", "تمرين الخميس");
-  assertEquals(c, {
+Deno.test("event_full tells a member with no place that the places are gone", () => {
+  const gone = {
     title: "اكتمل العدد 🎉",
     body: "امتلأت مقاعد تمرين الخميس",
+  };
+  assertEquals(copyFor("event_full", "تمرين الخميس"), gone);
+  assertEquals(copyFor("event_full", "تمرين الخميس", { seated: false }), gone);
+});
+
+// 20261231140000: the same moment, but he is in it.
+Deno.test("event_full tells a member who has a place that it is kept", () => {
+  assertEquals(copyFor("event_full", "تمرين الخميس", { seated: true }), {
+    title: "اكتمل العدد 🎉",
+    body: "مكانك محفوظ في تمرين الخميس. نشوفك في الملعب 🏃‍♂️",
   });
+});
+
+Deno.test("only event_full has other words for a member who has a place", () => {
+  for (const type of ["event_fill_25", "event_fill_50", "event_fill_75", "event_invited", "payment_reminder"]) {
+    assertEquals(copyFor(type, "تمرين الخميس", { seated: true }), copyFor(type, "تمرين الخميس"), type);
+  }
 });
 
 Deno.test("unknown type returns null", () => {
   assertEquals(copyFor("nope", "x"), null);
 });
 
-Deno.test("seat_available copy interpolates the event name", () => {
-  const c = copyFor("seat_available", "تمرين الخميس");
-  assertEquals(c, {
-    title: "توفر مقعد الآن 🎟️",
-    body: "توفر مقعد في تمرين الخميس. احجزه قبل ما يروح.",
-  });
+// 20261231120000: members don't hear about a withdrawal, nor about the man of
+// the match's rating. 20261231140000: nobody is reminded of his exercise, nor
+// asked to rate. Even a row left in the queue has no words to go out with.
+Deno.test("the removed pushes have no copy, whatever the row carries", () => {
+  const full = {
+    actorName: "أحمد", subjectName: "سالم", workspaceName: "شباب الخميس",
+    guestCount: 2, fillPct: 100, seated: true,
+  };
+  for (
+    const type of [
+      "match_award_rerate",
+      "seat_refilled",
+      "seat_reopened",
+      "seat_available",
+      "event_reminder",
+      "rating_momentum",
+      "rating_reminder",
+    ]
+  ) {
+    assertEquals(copyFor(type, "تمرين الخميس"), null, type);
+    assertEquals(copyFor(type, "تمرين الخميس", full), null, type);
+  }
 });
 
 Deno.test("lineup_published copy interpolates the event name", () => {
@@ -247,11 +278,10 @@ Deno.test("registration copy has no em dash", () => {
   const all = [
     copyFor("member_registered", "x", { actorName: "فهد", guestCount: 3, fillPct: 75 })!,
     copyFor("member_added_guests", "x", { actorName: "فهد", guestCount: 12, fillPct: 100 })!,
-    // The reserve, reopened-seat and group-join kinds, named and unnamed.
+    // The reserve and group-join kinds, named and unnamed.
     ...[
       "member_waitlisted",
       "waitlist_left",
-      "seat_reopened",
       "workspace_join_requested",
       "workspace_join_accepted",
     ].flatMap((type) => [
@@ -289,22 +319,6 @@ Deno.test("the reserve kinds fall back to لاعب without a name", () => {
       "لاعب اعتذر عن تمرين الخميس، وكان في الاحتياط.",
     );
   }
-});
-
-Deno.test("seat_reopened is one fixed sentence: no name and no count", () => {
-  const fixed = {
-    title: "باقي مكان 🎟️",
-    body: "لاعب اعتذر عن تمرين الخميس، وباقي مكان. الحق عليه.",
-  };
-  assertEquals(copyFor("seat_reopened", "تمرين الخميس"), fixed);
-  // Whatever the row carries, the group reads the same words.
-  assertEquals(
-    copyFor("seat_reopened", "تمرين الخميس", { actorName: "فهد", guestCount: 2, fillPct: 100 }),
-    fixed,
-  );
-  const c = copyFor("seat_reopened", "تمرين", { actorName: "فهد", guestCount: 2 })!;
-  assertEquals(/[0-9٠-٩]/.test(c.title + c.body), false);
-  assertEquals((c.title + c.body).includes("فهد"), false);
 });
 
 Deno.test("workspace_join_requested names who asked and the group", () => {
@@ -380,58 +394,14 @@ Deno.test("match award notifications cover nomination, secret voting and results
   });
 });
 
-Deno.test("rating_momentum names the player and the group, never a rater", () => {
-  assertEquals(
-    copyFor("rating_momentum", "تمرين الأربعاء", { actorName: "فهد", workspaceName: "شباب الخميس" }),
-    {
-      title: "فهد عليه زخم تقييمات 🔥",
-      body: "الشباب في شباب الخميس قاعدين يقيّمونه اليوم. وش تقييمك أنت؟",
-    },
-  );
-});
-
-Deno.test("rating_momentum falls back for a missing name or group", () => {
-  assertEquals(
-    copyFor("rating_momentum", "", { actorName: "  ", workspaceName: null }),
-    { title: "لاعب عليه زخم تقييمات 🔥", body: "الشباب قاعدين يقيّمونه اليوم. وش تقييمك أنت؟" },
-  );
-});
-
-Deno.test("match_award_rerate asks the group to revisit the winner's rating", () => {
-  assertEquals(
-    copyFor("match_award_rerate", "نهائي الأحد", { actorName: "فهد" }),
-    {
-      title: "فهد رجل المباراة 🏆",
-      body: "بعد المستوى اللي قدّمه في نهائي الأحد، ودّك تغيّر تقييمه؟",
-    },
-  );
-  assertEquals(
-    copyFor("match_award_rerate", "", { actorName: null }),
-    { title: "لاعب رجل المباراة 🏆", body: "بعد المستوى اللي قدّمه، ودّك تغيّر تقييمه؟" },
-  );
-});
-
-Deno.test("rating_reminder nudges a quiet rater toward his group", () => {
-  assertEquals(
-    copyFor("rating_reminder", "تمرين الأربعاء", { workspaceName: "شباب الخميس" }),
-    {
-      title: "من زمان ما قيّمت ⭐",
-      body: "ودّك تاخذ لفّة على الشباب في شباب الخميس؟ تقييمك يفرق معهم.",
-    },
-  );
-  assertEquals(
-    copyFor("rating_reminder", "")!.body,
-    "ودّك تاخذ لفّة على الشباب؟ تقييمك يفرق معهم.",
-  );
-});
-
-Deno.test("the rating pushes carry no em dash and no «تم»", () => {
-  const details = { actorName: "فهد", workspaceName: "شباب الخميس" };
-  for (const type of ["rating_momentum", "match_award_rerate", "rating_reminder"]) {
-    const c = copyFor(type, "نهائي الأحد", details)!;
-    for (const text of [c.title, c.body]) {
-      assertEquals(text.includes("—"), false, `${type}: ${text}`);
-      assertEquals(/(^|\s)تم(\s|$)/.test(text), false, `${type}: ${text}`);
+Deno.test("the pushes about the count carry no em dash and no «تم»", () => {
+  for (const type of ["event_invited", "event_fill_25", "event_fill_50", "event_fill_75", "event_full"]) {
+    for (const seated of [true, false]) {
+      const c = copyFor(type, "نهائي الأحد", { seated })!;
+      for (const text of [c.title, c.body]) {
+        assertEquals(text.includes("—"), false, `${type}: ${text}`);
+        assertEquals(/(^|\s)تم(\s|$)/.test(text), false, `${type}: ${text}`);
+      }
     }
   }
 });
@@ -453,16 +423,93 @@ Deno.test("member_declined without an actor keeps the old wording", () => {
   assertEquals(c?.body, "اعتذر أحد اللاعبين عن تمرين الخميس، افتح التمرين لمراجعة القائمة.");
 });
 
-Deno.test("seat_refilled says who left and who came in", () => {
-  const c = copyFor("seat_refilled", "تمرين الخميس", { actorName: "أحمد", subjectName: "سالم" });
-  assertEquals(c?.title, "تغيير في القائمة 🔁");
-  assertEquals(c?.body, "أحمد اعتذر عن تمرين الخميس، ودخل مكانه سالم من الاحتياط.");
-});
-
 Deno.test("member_joined_workspace names the player and the group", () => {
   const c = copyFor("member_joined_workspace", "", { actorName: "فهد", workspaceName: "شباب الحي" });
   assertEquals(c?.title, "عضو جديد 👋");
   assertEquals(c?.body, "فهد انضم إلى شباب الحي.");
   const noGroup = copyFor("member_joined_workspace", "", { actorName: "فهد" });
   assertEquals(noGroup?.body, "فهد انضم إلى مجموعتك.");
+});
+
+// 20261231130000: the vote waits until its nominees have a card and a place.
+
+Deno.test("match_award_nominated says exactly what he is missing", () => {
+  const body = (award?: AwardDetails) => copyFor("match_award_nominated", "تمرين الخميس", { award })!.body;
+  assertEquals(copyFor("match_award_nominated", "تمرين الخميس", { award: { needsCard: true, needsPlace: true } }), {
+    title: "أنت مرشّح لرجل المباراة 🏆",
+    body: "رشّحك المشرف في تمرين الخميس. ادخل وعبّ الناقص: بطاقتك ومنطقتك. معك ربع ساعة قبل ما ينزل التصويت.",
+  });
+  assertEquals(
+    body({ needsCard: true, needsPlace: false }),
+    "رشّحك المشرف في تمرين الخميس. ادخل وسوّ بطاقتك. معك ربع ساعة قبل ما ينزل التصويت.",
+  );
+  assertEquals(
+    body({ needsCard: false, needsPlace: true }),
+    "رشّحك المشرف في تمرين الخميس. ادخل وحدّد منطقتك. معك ربع ساعة قبل ما ينزل التصويت.",
+  );
+  // A row that lost its details still makes sense.
+  assertEquals(body(), body({ needsCard: true, needsPlace: true }));
+});
+
+Deno.test("match_award_waiting names who the organizer should call", () => {
+  const waiting = (award?: AwardDetails) => copyFor("match_award_waiting", "تمرين الخميس", { award })!;
+  assertEquals(waiting({ people: [{ name: "فهد", needsCard: true, needsPlace: true }], self: false }), {
+    title: "فهد ما كمّل بياناته ⏳",
+    body: "باقي بطاقته ومنطقته. كلّمه الآن، تصويت تمرين الخميس ينزل بعد ٥ دقائق حتى لو ما كمّل.",
+  });
+  assertEquals(
+    waiting({ people: [{ name: "فهد", needsCard: true, needsPlace: false }] }).body.split(".")[0],
+    "باقي بطاقته",
+  );
+  assertEquals(
+    waiting({ people: [{ name: "فهد", needsCard: false, needsPlace: true }] }).body.split(".")[0],
+    "باقي منطقته",
+  );
+  assertEquals(
+    waiting({
+      people: [
+        { name: "فهد", needsCard: true, needsPlace: true },
+        { name: "خالد", needsCard: false, needsPlace: true },
+        { name: "سالم", needsCard: true, needsPlace: false },
+      ],
+    }),
+    {
+      title: "مرشّحين ما كمّلوا بياناتهم ⏳",
+      body: "فهد وخالد وسالم ما كمّلوا. كلّمهم الآن، تصويت تمرين الخميس ينزل بعد ٥ دقائق حتى لو ما كمّلوا.",
+    },
+  );
+});
+
+Deno.test("match_award_waiting when the organizer is one of them", () => {
+  assertEquals(copyFor("match_award_waiting", "تمرين الخميس", { award: { people: [], self: true } }), {
+    title: "باقي بياناتك أنت ⏳",
+    body: "أنت من مرشّحي تمرين الخميس وما كمّلت. ادخل وعبّ الناقص، التصويت ينزل بعد ٥ دقائق.",
+  });
+  assertEquals(
+    copyFor("match_award_waiting", "تمرين الخميس", {
+      award: { people: [{ name: "فهد", needsCard: true, needsPlace: true }], self: true },
+    }),
+    {
+      title: "أنت وغيرك ما كمّلتوا بياناتكم ⏳",
+      body: "ما كمّلت بياناتك، ولا فهد. كمّلها وكلّم الباقي، تصويت تمرين الخميس ينزل بعد ٥ دقائق.",
+    },
+  );
+});
+
+Deno.test("the waiting-vote pushes survive empty details, with no em dash and no «تم»", () => {
+  const shapes: (AwardDetails | null | undefined)[] = [
+    undefined, null, {}, { people: [] }, { people: [{ name: null }] }, { people: [{ name: " " }], self: true },
+    { needsCard: true }, { people: [{ name: "فهد", needsCard: true }, { name: "خالد" }] },
+  ];
+  for (const type of ["match_award_nominated", "match_award_waiting"]) {
+    for (const award of shapes) {
+      const c = copyFor(type, "نهائي الأحد", { award })!;
+      for (const text of [c.title, c.body]) {
+        assertEquals(text.length > 0, true);
+        assertEquals(/undefined|null|\[object/.test(text), false, text);
+        assertEquals(text.includes("—"), false, text);
+        assertEquals(/(^|\s)تم(\s|$)/.test(text), false, text);
+      }
+    }
+  }
 });

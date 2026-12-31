@@ -12,6 +12,25 @@ export function copyFor(
       return { title: "من كان نجمها؟ 🏆", body: `انتهى ${eventName}. رشّح ثلاثة لاعبين لرجل المباراة وخلّ الفريق يختار.` };
     case "match_award_vote":
       return { title: "صوّت لرجل المباراة 🏆", body: `وصلت ترشيحات ${eventName}. اختر نجمك؛ صوتك سرّي والتصويت مفتوح ساعة واحدة.` };
+    // To a nominee with no card, or who never said where he is from
+    // (20261231130000). The vote is waiting for him, so the words say exactly
+    // what to fill in and how long he has.
+    case "match_award_nominated": {
+      const missing = details.award ?? {};
+      const todo = missing.needsCard && !missing.needsPlace
+        ? "ادخل وسوّ بطاقتك"
+        : missing.needsPlace && !missing.needsCard
+        ? "ادخل وحدّد منطقتك"
+        : "ادخل وعبّ الناقص: بطاقتك ومنطقتك";
+      return {
+        title: "أنت مرشّح لرجل المباراة 🏆",
+        body: `رشّحك المشرف في ${eventName}. ${todo}. معك ربع ساعة قبل ما ينزل التصويت.`,
+      };
+    }
+    // To the organizer when the quarter of an hour is up: who has not finished,
+    // so he can call them. The vote goes out five minutes later either way.
+    case "match_award_waiting":
+      return waitingCopy(eventName, details.award ?? {});
     case "match_award_result":
       return { title: "رجل المباراة انكشف 🏆", body: `انتهى تصويت ${eventName}. افتح وشوف مين طلع.` };
     case "match_award_won":
@@ -56,12 +75,9 @@ export function copyFor(
     case "payment_reminder":
       return {
         title: "تذكير بالقطة 💸",
-        body: `المشرف يذكّرك بقطة ${eventName}. سدّدها قبل الموعد 🙏`,
-      };
-    case "event_reminder":
-      return {
-        title: "تذكير بتمرينك ⏰",
-        body: `لا تنسى ${eventName} القادم. نشوفك في الملعب🏃‍♂️`,
+        body: details.eventEnded
+          ? `انتهى ${eventName} وباقي قطتك. افتح الموعد وسدّدها 🙏`
+          : `المشرف يذكّرك بقطة ${eventName}. سدّدها قبل الموعد 🙏`,
       };
     case "event_opened":
       return {
@@ -78,11 +94,15 @@ export function copyFor(
         title: "قُبل طلبك ✅",
         body: `أنت الآن في قائمة ${eventName}. نشوفك في الملعب 🏃‍♂️`,
       };
+    // One sentence across the two lines, the name in it: it is what he reads
+    // first, and all he needs to decide.
     case "event_invited":
       return {
-        title: "جتك دعوة للتمرين ⚽",
-        body: `دعاك المشرف لحضور ${eventName}، افتح التطبيق لتأكيد حضورك.`,
+        title: `نزل التمرين "${eventName}" ⚽`,
+        body: "الحق وسجّل.",
       };
+    // The three quarters go to members with no place yet, never to one who
+    // registered (20261231140000).
     case "event_fill_25":
       return {
         title: "التمرين بدأ يمتلئ ⚽",
@@ -98,10 +118,15 @@ export function copyFor(
         title: "٣ أرباع المقاعد راحت ⏳",
         body: `${eventName} قارب يكتمل. باقي ربع المقاعد.`,
       };
+    // To the whole group, in two voices. A member with a place is told that
+    // the exercise he is in is complete and his place is his; to anyone else
+    // it is news that the places are gone.
     case "event_full":
       return {
         title: "اكتمل العدد 🎉",
-        body: `امتلأت مقاعد ${eventName}`,
+        body: details.seated
+          ? `مكانك محفوظ في ${eventName}. نشوفك في الملعب 🏃‍♂️`
+          : `امتلأت مقاعد ${eventName}`,
       };
     case "lineup_published":
       return {
@@ -122,11 +147,6 @@ export function copyFor(
       return {
         title: "رد على خاطرتك 💬",
         body: `وصلك رد على خاطرتك في تشكيلة ${eventName}`,
-      };
-    case "seat_available":
-      return {
-        title: "توفر مقعد الآن 🎟️",
-        body: `توفر مقعد في ${eventName}. احجزه قبل ما يروح.`,
       };
     case "waitlist_promoted":
       return {
@@ -156,13 +176,6 @@ export function copyFor(
           : `${name} اعتذر عن ${eventName}.`,
       };
     }
-    // To the players already seated, when the reserve list filled a full
-    // exercise straight back up (20261217100000).
-    case "seat_refilled":
-      return {
-        title: "تغيير في القائمة 🔁",
-        body: `${playerName(details)} اعتذر عن ${eventName}، ودخل مكانه ${details.subjectName?.trim() || "لاعب"} من الاحتياط.`,
-      };
     // To the owner, when somebody joins an open group through its link
     // (20261217100000). Approval groups send workspace_join_requested instead.
     case "member_joined_workspace":
@@ -183,13 +196,6 @@ export function copyFor(
       return {
         title: "اعتذار من الاحتياط",
         body: `${playerName(details)} اعتذر عن ${eventName}، وكان في الاحتياط.`,
-      };
-    // To the whole group, once, when a full exercise opens up again. The words
-    // never change: no name, and no count that a second withdrawal would date.
-    case "seat_reopened":
-      return {
-        title: "باقي مكان 🎟️",
-        body: `لاعب اعتذر عن ${eventName}، وباقي مكان. الحق عليه.`,
       };
     // Joining the group itself, where the organizer admits people by hand.
     // These two name the group, not an exercise: the row's event is only where
@@ -237,32 +243,12 @@ export function copyFor(
         title: "دعوة جديدة ⚽",
         body: `${details.actorName?.trim() || "المشرف"} أضافك إلى «${eventName}». سجّل مكانك 👍`,
       };
-    // The ratings pushes (20261216120000). None of them names a rater: the
-    // actor is the player being rated, never who rated him.
-    //
-    // To the group when three teammates rated one player inside a day. No
-    // count in the words: the push asks for a rating, it does not report one.
-    case "rating_momentum": {
-      const group = groupName(details);
-      return {
-        title: `${playerName(details)} عليه زخم تقييمات 🔥`,
-        body: `الشباب${group ? ` في ${group}` : ""} قاعدين يقيّمونه اليوم. وش تقييمك أنت؟`,
-      };
-    }
-    // To the group, ten minutes after its man of the match was announced.
-    case "match_award_rerate":
-      return {
-        title: `${playerName(details)} رجل المباراة 🏆`,
-        body: `بعد المستوى اللي قدّمه${eventName ? ` في ${eventName}` : ""}، ودّك تغيّر تقييمه؟`,
-      };
-    // To one member who has rated nobody for fourteen days.
-    case "rating_reminder": {
-      const group = groupName(details);
-      return {
-        title: "من زمان ما قيّمت ⭐",
-        body: `ودّك تاخذ لفّة على الشباب${group ? ` في ${group}` : ""}؟ تقييمك يفرق معهم.`,
-      };
-    }
+    // Seven kinds have no words on purpose, so none of them can go out:
+    //   20261231120000  match_award_rerate, seat_refilled, seat_reopened and
+    //                   seat_available. A withdrawal is the organizer's
+    //                   business alone.
+    //   20261231140000  event_reminder, rating_momentum and rating_reminder.
+    //                   Nobody is reminded of his exercise, nor asked to rate.
     default:
       return null;
   }
@@ -277,11 +263,60 @@ export type CopyDetails = {
   workspaceName?: string | null;
   // The reserve player who took a withdrawn seat.
   subjectName?: string | null;
+  // The exercise is over, so nothing can be asked for "before" it.
+  eventEnded?: boolean;
+  // The person has a place in the exercise that filled up (event_full).
+  seated?: boolean;
+  // push_outbox.details, on the two pushes about a vote that is waiting.
+  award?: AwardDetails | null;
+};
+
+// What a nominee is missing (match_award_nominated), or who has not finished
+// (match_award_waiting). `self` is the organizer being one of his own nominees.
+type Missing = { needsCard?: boolean; needsPlace?: boolean };
+export type AwardDetails = Missing & {
+  people?: (Missing & { name?: string | null })[];
+  self?: boolean;
 };
 
 // A profile with no name still reads as a sentence.
 const playerName = (details: CopyDetails) => details.actorName?.trim() || "لاعب";
 const groupName = (details: CopyDetails) => details.workspaceName?.trim() || "";
+
+// «فهد», «فهد وخالد», «فهد وخالد وسالم».
+const joined = (names: string[]) => names.join(" و");
+
+function waitingCopy(eventName: string, award: AwardDetails): { title: string; body: string } {
+  const people = award.people ?? [];
+  const names = people.map((person) => person.name?.trim() || "لاعب");
+  if (award.self) {
+    return names.length === 0
+      ? {
+        title: "باقي بياناتك أنت ⏳",
+        body: `أنت من مرشّحي ${eventName} وما كمّلت. ادخل وعبّ الناقص، التصويت ينزل بعد ٥ دقائق.`,
+      }
+      : {
+        title: "أنت وغيرك ما كمّلتوا بياناتكم ⏳",
+        body: `ما كمّلت بياناتك، ولا ${joined(names)}. كمّلها وكلّم الباقي، تصويت ${eventName} ينزل بعد ٥ دقائق.`,
+      };
+  }
+  if (names.length !== 1) {
+    return {
+      title: "مرشّحين ما كمّلوا بياناتهم ⏳",
+      body: `${joined(names) || "بعض المرشّحين"} ما كمّلوا. كلّمهم الآن، تصويت ${eventName} ينزل بعد ٥ دقائق حتى لو ما كمّلوا.`,
+    };
+  }
+  const [{ needsCard, needsPlace }] = people;
+  const left = needsCard && !needsPlace
+    ? "باقي بطاقته"
+    : needsPlace && !needsCard
+    ? "باقي منطقته"
+    : "باقي بطاقته ومنطقته";
+  return {
+    title: `${names[0]} ما كمّل بياناته ⏳`,
+    body: `${left}. كلّمه الآن، تصويت ${eventName} ينزل بعد ٥ دقائق حتى لو ما كمّل.`,
+  };
+}
 
 const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
 const arabicNumber = (n: number) =>

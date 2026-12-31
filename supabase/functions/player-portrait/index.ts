@@ -57,11 +57,5 @@ Deno.serve(makeHandler({
     if (error) throw error;
   },
   publicUrl: (bucket, path) => admin.storage.from(bucket).getPublicUrl(path).data.publicUrl,
-  async removeOldResults(userId, keepJobId) {
-    const bucket = admin.storage.from("player-portraits-private");
-    const { data } = await bucket.list(userId);
-    const old = (data ?? []).map((f) => f.name).filter((n) => n !== `${keepJobId}.png`);
-    if (old.length) await bucket.remove(old.map((n) => `${userId}/${n}`));
-  },
   background: (work) => EdgeRuntime.waitUntil(work),
 }));

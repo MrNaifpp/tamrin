@@ -71,10 +71,13 @@ Deno.serve(async (req) => {
 
   // 4. Event name (for copy).
   let eventName = "";
+  let eventEnded = false;
   if (row.event_id) {
     const { data: ev } = await admin
-      .from("events").select("name").eq("id", row.event_id).single();
+      .from("events").select("name, start_date, end_date").eq("id", row.event_id).single();
     eventName = ev?.name ?? "";
+    const end = Date.parse(ev?.end_date ?? ev?.start_date ?? "");
+    eventEnded = !Number.isNaN(end) && end < Date.now();
   }
 
   // 4b. Who acted, for copy that names them.
@@ -94,8 +97,7 @@ Deno.serve(async (req) => {
     workspaceName = workspace?.name ?? null;
   }
 
-  // 4d. The reserve player who took a withdrawn seat (member_declined,
-  // seat_refilled since 20261217100000).
+  // 4d. The reserve player who took a withdrawn seat (member_declined).
   let subjectName: string | null = null;
   if (row.subject_id) {
     const { data: subject } = await admin
@@ -110,6 +112,11 @@ Deno.serve(async (req) => {
     fillPct: row.fill_pct ?? null,
     workspaceName,
     subjectName,
+    eventEnded,
+    // The two pushes about a vote that waits for a nominee (20261231130000).
+    award: row.details ?? null,
+    // «اكتمل العدد» to a member who has a place in it (20261231140000).
+    seated: row.details?.seated === true,
   });
   if (!copy) return await fail(`no copy for type ${row.type}`);
 

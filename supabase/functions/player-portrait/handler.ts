@@ -5,6 +5,8 @@
 //   already running); OpenAI runs in the background and the result goes to a
 //   private bucket. The app polls the job row and picks it up, even after it
 //   was closed mid-wait. A failed job gives the try back in the database.
+//   Every result is kept, at most one per try, so the player can go back to an
+//   earlier one from any phone; the app removes them with his account.
 // - The database (post_player_portrait), with the shared secret and a job id:
 //   a man-of-the-match image made from the winner's card, stored publicly.
 //
@@ -51,7 +53,6 @@ export type Deps = {
     opts: { contentType: string; cacheControl?: string },
   ): Promise<void>;
   publicUrl(bucket: string, path: string): string;
-  removeOldResults(userId: string, keepJobId: string): Promise<void>;
   background(work: Promise<void>): void;
 };
 
@@ -65,8 +66,6 @@ export function makeHandler(deps: Deps) {
       const png = await deps.editImage({ prompt: CARD_PROMPT, image, mime });
       const path = `${userId}/${jobId}.png`;
       await deps.upload(PRIVATE_BUCKET, path, png, { contentType: "image/png" });
-      // Earlier unsaved results are of no use once a newer one exists.
-      await deps.removeOldResults(userId, jobId).catch(() => {});
       await deps.finishJob(jobId, path, null);
     } catch (e) {
       await deps.finishJob(jobId, null, reason(e));
