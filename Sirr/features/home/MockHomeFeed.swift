@@ -486,7 +486,7 @@ final class HomeStore {
     private var exhaustedPastTeamIDs: Set<UUID> = []
 
     /// Preview/testing stores skip all network calls.
-    private let isPreview: Bool
+    let isPreview: Bool
 
     /// The member journey fixture is compiled only into Debug builds. These
     /// checks stay available in Release as constant-false helpers, keeping all
@@ -1451,7 +1451,7 @@ final class HomeStore {
             playerPosition = profile.position
             stcPayNumber = profile.stcPayNumber
             avatarUrl = profile.avatarUrl
-            if let place = profile.hometown { hometown = place; Self.cachedHometown = place }
+            await reconcileHometown(server: profile.hometown, user: profile.userId)
         }
         if let sports = try? await RatingService.shared.mySports() { mySports = sports }
     }
@@ -1462,6 +1462,8 @@ final class HomeStore {
         guard !isPreview, !isDebugMemberFixtureTeam(selectedTeamID) else { return }
         if currentUserID == nil {
             await loadProfile()
+        } else {
+            await uploadHometown()
         }
         await loadWorkspaces(preferred: selectedTeamID)
     }
@@ -3938,20 +3940,6 @@ final class HomeStore {
                 await AuthService.shared.deleteAvatar(userId: uid)
             }
         }
-    }
-
-    func saveHometown(_ place: Hometown?) {
-        guard place != hometown else { return }
-        hometown = place
-        Self.cachedHometown = place
-        guard !isPreview else { return }
-        Task { try? await AuthService.shared.updateHometown(place) }
-    }
-
-    private static let hometownKey = "profile.hometown"
-    static var cachedHometown: Hometown? {
-        get { UserDefaults.standard.data(forKey: hometownKey).flatMap { try? JSONDecoder().decode(Hometown.self, from: $0) } }
-        set { UserDefaults.standard.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: hometownKey) }
     }
 
     // MARK: Mappers
