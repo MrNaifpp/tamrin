@@ -27,11 +27,8 @@ struct ProfileSettingsView: View {
     @State private var sport: RatingSport = .football
     @State private var sportPositions: [RatingSport: String] = [:]
     @State private var photoItem: PhotosPickerItem?
-    @State private var avatarData: Data?
-    /// Set by «حذف الصورة». Distinct from `avatarData == nil`, which is also
-    /// true for a profile that simply never had a photo — only this says the
-    /// stored one should go.
-    @State private var avatarRemoved = false
+    /// What this visit did to the picture. Shown at once, saved with the rest.
+    @State private var photoEdit = HomeStore.AvatarEdit.unchanged
     @State private var showPhotoPicker = false
     @State private var showsCardCreation = false
     /// My rating in each sport on the profile, for the card of the one showing.
@@ -117,19 +114,17 @@ struct ProfileSettingsView: View {
         .photosPicker(isPresented: $showPhotoPicker, selection: $photoItem, matching: .images)
         .task(id: photoItem) {
             guard let photoItem, let data = await photoItem.loadAvatarData() else { return }
-            avatarData = data
-            // Picking after removing is a change of mind, not both edits.
-            avatarRemoved = false
+            photoEdit = .replaced(data)
         }
+        .task { await feed.loadCardPhoto() }
         .onAppear {
             sport = feed.currentRatingSport
             name = feed.profileName
             hometown = feed.hometown
-            avatarData = feed.avatarData
-            // Dismissing without saving abandons the removal. This view is also
+            // Dismissing without saving abandons the edit. This view is also
             // pushed inside the settings stack, where its state outlives a pop,
-            // so a stale flag would delete the photo on an unrelated later save.
-            avatarRemoved = false
+            // so a stale one would delete the photo on an unrelated later save.
+            photoEdit = .unchanged
             // A position stored before the four became the only choices —
             // anything typed by hand — is simply not preselected, so saving
             // replaces it with one of the four.
@@ -241,33 +236,60 @@ struct ProfileSettingsView: View {
         .accessibilityHint("التنبيهات والهابتك وتسجيل الخروج")
     }
 
-    /// A photo to act on: one picked this session, or one already on the profile
-    /// and not removed since the sheet opened.
-    private var hasPhoto: Bool {
-        avatarData != nil || (!avatarRemoved && feed.avatarUrl != nil)
+    /// The picture as it will be once saved: held in memory, or at its address.
+    private var photo: (data: Data?, url: String?) {
+        switch photoEdit {
+        case .unchanged: (feed.avatarData, feed.avatarUrl)
+        case .replaced(let data), .card(let data): (data, nil)
+        case .removed: (nil, nil)
+        }
     }
 
-    /// With a photo on screen there are two things to do to it, so the tap opens
-    /// a menu. With none there is only one, and a dropdown of a single item is
-    /// a worse way to say "pick a photo" than the picker itself.
+    private var hasPhoto: Bool { photo.data != nil || photo.url != nil }
+
+    private var showsCardPhoto: Bool {
+        switch photoEdit {
+        case .unchanged: feed.wearsCardPhoto
+        case .card: true
+        case .replaced, .removed: false
+        }
+    }
+
+    /// What removing the picture on screen leaves. Behind one of his own is
+    /// the card's, unless he has turned that down; behind the card's, nothing.
+    private var photoRemoval: HomeStore.AvatarEdit {
+        if !showsCardPhoto, !feed.turnedDownCardPhoto, let cardPhoto = feed.cardPhoto { return .card(cardPhoto) }
+        return .removed(cardToo: showsCardPhoto || feed.cardPhoto != nil)
+    }
+
+    private func editPhoto(_ edit: HomeStore.AvatarEdit) {
+        withAnimation(.snappy(duration: 0.2)) {
+            photoItem = nil
+            photoEdit = edit
+        }
+    }
+
+    /// With a photo on screen, or one his card offers, there is more than one
+    /// thing to do, so the tap opens a menu. With neither there is only one, and
+    /// a dropdown of a single item is a worse way to say "pick a photo" than the
+    /// picker itself.
     @ViewBuilder
     private var avatarPicker: some View {
-        if hasPhoto {
+        if hasPhoto || feed.cardPhoto != nil {
             Menu {
                 Button("اختر صورة", systemImage: "photo") { showPhotoPicker = true }
-                Button("حذف الصورة", systemImage: "trash", role: .destructive) {
-                    withAnimation(.snappy(duration: 0.2)) {
-                        avatarData = nil
-                        photoItem = nil
-                        avatarRemoved = true
-                    }
+                if let cardPhoto = feed.cardPhoto, !showsCardPhoto {
+                    Button("استخدم صورة البطاقة", systemImage: "person.crop.rectangle") { editPhoto(.card(cardPhoto)) }
+                }
+                if hasPhoto {
+                    Button("حذف الصورة", systemImage: "trash", role: .destructive) { editPhoto(photoRemoval) }
                 }
             } label: {
                 avatarLabel
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("صورة الحساب")
-            .accessibilityHint("يفتح خيارات تغيير الصورة أو حذفها")
+            .accessibilityLabel(hasPhoto ? "صورة الحساب" : "إضافة صورة الحساب")
+            .accessibilityHint(hasPhoto ? "يفتح خيارات تغيير الصورة أو حذفها" : "")
         } else {
             Button {
                 showPhotoPicker = true
@@ -282,9 +304,9 @@ struct ProfileSettingsView: View {
     private var avatarLabel: some View {
         ZStack(alignment: .bottomTrailing) {
                 Group {
-                    if let avatarData, let image = UIImage(data: avatarData) {
+                    if let image = photo.data.flatMap(UIImage.init(data:)) {
                         Image(uiImage: image).resizable().scaledToFill()
-                    } else if !avatarRemoved, let url = feed.avatarUrl.flatMap(URL.init(string:)) {
+                    } else if let url = photo.url.flatMap(URL.init(string:)) {
                         // Nothing picked this session, but a photo is already on
                         // the profile — show it rather than falling back to the
                         // initial the user thought they had replaced.
@@ -492,17 +514,10 @@ struct ProfileSettingsView: View {
         }
     }
 
-    /// `avatarData` alone can't tell "left alone" from "cleared" — it is nil in
-    /// both cases — so the removal flag decides between them.
-    private var avatarEdit: HomeStore.AvatarEdit {
-        if let avatarData { return .replaced(avatarData) }
-        return avatarRemoved ? .removed : .unchanged
-    }
-
     private func save() {
         feed.saveProfile(
             name: trimmedName,
-            avatar: avatarEdit,
+            avatar: photoEdit,
             playerPosition: position
         )
         feed.saveHometown(hometown)

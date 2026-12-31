@@ -536,6 +536,7 @@ struct PlayerCardPage: View {
             try PlayerCardLibrary.shared.save(finalPortrait, for: id)
             try album.commit()
             portrait = finalPortrait
+            feed.cardWasSaved()
             if let step { handOver(to: step, userId: id); return }
             Haptics.success()
             move(to: .saved)

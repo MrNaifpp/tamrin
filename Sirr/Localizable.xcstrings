@@ -7210,6 +7210,16 @@
         }
       }
     },
+    "استخدم صورة البطاقة" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Card Photo"
+          }
+        }
+      }
+    },
     "استخدمت كل محاولاتك." : {
       "localizations" : {
         "en" : {

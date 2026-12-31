@@ -45,6 +45,8 @@ nonisolated struct PlayerCardShotDraft: Sendable {
     let base: PlayerPortraitLayout.Placement
     let step: CGFloat
     let png: Data
+    /// The same portrait as a profile picture, from before it was cut out.
+    let photo: Data?
 
     /// A generated portrait: lifted off its studio background, then placed by
     /// the face.
@@ -58,7 +60,8 @@ nonisolated struct PlayerCardShotDraft: Sendable {
             base.anchor = PlayerPortraitLayout.faceCenter
             // With no face to go by it may start well off, so a click covers
             // more ground.
-            return PlayerCardShotDraft(image: cut, base: base, step: found == nil ? 0.05 : 0.03, png: png)
+            return PlayerCardShotDraft(image: cut, base: base, step: found == nil ? 0.05 : 0.03, png: png,
+                                       photo: PlayerPortraitLayout.profilePhoto(of: generated))
         }.value
     }
 
@@ -70,7 +73,7 @@ nonisolated struct PlayerCardShotDraft: Sendable {
             return PlayerCardShotDraft(
                 image: image,
                 base: .init(rect: CGRect(x: 0, y: 0, width: 1, height: 1), anchor: PlayerPortraitLayout.faceCenter),
-                step: 0.03, png: png)
+                step: 0.03, png: png, photo: PlayerPortraitLayout.profilePhoto(of: image))
         }.value
     }
 }
@@ -120,8 +123,7 @@ final class PlayerCardAlbum {
     func open(for user: UUID) {
         guard self.user != user else { return }
         self.user = user
-        guard let data = try? Data(contentsOf: Self.folder(user).appendingPathComponent("index.json")),
-              let index = try? JSONDecoder().decode(Index.self, from: data) else { return }
+        guard let index = Self.index(user) else { return }
         for shot in index.shots {
             guard let image = UIImage(contentsOfFile: Self.file(shot.id, user).path) else { continue }
             shots.append(shot)
@@ -138,6 +140,7 @@ final class PlayerCardAlbum {
         guard let user, !contains(id) else { return }
         try FileManager.default.createDirectory(at: Self.folder(user), withIntermediateDirectories: true)
         try draft.png.write(to: Self.file(id, user), options: [.atomic, .completeFileProtection])
+        if let photo = draft.photo { Self.keep(photo, for: id, user: user) }
         let shot = PlayerCardShot(id: id, madeAt: madeAt, base: draft.base, step: draft.step)
         images[id] = draft.image
         headshots[id] = PlayerPortraitLayout.headshot(draft.image, placement: draft.base)
@@ -169,6 +172,17 @@ final class PlayerCardAlbum {
         }
     }
 
+    /// The portrait his saved card wears, and the profile picture that goes
+    /// with it. A portrait made before those were kept has none.
+    static func worn(by user: UUID) -> (id: UUID, photo: Data?)? {
+        guard let id = index(user)?.savedID else { return nil }
+        return (id, try? Data(contentsOf: photoFile(id, user)))
+    }
+
+    static func keep(_ photo: Data, for id: UUID, user: UUID) {
+        try? photo.write(to: photoFile(id, user), options: [.atomic, .completeFileProtection])
+    }
+
     /// Everything kept on this phone for an account that was deleted.
     static func erase(for user: UUID) {
         try? FileManager.default.removeItem(at: folder(user))
@@ -181,6 +195,11 @@ final class PlayerCardAlbum {
                    options: [.atomic, .completeFileProtection])
     }
 
+    private static func index(_ user: UUID) -> Index? {
+        (try? Data(contentsOf: folder(user).appendingPathComponent("index.json")))
+            .flatMap { try? JSONDecoder().decode(Index.self, from: $0) }
+    }
+
     private static func folder(_ user: UUID) -> URL {
         URL.applicationSupportDirectory
             .appendingPathComponent("PlayerCardShots", isDirectory: true)
@@ -189,5 +208,9 @@ final class PlayerCardAlbum {
 
     private static func file(_ id: UUID, _ user: UUID) -> URL {
         folder(user).appendingPathComponent(id.uuidString).appendingPathExtension("png")
+    }
+
+    private static func photoFile(_ id: UUID, _ user: UUID) -> URL {
+        folder(user).appendingPathComponent(id.uuidString).appendingPathExtension("jpg")
     }
 }

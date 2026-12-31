@@ -20,12 +20,13 @@ final class PlayerPortraitDemoService: PlayerPortraitProviding {
         startOver()
     }
 
-    /// No portraits, no card, and all three tries back.
+    /// No portraits, no card, no profile picture, and all three tries back.
     func startOver() {
         defaults.removeObject(forKey: Self.spentKey)
         defaults.removeObject(forKey: Self.startedKey)
         PlayerCardAlbum.erase(for: HomeDebugMemberFixture.memberFallbackID)
         PlayerCardLibrary.shared.erase(for: HomeDebugMemberFixture.memberFallbackID)
+        HomeStore.forgetDemoPhoto()
     }
 
     private var spent: Int { defaults.integer(forKey: Self.spentKey) }

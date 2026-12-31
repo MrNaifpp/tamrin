@@ -421,6 +421,13 @@ final class HomeStore {
     /// position also lives in `playerPosition`; see `HomeStore+Sports`.
     var mySports: [MySport] = []
     var avatarData: Data? = nil
+    // The picture my card gives my profile: see HomeStore+CardPhoto.swift.
+    /// The one it offers, once it has been made.
+    var cardPhoto: Data?
+    /// The picture on my profile is the card's, so it changes with it.
+    var wearsCardPhoto = false
+    /// I removed it, so it does not come back by itself.
+    var turnedDownCardPhoto = false
     var stcPayNumber: String? = nil
     var paymentMethodsByTeam: [UUID: [PaymentMethodRecord]] = [:]
 
@@ -453,7 +460,12 @@ final class HomeStore {
     private var ownerByTeam: [UUID: UUID] = [:]
     /// The stored profile photo, so every avatar in the app can show it
     /// without each screen re-fetching the profile row.
-    private(set) var avatarUrl: String?
+    var avatarUrl: String?
+    /// My row has been read this session, so a picture missing from it is
+    /// one I do not have.
+    @ObservationIgnored var hasReadProfile = false
+    @ObservationIgnored var hasPublishedCard = false
+    @ObservationIgnored var profileWrites: Task<Void, Never>?
     /// Mapped roster + my status per event id (source for the detail page).
     private var rosterCache: [UUID: [FeedMember]] = [:]
     /// «خواطر التشكيلة» per exercise, as the server last answered it.
@@ -964,6 +976,7 @@ final class HomeStore {
         // `-demoNominee`: starts me over, and the store read my place before that.
         MatchAwardModel.scenarioModel.demoPrepareNominee()
         hometown = Self.cachedHometown
+        restoreDemoPhoto()
 
         // `-demoFocus`: Home holds only what is being worked on now: the man
         // of the match, the player cards and an ended session still owed for in
@@ -1259,6 +1272,7 @@ final class HomeStore {
         try check(Set(wornPadel).isSubset(of: SportArtLibrary.photos(forSport: "padel")),
                   "a date wears only its own sport's pictures")
         try checkSessionArt(check)
+        try checkCardPhoto(check)
         let selectionStore = communityFixture()
         let later = original[2]
         selectionStore.myEventStatus[first.id] = nil
@@ -1499,6 +1513,8 @@ final class HomeStore {
         #endif
         await loadProfile()          // also captures currentUserID
         await loadWorkspaces(preferred: initialWorkspaceID)
+        // Not waited for: Home is ready without it.
+        Task { await fillEmptyPhoto() }
     }
 
     func loadProfile() async {
@@ -1513,7 +1529,8 @@ final class HomeStore {
             profileName = profile.name
             playerPosition = profile.position
             stcPayNumber = profile.stcPayNumber
-            avatarUrl = profile.avatarUrl
+            readPhoto(from: profile)
+            hasReadProfile = true
             await reconcileHometown(server: profile.hometown, user: profile.userId)
         }
         if let sports = try? await RatingService.shared.mySports() { mySports = sports }
@@ -1525,6 +1542,7 @@ final class HomeStore {
         guard !isPreview, !isDebugMemberFixtureTeam(selectedTeamID) else { return }
         if currentUserID == nil {
             await loadProfile()
+            Task { await fillEmptyPhoto() }
         } else {
             await uploadHometown()
         }
@@ -4025,7 +4043,10 @@ final class HomeStore {
     enum AvatarEdit {
         case unchanged
         case replaced(Data)
-        case removed
+        /// The picture my card was made from.
+        case card(Data)
+        /// `cardToo` when that leaves out the one my card offers as well.
+        case removed(cardToo: Bool)
     }
 
     /// Optimistically applies the profile edit, then persists name / position /
@@ -4035,12 +4056,30 @@ final class HomeStore {
         self.playerPosition = playerPosition
         switch avatar {
         case .unchanged: break
-        case .replaced(let data): avatarData = data
-        case .removed: avatarData = nil
+        case .replaced(let data): (avatarData, wearsCardPhoto) = (data, false)
+        case .card(let data): (avatarData, wearsCardPhoto) = (data, true)
+        case .removed: (avatarData, avatarUrl, wearsCardPhoto) = (nil, nil, false)
         }
         guard !isPreview else { return }
-        Task {
-            var newUrl: String? = avatarUrl
+        if let currentUserID {
+            switch avatar {
+            case .card: rememberTurnedDown(false, user: currentUserID)
+            case .removed(cardToo: true): rememberTurnedDown(true, user: currentUserID)
+            default: break
+            }
+        }
+        #if DEBUG
+        if currentUserID == HomeDebugMemberFixture.memberFallbackID {
+            HomeDebugMemberFixture.keptPhoto = wearsCardPhoto ? nil : avatarData
+            if case .removed(cardToo: false) = avatar { Task { await fillEmptyPhoto() } }
+            return
+        }
+        #endif
+        writeProfile { [self] in
+            // Nil leaves the picture on file alone: this phone may not know of
+            // one he has put up from another.
+            var newUrl: String?
+            var removes = false
             switch avatar {
             case .unchanged:
                 break
@@ -4048,19 +4087,31 @@ final class HomeStore {
                 if let uid = currentUserID,
                    let uploaded = await AuthService.shared.uploadAvatar(userId: uid, imageData: data) {
                     newUrl = uploaded
-                    avatarUrl = uploaded
+                    // Unless he has changed it again since.
+                    if avatarData == data { avatarUrl = uploaded }
                 }
-            case .removed:
-                newUrl = nil
-                avatarUrl = nil
+            case .card(let data):
+                await AuthService.shared.setTurnedDownCardPhoto(false)
+                if let uid = currentUserID,
+                   let uploaded = await AuthService.shared.uploadAvatar(userId: uid, imageData: data, fromCard: true) {
+                    newUrl = uploaded
+                    if avatarData == data { avatarUrl = uploaded }
+                }
+            case .removed(let cardToo):
+                // Before the row: a profile with no picture and no word of
+                // this is one the card fills.
+                if cardToo { await AuthService.shared.setTurnedDownCardPhoto(true) }
+                removes = true
             }
-            try? await AuthService.shared.updateProfile(name: name, position: playerPosition, avatarUrl: newUrl)
+            try? await AuthService.shared.updateProfile(name: name, position: playerPosition, avatarUrl: newUrl,
+                                                        removesAvatar: removes)
             // The row is what every roster reads, so it goes first: if the file
             // outlives this call nobody can reach it, whereas a file deleted
             // ahead of a failed update would leave rosters on a dead URL.
             if case .removed = avatar, let uid = currentUserID {
                 await AuthService.shared.deleteAvatar(userId: uid)
             }
+            if case .removed(cardToo: false) = avatar { Task { await fillEmptyPhoto() } }
         }
     }
 

@@ -91,6 +91,43 @@ nonisolated enum PlayerPortraitLayout {
         }
     }
 
+    /// His portrait as a profile picture: a square with his face in the middle,
+    /// at the size the app's avatars are kept in. Meant for the portrait as it
+    /// came back, whose own studio is then behind him. One already cut out gets
+    /// a ground like that studio's.
+    static func profilePhoto(of image: UIImage) -> Data? {
+        let placement = ((try? detect(in: image)) ?? nil) ?? centered(image)
+        let picture = CGRect(x: placement.rect.minX * size.width, y: placement.rect.minY * size.height,
+                             width: placement.rect.width * size.width, height: placement.rect.height * size.height)
+        // The face box is 22% of the canvas high. This much more takes in the
+        // hair above it and the collar below. The square never leaves the
+        // picture: past its edge there is no studio to show.
+        let reach = min(size.height * 0.22 * 2.3, picture.width, picture.height)
+        let corner = CGPoint(
+            x: min(max(faceCenter.x * size.width - reach / 2, picture.minX), picture.maxX - reach),
+            y: min(max(faceCenter.y * size.height - reach / 2, picture.minY), picture.maxY - reach))
+        let side = CGFloat(AvatarImage.maxPixelSize)
+        let scale = side / reach
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        format.preferredRange = .standard
+        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format)
+            .jpegData(withCompressionQuality: AvatarImage.compressionQuality) { renderer in
+                let ctx = renderer.cgContext
+                let light = [UIColor(white: 0.97, alpha: 1).cgColor, UIColor(white: 0.84, alpha: 1).cgColor]
+                if let studio = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: light as CFArray,
+                                           locations: [0, 1]) {
+                    let behindHim = CGPoint(x: side / 2, y: side * 0.42)
+                    ctx.drawRadialGradient(studio, startCenter: behindHim, startRadius: 0,
+                                           endCenter: behindHim, endRadius: side * 0.75, options: .drawsAfterEndLocation)
+                }
+                ctx.interpolationQuality = .high
+                image.draw(in: CGRect(x: (picture.minX - corner.x) * scale, y: (picture.minY - corner.y) * scale,
+                                      width: picture.width * scale, height: picture.height * scale))
+            }
+    }
+
     /// Preserve the position of portraits saved before full-canvas framing existed.
     @MainActor static func migrateLegacy(_ image: UIImage) -> UIImage {
         let card = PlayerCardView.designSize

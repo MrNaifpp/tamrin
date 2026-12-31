@@ -17,8 +17,8 @@ import UIKit
 enum AvatarImage {
     /// Avatars render at roughly 40–80 pt, so 512 px covers the largest of them
     /// at 3x with room left for a design that decides to show one bigger.
-    static let maxPixelSize = 512
-    static let compressionQuality: CGFloat = 0.8
+    nonisolated static let maxPixelSize = 512
+    nonisolated static let compressionQuality: CGFloat = 0.8
 
     /// Re-encodes `data` as a JPEG no larger than `maxPixelSize` on its long
     /// edge. Returns nil if ImageIO cannot read the source at all.
