@@ -400,7 +400,7 @@ final class HomeStore {
     /// history out of `occurrencesByTeam` prevents Home bootstrap from doing
     /// roster work for every exercise a workspace has ever held.
     var pastOccurrencesByTeam: [UUID: [FeedOccurrence]] = [:]
-    @ObservationIgnored var scheduleArtworkDecks: [UUID: ScheduleArtworkDeck] = [:]
+    @ObservationIgnored var sessionArt = SessionArt()
     var plansByTeam: [UUID: [FeedPlan]] = [:]
     var membersByTeam: [UUID: [FeedTeamMember]] = [:]
     /// Joining by the admin's approval (HomeStore+JoinRequests.swift). Keyed
@@ -1205,6 +1205,7 @@ final class HomeStore {
     }
     static func communityFixture() -> HomeStore {
         let store = HomeStore()
+        store.sessionArt = SessionArt(defaults: nil)
         store.currentUserID = HomeDebugMemberFixture.memberFallbackID
         store.profileName = "حساب التجربة"
         store.playerPosition = "وسط"
@@ -1252,8 +1253,12 @@ final class HomeStore {
         try check(Set(originalHomeIDs).count == originalHomeIDs.count, "Home has one representative per workspace")
         try check(store.scheduleOccurrences(for: teamID).count == 4, "all four future dates stay inside their workspace")
         try check(store.preferredScheduleOccurrence(for: teamID)?.id == first.id, "entry prefers the date already registered in")
-        try check(Set(store.scheduleOccurrences(for: teamID).map { store.scheduleArt(for: $0) }).count == 4,
-                  "each visible date has distinct artwork")
+        let wornPadel = store.scheduleOccurrences(for: teamID).map { store.scheduleArt(for: $0) }
+        try check(zip(wornPadel, wornPadel.dropFirst()).allSatisfy { $0 != $1 },
+                  "neighbouring dates never wear the same picture")
+        try check(Set(wornPadel).isSubset(of: SportArtLibrary.photos(forSport: "padel")),
+                  "a date wears only its own sport's pictures")
+        try checkSessionArt(check)
         let selectionStore = communityFixture()
         let later = original[2]
         selectionStore.myEventStatus[first.id] = nil
@@ -1339,6 +1344,44 @@ final class HomeStore {
             }
         }
         return passed
+    }
+
+    /// Football dates in two groups, one of them weekly, through the store.
+    private static func checkSessionArt(_ check: (Bool, String) throws -> Void) throws {
+        let suite = "session-art-checks"
+        UserDefaults().removePersistentDomain(forName: suite)
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        let weekly = CommunityScheduleFixture.id(900), week = 7 * 86_400.0
+        func date(_ number: Int, day: Double, template: UUID? = nil) -> FeedOccurrence {
+            FeedOccurrence(id: CommunityScheduleFixture.id(910 + number), title: "كورة \(number)",
+                           startAt: .now.addingTimeInterval(day * 86_400), locationName: "ملعب", capacity: 14,
+                           price: 0, isCancelled: false, artIndex: 0, isRecurring: template != nil,
+                           templateId: template, publishedAt: .now)
+        }
+        func open(_ dates: [FeedOccurrence]) -> (HomeStore, [String]) {
+            let store = communityFixture()
+            store.sessionArt = SessionArt(defaults: UserDefaults(suiteName: suite))
+            store.occurrencesByTeam[CommunityScheduleFixture.id(4)] = dates
+            return (store, dates.map { store.scheduleArt(for: $0) })
+        }
+        let sunday = date(1, day: 1, template: weekly), monday = date(2, day: 2), tuesday = date(3, day: 3)
+        let (_, first) = open([sunday, monday, tuesday])
+        try check(Set(first).count == 3, "three football dates in one week wear three pictures")
+        RunLoop.main.run(until: .now.addingTimeInterval(0.05))
+        try check(open([sunday, monday, tuesday]).1 == first, "a date keeps its picture when the app opens again")
+        try check(open([tuesday]).1 == [first[2]], "a date keeps its picture when the ones before it are over")
+        try check(open([date(9, day: 0.5), sunday, monday, tuesday]).1.suffix(3) == first[...],
+                  "a new earlier date changes nobody's picture")
+        for number in 0..<20 {
+            var next = date(20 + number, day: 1, template: weekly)
+            next = FeedOccurrence(id: next.id, title: next.title, startAt: sunday.startAt.addingTimeInterval(week),
+                                  locationName: next.locationName, capacity: 14, price: 0, isCancelled: false,
+                                  artIndex: 0, isRecurring: true, templateId: weekly, publishedAt: .now)
+            guard open([next]).1 != [first[0]] else {
+                return try check(false, "next week's date of an exercise wears another picture")
+            }
+        }
+        try check(true, "next week's date of an exercise wears another picture")
     }
 
     private func installCommunityScheduleFixture() {

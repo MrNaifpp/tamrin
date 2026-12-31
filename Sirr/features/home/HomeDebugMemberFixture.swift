@@ -53,11 +53,6 @@ enum HomeDebugMemberFixture {
     // comes from its group's sport — so nothing on Home ever showed a
     // volleyball court or a padel cage, however many photos sat in those
     // folders. One group per remaining sport that has artwork fixes that.
-    //
-    // The event ids are not arbitrary. `SportArtLibrary` picks a photo by
-    // walking the id's bytes, so these were chosen to land on different photos
-    // within each sport: two volleyball exercises that wear the same picture
-    // would defeat the point of adding the second one.
     static let volleyTeamID = UUID(uuidString: "D3B00000-0000-4000-8000-000000000004")!
     static let volleyOpenEventID = UUID(uuidString: "E3B00000-0000-4000-8000-000000000013")!
     static let volleyLeagueEventID = UUID(uuidString: "E3B00000-0000-4000-8000-000000000011")!
@@ -136,8 +131,10 @@ enum HomeDebugMemberFixture {
 
     static let basketTeam = FeedTeam(
         id: basketTeamID,
-        name: "سلة الأربعاء",
-        symbol: "figure.basketball",
+        name: "كورة الأربعاء",
+        // Its tryout is about player cards, which only football and
+        // volleyball have, so the group plays football here.
+        symbol: "figure.soccer",
         color: .red,
         avatarData: nil,
         memberCount: 12,
@@ -150,6 +147,7 @@ enum HomeDebugMemberFixture {
         // SF Symbols has no padel figure; `Sport` stands pickleball in for it,
         // and `Sport.key` maps that symbol to the `padel` art folder.
         symbol: "figure.pickleball",
+        sport: "padel",
         color: .yellow,
         avatarData: nil,
         memberCount: 8,
@@ -398,7 +396,7 @@ enum HomeDebugMemberFixture {
     static func basketPastOccurrence(referenceDate: Date = .now) -> FeedOccurrence {
         playedOccurrence(
             id: basketPastEventID,
-            title: "سلة، الجولة الثانية",
+            title: "كورة، الجولة الثانية",
             locationName: "صالة الروابي",
             daysAgo: 10,
             price: 20,
