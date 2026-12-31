@@ -107,7 +107,8 @@ struct MatchAwardFlowView: View {
                     }
                 }
                 #endif
-                // The walkout carries its own replay; a second circular arrow there reads as the same button.
+                // Once there is a winner this is where the walkout puts its
+                // replay. Two circular arrows would read as the same button.
                 if model.award?.winner == nil {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("تحديث", systemImage: "arrow.clockwise") { Task { await model.load() } }
@@ -118,9 +119,6 @@ struct MatchAwardFlowView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
             .containerBackground(.clear, for: .navigation)
-            // This bar is always shown, so only the flag is needed: the
-            // walkout hands its floating control to it on iPhone Duo.
-            .modifier(PublishesVerticalBar())
             // A bar, not an inset: the list of players then fades out under
             // it, where their names used to run through its small print.
             .safeAreaBar(edge: .bottom, spacing: 0) {
@@ -689,27 +687,4 @@ struct MatchAwardFlowView: View {
 private struct WinnerCard {
     let stats: MatchAwardPlayerStats
     let portrait: UIImage?
-}
-
-/// Publishes `hasVerticalBar` inside a navigation stack whose bar is already
-/// visible, without touching that bar the way `verticalBarAware()` does.
-private struct PublishesVerticalBar: ViewModifier {
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if #available(iOS 27.1, *) {
-            content.modifier(SystemEdge())
-        } else {
-            content
-        }
-    }
-
-    @available(iOS 27.1, *)
-    private struct SystemEdge: ViewModifier {
-        /// Nil wherever the system never uses a vertical bar.
-        @Environment(\.toolbarVerticalEdge) private var edge
-
-        func body(content: Content) -> some View {
-            content.environment(\.hasVerticalBar, edge != nil)
-        }
-    }
 }

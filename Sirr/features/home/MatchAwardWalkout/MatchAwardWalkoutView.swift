@@ -88,7 +88,6 @@ private struct WalkoutPlayback: View {
     let onMoment: (WalkoutMoment) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.hasVerticalBar) private var hasVerticalBar
     @Environment(\.scenePhase) private var scenePhase
     @State private var start = Date.distantFuture
     @State private var run = 0
@@ -151,23 +150,11 @@ private struct WalkoutPlayback: View {
         }
         .onDisappear { tilt.stop() }
         .turnsPhoneInSimulator(tilt)
-        .overlay(alignment: .topTrailing) {
-            if showsReplay, !hasVerticalBar {
-                replayButton
-                    .font(TamrinFont.font(size: 14, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.7))
-                    .buttonStyle(.glass)
-                    .padding(.trailing, 20)
-                    .padding(.top, 8)
-                    .environment(\.layoutDirection, .tamrin)
-                    .transition(.opacity)
-            }
-        }
-        // On iPhone Duo's cover screen the floating control would sit under
-        // the camera, so it moves to the flow's toolbar and the system places
-        // it in its vertical bar.
+        // In the page's own bar, across from the way out. The system then
+        // keeps it on their line and at their size, and on iPhone Duo's cover
+        // screen moves it with them, clear of the camera.
         .toolbar {
-            if showsReplay, hasVerticalBar {
+            if showsReplay {
                 ToolbarItem(placement: .primaryAction) { replayButton }
             }
         }
@@ -262,6 +249,7 @@ private struct WalkoutPlayback: View {
     private var replayButton: some View {
         Button("إعادة", systemImage: "arrow.counterclockwise") { replay() }
             .labelStyle(.iconOnly)
+            .tint(.white)
             .accessibilityLabel("إعادة العرض")
     }
 
