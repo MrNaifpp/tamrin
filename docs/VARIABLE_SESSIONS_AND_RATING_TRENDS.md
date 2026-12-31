@@ -68,8 +68,6 @@ Validation for this revision: Debug and Release iOS simulator builds pass, as do
 
 Simulator inspection verified the four-date carousel, date-by-date changes in artwork/time/venue/roster, expansion and return through accessibility actions, the owner composer opening with the correct workspace, the prominent white empty-state button, and the member empty state without creation controls. The CUA pointer/drag interface returned `noWindowsAvailable`; native touch swipes and a complete composer submission were not visually exercised. Date creation and per-date roster preservation were verified by the store integration checks.
 
-Three additional padel backgrounds are bundled under `SportArt/padel/`. Their generation prompts and exact file names are documented in [SCHEDULE_ARTWORK.md](SCHEDULE_ARTWORK.md). No remote database migration or deployment is required for this presentation change.
-
 ### Motion and page edges follow-up — 2026-09-21
 
 The horizontal pager now keeps the same slot widths, gaps, margins and viewport during expansion. Only the selected page grows beyond its slot, preventing RTL scroll snapping from moving it sideways. Selection is held during the transition, which uses a 0.34-second smooth animation without bounce. Returning to the browser resets the detail's vertical scroll without a competing animation.
