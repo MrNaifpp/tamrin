@@ -326,6 +326,7 @@ private struct AnnouncementAwardArt: View {
     @Environment(\.displayScale) private var displayScale
     @State private var art: AwardRevealArt?
     @State private var start = Date()
+    @State private var tilt = PhoneTilt()
 
     /// The wait in the dark is the walkout's to build up to. Here it is cut
     /// short: the light is already on its way when the page opens.
@@ -350,7 +351,7 @@ private struct AnnouncementAwardArt: View {
                 TimelineView(.animation(minimumInterval: 1 / 60, paused: reduceMotion)) { timeline in
                     AwardRevealStage(art: art,
                                      time: reduceMotion ? AwardReveal.rest : Self.lead + timeline.date.timeIntervalSince(start),
-                                     isStill: reduceMotion, dimsPage: false)
+                                     isStill: reduceMotion, tilt: tilt, dimsPage: false)
                 }
             }
         }
@@ -377,13 +378,23 @@ private struct AnnouncementAwardArt: View {
             guard !Task.isCancelled, let made else { return }
             let isFirst = art == nil
             art = made
-            guard isFirst, !reduceMotion else { return }
-            start = .now
-            // The one beat worth feeling: the light reaching him.
-            try? await Task.sleep(for: .seconds(AwardReveal.lit - Self.lead))
+            guard !reduceMotion else { return }
+            if isFirst {
+                start = .now
+                // The one beat worth feeling: the light reaching him.
+                try? await Task.sleep(for: .seconds(AwardReveal.lit - Self.lead))
+                guard !Task.isCancelled else { return }
+                Haptics.impact(.medium)
+            }
+            // It turns with the phone once it has landed, and again when he
+            // comes back to this page from the next.
+            let left = AwardReveal.landed - Self.lead - Date().timeIntervalSince(start)
+            if left > 0 { try? await Task.sleep(for: .seconds(left)) }
             guard !Task.isCancelled else { return }
-            Haptics.impact(.medium)
+            tilt.start()
         }
+        .onDisappear { tilt.stop() }
+        .turnsPhoneInSimulator(tilt)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(String(localized: "بطاقة رجل المباراة"))
     }

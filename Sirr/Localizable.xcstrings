@@ -622,6 +622,16 @@
         }
       }
     },
+    "إرسال التهنئة" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send Note"
+          }
+        }
+      }
+    },
     "إزالة %@ من المجموعة؟" : {
       "localizations" : {
         "en" : {
@@ -638,6 +648,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remove from group"
+          }
+        }
+      }
+    },
+    "اختر تفاعلك" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose Your Reaction"
           }
         }
       }
@@ -688,6 +708,66 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Type the smallest place you are from: your village, governorate or city. Your announcement starts there if you are Man of the Match."
+          }
+        }
+      }
+    },
+    "الأدوات" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Objects"
+          }
+        }
+      }
+    },
+    "الأشخاص" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "People"
+          }
+        }
+      }
+    },
+    "الأعلام" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flags"
+          }
+        }
+      }
+    },
+    "الأكثر استخدامًا" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frequently Used"
+          }
+        }
+      }
+    },
+    "الأكل والشرب" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Food & Drink"
+          }
+        }
+      }
+    },
+    "الإيموجي الجاهزة" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quick reactions"
           }
         }
       }
@@ -762,12 +842,52 @@
         }
       }
     },
+    "الحيوانات والطبيعة" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Animals & Nature"
+          }
+        }
+      }
+    },
     "الخطوة %@ من %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Step %1$@ of %2$@"
+          }
+        }
+      }
+    },
+    "الرموز" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Symbols"
+          }
+        }
+      }
+    },
+    "الرياضة والأنشطة" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activities"
+          }
+        }
+      }
+    },
+    "السفر والأماكن" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Travel & Places"
           }
         }
       }
@@ -818,6 +938,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The result comes out when voting ends."
+          }
+        }
+      }
+    },
+    "بارك له…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Congratulate him…"
           }
         }
       }
@@ -1122,6 +1252,26 @@
         }
       }
     },
+    "تفاعل بإيموجي" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "React with an Emoji"
+          }
+        }
+      }
+    },
+    "تفاعلك %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your reaction, %@"
+          }
+        }
+      }
+    },
     "تقدر تطلع من التطبيق، وبتلقى صورتك هنا لما ترجع." : {
       "localizations" : {
         "en" : {
@@ -1348,6 +1498,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The man of the match is out"
+          }
+        }
+      }
+    },
+    "عدّل تهنئتك…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit your note…"
           }
         }
       }
@@ -1738,6 +1898,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alerts those who haven't paid their split"
+          }
+        }
+      }
+    },
+    "يعرض كل الإيموجي" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows every emoji"
           }
         }
       }
@@ -3922,16 +4092,6 @@
         }
       }
     },
-    "اكتب له تهنئة" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Write Him a Note"
-          }
-        }
-      }
-    },
     "اكتب خاطرتك" : {
 
     },
@@ -5635,6 +5795,16 @@
     },
     "الهجوم" : {
 
+    },
+    "الوجوه" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smileys"
+          }
+        }
+      }
     },
     "الوعــي" : {
 
@@ -10166,16 +10336,6 @@
         }
       }
     },
-    "عدّل تهنئتك" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Edit Your Note"
-          }
-        }
-      }
-    },
     "عدل حسابك" : {
       "localizations" : {
         "en" : {
@@ -10713,16 +10873,6 @@
         }
       }
     },
-    "قل له كلمة" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Say something to him"
-          }
-        }
-      }
-    },
     "قلة العدد" : {
       "localizations" : {
         "en" : {
@@ -10862,6 +11012,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "All members are registered for the session."
+          }
+        }
+      }
+    },
+    "كل الإيموجي" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Emoji"
           }
         }
       }
@@ -11357,6 +11517,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Please update the app to get the latest features and improvements."
+          }
+        }
+      }
+    },
+    "لحذف تفاعلك اضغط %@ مرة ثانية" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap %@ again to remove your reaction"
           }
         }
       }

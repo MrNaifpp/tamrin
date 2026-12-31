@@ -264,10 +264,7 @@ struct LineupVerdictBar: View {
 
 struct LineupThoughtComposer: View {
     let existing: String?
-    var title = String(localized: "خاطرتك")
-    var placeholder = String(localized: "وش في بالك عن التشكيلة؟")
-    var deleteTitle = String(localized: "حذف خاطرتي")
-    var suggestions = [
+    private let suggestions = [
         String(localized: "فريقنا أقوى 😤"),
         String(localized: "جاهز 💪"),
         String(localized: "أبي أكون حارس 🧤"),
@@ -291,24 +288,13 @@ struct LineupThoughtComposer: View {
         _text = State(initialValue: existing ?? "")
     }
 
-    init(existing: String?, title: String, placeholder: String, deleteTitle: String,
-         suggestions: [String], onSave: @escaping @MainActor (String?) async -> String?) {
-        self.existing = existing
-        self.title = title
-        self.placeholder = placeholder
-        self.deleteTitle = deleteTitle
-        self.suggestions = suggestions
-        self.onSave = onSave
-        _text = State(initialValue: existing ?? "")
-    }
-
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 10) {
-                    TextField(placeholder, text: $text)
+                    TextField("وش في بالك عن التشكيلة؟", text: $text)
                         .font(TamrinFont.headline)
                         .focused($focused)
                         .submitLabel(.done)
@@ -327,8 +313,6 @@ struct LineupThoughtComposer: View {
                 .padding(.vertical, 15)
                 .background(TamrinTheme.card, in: .capsule)
 
-                // Only where the caller offers some: a cheer is his own words.
-                if !suggestions.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(suggestions, id: \.self) { suggestion in
@@ -347,13 +331,12 @@ struct LineupThoughtComposer: View {
                     }
                 }
                 .scrollClipDisabled()
-                }
 
                 if existing != nil {
                     Button(role: .destructive) {
                         save(nil)
                     } label: {
-                        Label(deleteTitle, systemImage: "trash")
+                        Label("حذف خاطرتي", systemImage: "trash")
                             .font(TamrinFont.font(size: 15, weight: .medium))
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
@@ -376,7 +359,7 @@ struct LineupThoughtComposer: View {
             .sheetContentHeight()
             .frame(maxHeight: .infinity, alignment: .top)
             .background(TamrinTheme.sheet)
-            .sheetTitle(title)
+            .sheetTitle(String(localized: "خاطرتك"))
             .toolbar {
                 // Open while it sends as well. A slow answer used to lock
                 // both ways out, and the app looked dead until it was quit.

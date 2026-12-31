@@ -21,6 +21,9 @@ final class MatchAwardModel {
     var isSaving = false
     var error: String?
     var confirmation: String?
+    /// What he has typed to the winner and not sent. Kept here: the field goes
+    /// while the reveal plays again, and what he wrote must not go with it.
+    var cheerDraft = ""
     private(set) var isDemo = false
     @ObservationIgnored private var revision = 0
 
@@ -117,8 +120,12 @@ final class MatchAwardModel {
         isSaving = true
         error = nil
         defer { isSaving = false }
+        let before = award
         do {
             if isDemo, var updated = award {
+                #if DEBUG
+                try Self.failDemoCheer()
+                #endif
                 var cheers = updated.cheers ?? []
                 cheers.removeAll { $0.userId == Self.demoSelfID }
                 if emoji != nil || note != nil {
@@ -131,12 +138,18 @@ final class MatchAwardModel {
                 updated.cheers = cheers
                 award = updated
             } else {
+                // On the page at once. The server's answer brings the rest.
+                if var shown = award {
+                    shown.myCheer = emoji == nil && note == nil ? nil : .init(emoji: emoji, note: note)
+                    award = shown
+                }
                 award = try await MatchAwardService.shared.cheer(eventID, emoji: emoji, note: note)
             }
             Haptics.selection()
             return nil
         } catch {
             isSaving = false
+            award = before
             // He left before the answer came. What the server made of it is
             // read again, and there is nobody to tell.
             if Task.isCancelled {
@@ -148,6 +161,9 @@ final class MatchAwardModel {
             return failure
         }
     }
+
+    /// Whose cheer in the list is mine.
+    var myID: UUID? { isDemo ? Self.demoSelfID : MatchAwardService.shared.currentUserID }
 
     private static let demoSelfID = UUID(uuidString: "D4B00000-0000-4000-8000-0000000000FF")!
 
@@ -253,7 +269,18 @@ final class MatchAwardModel {
         award = updated
     }
 
+    /// `-demoCheerFails 2`: the first two cheers do not get through.
+    private static var cheerFailuresLeft = UserDefaults.standard.integer(forKey: "demoCheerFails")
+
+    private static func failDemoCheer() throws {
+        guard cheerFailuresLeft > 0 else { return }
+        cheerFailuresLeft -= 1
+        throw URLError(.notConnectedToInternet)
+    }
+
     private static func demoCheers(excluding winnerID: UUID?) -> [MatchAwardCheer] {
+        // The page before anyone has said a word to him.
+        if ProcessInfo.processInfo.arguments.contains("-demoNoCheers") { return [] }
         let lines: [(String, String?, String?)] = [
             ("خالد مسلمي", "🐐", "استاهلها والله"),
             ("عماد العسيري", "🔥", nil),

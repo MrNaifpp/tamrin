@@ -11,15 +11,20 @@ struct PlayerCardView: View {
     /// card is the very card its player made. It used to be a second layout,
     /// with the picture larger and lower over a shorter panel, and a shoulder
     /// he had placed out of sight came out from behind it.
-    enum Finish {
+    enum Finish: Equatable {
         case standard
         /// Man of the match: green, over the engraved arrow
-        /// (Figma cSWIOqMrkJHwZpXXnrnJlM / 948:29684).
-        case award
+        /// (Figma cSWIOqMrkJHwZpXXnrnJlM / 948:29684). `glass` is what its
+        /// panel shows of the picture behind it, made from `awardGround`.
+        case award(glass: Image?)
+        /// Everything behind the award card's panel, and nothing in front.
+        case awardGround
         /// The award card before its light: only him and the panel in front
         /// of him, both nearly dark. It has no ground of its own, so the
         /// light behind him shows. Never seen outside the reveal.
         case unlit
+
+        var isAward: Bool { if case .award = self { true } else { false } }
     }
 
     let name: String
@@ -53,6 +58,8 @@ struct PlayerCardView: View {
     static let designSize = CGSize(width: 370.8218078613281, height: 509.8800048828125)
     static let aspectRatio = designSize.width / designSize.height
     static let cornerRadius: CGFloat = 46.352725982666
+    /// How far out of focus the panel's glass puts what is behind it.
+    static let glassBlur: CGFloat = 46.353
     private static let panelHeight: CGFloat = 208.5872802734375
     private static let panelTop: CGFloat = 301.29412841796875
 
@@ -78,7 +85,14 @@ struct PlayerCardView: View {
         .dynamicTypeSize(.large)
     }
 
+    @ViewBuilder
     private var card: some View {
+        // Square to its corners: the glass is made from it, and a corner cut
+        // out of it would be a hole in the glass.
+        if finish == .awardGround { backdrop.clipped() } else { finishedCard }
+    }
+
+    private var finishedCard: some View {
         ZStack(alignment: .topLeading) {
             backdrop
             header
@@ -89,14 +103,14 @@ struct PlayerCardView: View {
         .clipShape(.rect(cornerRadius: Self.cornerRadius, style: .continuous))
         .compositingGroup()
         // Figma's drop-shadow blur is a diameter; SwiftUI takes its radius.
-        .shadow(color: .black.opacity(finish == .award ? 0.25 : 0.05), radius: 69.529 / 2)
+        .shadow(color: .black.opacity(finish.isAward ? 0.25 : 0.05), radius: 69.529 / 2)
     }
 
     private var backdrop: some View {
         ZStack(alignment: .topLeading) {
             switch finish {
             case .standard: Color(white: 0.9599999785423279)
-            case .award: MatchAwardCardGround()
+            case .award, .awardGround: MatchAwardCardGround()
             case .unlit: Color.clear
             }
             if let portraitLayer {
@@ -206,12 +220,14 @@ struct PlayerCardView: View {
         ZStack(alignment: .topLeading) {
             // Blur the actual card backdrop. Unlike a system material, this
             // preserves the specified radius/tint and renders in ImageRenderer.
-            // On the award's thinner tint the blur has to be opaque: left to
-            // fade at the card's edges, it let the sharp picture through and
-            // the photo's own cut edge drew a line down the panel.
-            if finish != .unlit {
+            if case .award(let glass?) = finish {
+                glass
+                    .resizable()
+                    .frame(width: Self.designSize.width, height: Self.designSize.height)
+                    .offset(y: -Self.panelTop)
+            } else if finish != .unlit {
                 backdrop
-                    .blur(radius: 46.353, opaque: finish == .award)
+                    .blur(radius: Self.glassBlur)
                     .offset(y: -Self.panelTop)
             }
             panelTint
@@ -228,7 +244,7 @@ struct PlayerCardView: View {
         .clipShape(panelShape)
         .background {
             panelShape
-                .fill(finish == .award ? MatchAwardStage.green.opacity(0.4) : panelTint)
+                .fill(finish.isAward ? MatchAwardStage.green.opacity(0.4) : panelTint)
                 .shadow(color: .black.opacity(0.13), radius: 69.529 / 2, y: -9.271)
         }
     }
@@ -311,7 +327,7 @@ struct PlayerCardView: View {
     private var panelTint: Color {
         switch finish {
         case .standard: Color(white: 0.9895344972610474).opacity(0.8)
-        case .award: Color(red: 16 / 255, green: 145 / 255, blue: 59 / 255).opacity(0.4)
+        case .award, .awardGround: Color(red: 16 / 255, green: 145 / 255, blue: 59 / 255).opacity(0.4)
         case .unlit: Color(red: 0.62, green: 0.78, blue: 0.70)
         }
     }

@@ -46,7 +46,10 @@ struct MatchAwardCheer: Codable, Identifiable, Equatable {
     var updatedAt: Date?
     var id: UUID { userId }
 
+    /// The ready ones. Any other can be picked too, from the sheet that opens
+    /// on `offered`.
     static let emoji = ["👏", "🔥", "🐐", "💪", "😂", "❤️"]
+    static let offered = emoji + ["👑", "🏆", "🥇", "⭐", "💯", "🎯", "🚀", "🫡", "🤩", "😎", "🙌", "🎉"]
     static let maximumLength = 60
 }
 
@@ -131,6 +134,7 @@ struct MatchAwardTodo: Codable, Equatable, Identifiable {
 final class MatchAwardService {
     static let shared = MatchAwardService()
     private var client: SupabaseClient { SupabaseClientManager.shared.client }
+    var currentUserID: UUID? { client.auth.currentUser?.id }
 
     func get(_ eventID: UUID) async throws -> MatchAward {
         #if DEBUG

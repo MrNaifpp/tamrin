@@ -162,10 +162,10 @@ struct MatchAwardCardFace: View {
                        portraitRect: MatchAwardPortrait.placement(for: player, isDemo: isDemo),
                        lettering: lettering)
             .overlay {
-                if portrait == nil {
+                if portrait == nil, finish != .awardGround {
                     Image(systemName: "person.fill")
                         .resizable().scaledToFit()
-                        .foregroundStyle(finish == .award ? .white.opacity(0.2) : .black.opacity(0.08))
+                        .foregroundStyle(finish.isAward ? .white.opacity(0.2) : .black.opacity(0.08))
                         .padding(60).offset(y: -20).allowsHitTesting(false)
                 }
             }

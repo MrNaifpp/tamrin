@@ -11,6 +11,10 @@ struct MatchAwardFlowView: View {
     /// time a cheer arrives. A sheet that lost the view it was opened from
     /// stayed on screen and answered nothing.
     @State private var cheerSheet: MatchAwardCheerSheet?
+    /// He is writing to the winner, or choosing him a ready emoji. Either way
+    /// the page steps back for it, and a tap on the page ends it.
+    @State private var isWriting = false
+    @State private var isPicking = false
     @State private var focusedID: UUID?
     @State private var isChangingVote = false
     @Namespace private var cardTransition
@@ -54,7 +58,12 @@ struct MatchAwardFlowView: View {
                         Button("إعادة المحاولة") { Task { await model.load() } }
                     }
                 }
+                if isWriting || isPicking { veil }
             }
+            // The page stands where it is while he writes, and only the field
+            // comes up with the keyboard: the bar below is outside this.
+            .ignoresSafeArea(.keyboard)
+            .animation(.smooth(duration: 0.25), value: isWriting || isPicking)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("إغلاق", systemImage: "xmark") { dismiss() }.tint(.white)
@@ -117,15 +126,15 @@ struct MatchAwardFlowView: View {
             .safeAreaBar(edge: .bottom, spacing: 0) {
                 if let award = model.award { bottomAction(award) }
             }
-            // Nothing on this page is typed into. The keyboard belongs to the
-            // sheet over it, and the page used to climb with it all the same.
-            // Inside the stack: outside it, the stack's own page still moved.
-            .ignoresSafeArea(.keyboard)
         }
         .sheet(item: $cheerSheet) { sheet in
             switch sheet {
-            case .all: MatchAwardCheersList(cheers: model.award?.cheers ?? [])
-            case .write: MatchAwardCheerComposer(model: model)
+            case .all: MatchAwardCheersList(model: model)
+            case .emoji:
+                EmojiPickerSheet(title: String(localized: "اختر تفاعلك"), offered: MatchAwardCheer.offered,
+                                 selected: model.award?.myCheer?.emoji) { emoji in
+                    Task { await model.cheer(emoji: emoji, note: model.award?.myCheer?.note) }
+                }
             }
         }
         .preferredColorScheme(.dark)
@@ -240,6 +249,20 @@ struct MatchAwardFlowView: View {
         }
     }
 
+    /// Between the page and what he is doing over it.
+    private var veil: some View {
+        Color.black.opacity(isWriting ? 0.5 : 0.3)
+            .ignoresSafeArea()
+            .contentShape(.rect)
+            .onTapGesture {
+                isWriting = false
+                isPicking = false
+            }
+            .transition(.opacity)
+            .accessibilityLabel("إغلاق")
+            .accessibilityAddTraits(.isButton)
+    }
+
     private var playerBackdrop: some View {
         GeometryReader { proxy in
             ZStack {
@@ -284,7 +307,9 @@ struct MatchAwardFlowView: View {
                 MatchAwardWalkoutView(
                     player: winner, stats: winnerCard.stats, portrait: winnerCard.portrait,
                     isDemo: model.isDemo, startsRevealed: hasSeenWalkout(award),
-                    isCovered: cheerSheet != nil,
+                    // Nor under the keyboard: a scene drawn thirty times a
+                    // second is what used to hold up his typing.
+                    isCovered: cheerSheet != nil || isWriting,
                     onMoment: { moment in
                         // The cheers arrive with the landed card, so they
                         // leave while it plays again: the place's name is
@@ -632,7 +657,8 @@ struct MatchAwardFlowView: View {
                 }
             } else if award.winner != nil {
                 if walkout == .revealed {
-                    MatchAwardCheersView(award: award, model: model) { cheerSheet = $0 }
+                    MatchAwardCheersView(award: award, model: model, isWriting: $isWriting,
+                                         isPicking: $isPicking) { cheerSheet = $0 }
                         .padding(.horizontal, -4)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }

@@ -116,7 +116,7 @@ nonisolated enum AwardReveal {
 /// Everything the reveal moves, drawn once before it starts.
 ///
 /// The scene is asked for a frame sixty times a second, and it goes on for as
-/// long as the page is open because the card keeps its sway. It used to hold
+/// long as the page is open because the light keeps breathing. It used to hold
 /// the live card, so every frame set his name and his numbers again and
 /// blurred the card's panel, its glow and its shadow again; the phone was
 /// still doing it under the keyboard when someone tried to write to him.
@@ -149,9 +149,16 @@ struct AwardRevealArt {
             renderer.scale = scale
             return renderer.uiImage.map(Image.init(uiImage:))
         }
-        guard let card = picture(face(.award, 1)) else { return nil }
+        // Out of focus it has no detail to lose, so one pixel a point.
+        let ground = ImageRenderer(content: face(.awardGround, 0)
+            .frame(width: geometry.card.width, height: geometry.card.height))
+        let glass = ground.cgImage
+            .flatMap { MatchAwardCardGround.glass(from: $0, blur: PlayerCardView.glassBlur * geometry.card.width / PlayerCardView.designSize.width) }
+            .map { Image(decorative: $0, scale: 1) }
         await Task.yield()
-        guard let bare = picture(face(.award, 0)) else { return nil }
+        guard let card = picture(face(.award(glass: glass), 1)) else { return nil }
+        await Task.yield()
+        guard let bare = picture(face(.award(glass: glass), 0)) else { return nil }
         await Task.yield()
         guard let unlit = picture(face(.unlit, 0)) else { return nil }
         return await AwardRevealArt(geometry: geometry, light: light, card: card, bareCard: bare, unlit: unlit)
@@ -168,6 +175,8 @@ struct AwardRevealStage: View {
     let time: Double
     /// Reduce Motion: the card stands flat and the light holds still.
     var isStill = false
+    /// What turns the card once it has landed: the phone, in his hand.
+    var tilt: PhoneTilt?
     /// Whether the page behind goes down for it. A picture inside a page has
     /// no page of its own to dim.
     var dimsPage = true
@@ -192,13 +201,13 @@ struct AwardRevealStage: View {
             .frame(width: geometry.card.width, height: geometry.card.height, alignment: .topLeading)
             .opacity(AwardReveal.smooth(time / 0.5))
             .rotation3DEffect(.degrees(isStill ? 0 : AwardReveal.tilt(time)), axis: (x: 1, y: 0, z: 0), perspective: 0.5)
-            .modifier(AwardCardDrift(time: time - AwardReveal.landed, isStill: isStill))
+            .modifier(TurnsWithPhone(tilt: isStill ? nil : tilt))
             .scaleEffect(scale)
             .position(x: geometry.card.midX, y: geometry.card.midY)
         }
         .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
-        // The card has a hand and its pose has a side, in Arabic and in
-        // English alike.
+        // The card has a hand, and it turns the way the phone does, in Arabic
+        // and in English alike.
         .environment(\.layoutDirection, .leftToRight)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -330,54 +339,5 @@ private struct AwardArrowOfLight: View {
         .frame(width: arrow.width * unit, height: arrow.height * unit)
         .opacity(presence)
         .offset(x: arrow.minX * unit, y: arrow.minY * unit)
-    }
-}
-
-// MARK: - The pose
-
-/// How the landed card carries itself: it settles into a lean with its
-/// top-left corner falling away, then sways around that lean in a slow circle,
-/// so each corner in turn dips away from the viewer: top left, top right,
-/// bottom right, bottom left. Small enough that it is felt more than seen.
-struct AwardCardDrift: ViewModifier {
-    struct Pose {
-        /// Degrees about the vertical axis at rest. Negative turns the
-        /// screen-left edge away from the viewer.
-        var yaw = -7.0
-        /// Degrees about the horizontal axis at rest. Positive tips the top
-        /// edge away. With `yaw`, the top-left corner leads.
-        var pitch = 3.0
-        /// Degrees of the circle around the rest pose.
-        var sway = 3.2
-        /// Seconds for one turn of the circle.
-        var period = 9.0
-        var perspective: CGFloat = 0.6
-        /// Seconds the card takes to ease into the pose once it has landed.
-        var settle = 1.4
-    }
-
-    /// Seconds since the card landed; negative before it has.
-    let time: Double
-    /// Reduce Motion keeps the card flat and still.
-    var isStill = false
-    var pose = Pose()
-
-    func body(content: Content) -> some View {
-        let progress: Double = isStill ? 0 : min(1, max(0, time / pose.settle))
-        let settled = progress * progress * (3 - 2 * progress)
-        // The circle starts from the rest pose as the pose itself does, so
-        // nothing jumps. A slower second wave keeps it from reading as a
-        // machine going round.
-        let phase = max(0, time) / pose.period * 2 * Double.pi
-        let wobble = sin(phase * 0.37) * 0.25 + 1
-        let yaw = settled * (pose.yaw + pose.sway * wobble * sin(phase))
-        let pitch = settled * (pose.pitch + pose.sway * wobble * (cos(phase) - 1))
-        // Small turns add like vectors, so the two make one rotation with
-        // one perspective instead of two stacked effects with one each.
-        let angle = hypot(yaw, pitch)
-        let axis: (x: CGFloat, y: CGFloat, z: CGFloat) = angle > 0
-            ? (x: CGFloat(pitch / angle), y: CGFloat(yaw / angle), z: 0)
-            : (x: 0, y: 1, z: 0)
-        content.rotation3DEffect(.degrees(angle), axis: axis, perspective: pose.perspective)
     }
 }

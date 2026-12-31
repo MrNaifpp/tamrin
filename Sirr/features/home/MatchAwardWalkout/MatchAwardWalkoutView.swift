@@ -98,6 +98,7 @@ private struct WalkoutPlayback: View {
     @State private var showsCredit = false
     /// When the clock was stopped under a sheet.
     @State private var heldAt: Date?
+    @State private var tilt = PhoneTilt()
     /// The sides the screen keeps for itself. On iPhone Duo's cover screen
     /// one of them holds the camera and the vertical bar, so the words keep
     /// clear of it while the artwork still fills the screen.
@@ -111,12 +112,15 @@ private struct WalkoutPlayback: View {
     /// The scene is one still picture: under Reduce Motion always, and once
     /// the card is down whenever there is nobody to see it move.
     private var isHeld: Bool { reduceMotion || (landed && (isCovered || scenePhase != .active)) }
+    /// The card is his to turn, once it is down and as long as he can see it.
+    private var turnsWithPhone: Bool { landed && !isHeld }
 
     var body: some View {
         ZStack {
             GeometryReader { proxy in
-                // Landed, the card only sways, and that slowly: half the
-                // frames show the same movement.
+                // Landed, only the light still moves, and that slowly: half
+                // the frames show the same movement. The card turns with the
+                // phone outside this clock, at its own pace.
                 TimelineView(.animation(minimumInterval: landed ? 1 / 30 : 1 / 60, paused: isHeld)) { context in
                     let t = reduceMotion ? line.rest : max(0, (heldAt ?? context.date).timeIntervalSince(start))
                     scene(t: t, size: proxy.size)
@@ -142,6 +146,11 @@ private struct WalkoutPlayback: View {
             EdgeInsets(top: 0, leading: $0.safeAreaInsets.leading, bottom: 0, trailing: $0.safeAreaInsets.trailing)
         } action: { sides = $0 }
         .onChange(of: isHeld) { _, held in hold(held) }
+        .onChange(of: turnsWithPhone, initial: true) { _, turns in
+            if turns { tilt.start() } else { tilt.stop() }
+        }
+        .onDisappear { tilt.stop() }
+        .turnsPhoneInSimulator(tilt)
         .overlay(alignment: .topTrailing) {
             if showsReplay, !hasVerticalBar {
                 replayButton
@@ -174,7 +183,7 @@ private struct WalkoutPlayback: View {
 
     // MARK: Playback
 
-    /// The card picks its sway up where it left it.
+    /// The light picks its breath up where it left it.
     private func hold(_ held: Bool) {
         if held {
             heldAt = .now
@@ -194,6 +203,7 @@ private struct WalkoutPlayback: View {
         }
         landed = false
         showsCredit = false
+        tilt.face()
         onMoment(.playing)
         #if DEBUG
         // `-walkoutFrom 8` opens that many seconds in. With nothing to skip
@@ -275,7 +285,7 @@ private struct WalkoutPlayback: View {
                 rating(t: t, size: size)
             }
             if t >= line.light {
-                AwardRevealStage(art: art, time: t - line.light, isStill: reduceMotion)
+                AwardRevealStage(art: art, time: t - line.light, isStill: reduceMotion, tilt: tilt)
             }
         }
         .frame(width: size.width, height: size.height)
@@ -411,14 +421,22 @@ private enum WalkoutLayout {
     /// The clear space between the card and the words under it.
     static let creditGap: CGFloat = 14
     /// What stands under the card, from the bottom of the screen's safe area
-    /// up: the three rows of cheers, then what he won in one line.
-    private static let footer: CGFloat = 252
+    /// up: the last cheer, the field to write one in, then what he won in one
+    /// line.
+    private static let footer: CGFloat = 190
+    /// The phone on its side: the last cheer stands beside the field, and the
+    /// light starts just over the card.
+    private static let shortFooter: CGFloat = 122, shortTop: CGFloat = 56
+    /// The card's width out of the screen's. What is left on each side is the
+    /// light's, and the room it needs to turn.
+    private static let across: CGFloat = 0.84
 
     static func geometry(in window: HostWindowMetrics) -> AwardLightGeometry {
         let size = window.size
-        let top = max(150, window.safeArea.top + 108)
-        let bottom = window.safeArea.bottom + footer
-        let height = max(200, min(size.height - top - bottom, size.width * 0.78 / PlayerCardView.aspectRatio))
+        let isShort = size.height < 500
+        let top = isShort ? window.safeArea.top + shortTop : max(150, window.safeArea.top + 108)
+        let bottom = window.safeArea.bottom + (isShort ? shortFooter : footer)
+        let height = max(isShort ? 160 : 200, min(size.height - top - bottom, size.width * across / PlayerCardView.aspectRatio))
         let width = height * PlayerCardView.aspectRatio
         // Room to spare goes under the card's middle and over it alike.
         let y = top + max(0, size.height - top - bottom - height) / 2

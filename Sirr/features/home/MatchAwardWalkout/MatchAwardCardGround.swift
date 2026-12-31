@@ -1,4 +1,5 @@
 import SwiftUI
+import CoreImage
 
 /// What lies behind the player on the man-of-the-match card: green falling to
 /// white, with the rising arrow engraved in it
@@ -20,6 +21,25 @@ struct MatchAwardCardGround: View {
                 .frame(width: Self.arrow.width, height: Self.arrow.height)
                 .offset(x: Self.arrow.minX, y: Self.arrow.minY)
         }
+    }
+
+    /// The ground and him in front of it, as the panel's glass shows them:
+    /// out of focus, and solid to the card's very edge.
+    ///
+    /// SwiftUI's blur has nothing past the card to average with. Left alone it
+    /// fades out there and the sharp picture comes through. Told to be opaque
+    /// it takes in black, and the panel stood dark from side to side where
+    /// the design has it pale. Here the card's own edge goes on past it, which
+    /// is how the design's background blur works.
+    nonisolated static func glass(from ground: CGImage, blur: CGFloat) -> CGImage? {
+        let picture = CIImage(cgImage: ground)
+        // The card is rarely a whole number of pixels, so its last row and
+        // column are partly clear. Those are not the edge that goes on.
+        let solid = picture.cropped(to: picture.extent.insetBy(dx: 1, dy: 1))
+        // No working space: the design mixes the colours as they are written.
+        let context = CIContext(options: [.workingColorSpace: NSNull(), .cacheIntermediates: false])
+        return context.createCGImage(solid.clampedToExtent().applyingGaussianBlur(sigma: blur),
+                                     from: picture.extent, format: .RGBA8, colorSpace: ground.colorSpace)
     }
 }
 

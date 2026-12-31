@@ -2,17 +2,33 @@ import SwiftUI
 
 /// What the cheers open over the page.
 enum MatchAwardCheerSheet: String, Identifiable {
-    case all, write
+    case all, emoji
     var id: Self { self }
 }
 
-/// Under the landed card: who has cheered (tap for the list), your own emoji,
-/// and the button to write to him. One cheer per person, WhatsApp-style:
-/// tapping your emoji again takes it back.
+/// Under the landed card: who has cheered (tap for the list), a field to write
+/// to him in, and an emoji beside it. One cheer per person: writing again
+/// changes what was written, and the same emoji again takes it back.
 struct MatchAwardCheersView: View {
     let award: MatchAward
-    let model: MatchAwardModel
+    @Bindable var model: MatchAwardModel
+    /// The keyboard is up. The page's, because it holds its scene still for
+    /// it and a tap anywhere else puts it away.
+    @Binding var isWriting: Bool
+    /// The ready emoji are up.
+    @Binding var isPicking: Bool
     let open: (MatchAwardCheerSheet) -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @FocusState private var isFocused: Bool
+    @State private var isSending = false
+
+    private static let rowHeight: CGFloat = 52
+
+    /// What he has already said to him.
+    private var sent: String? { award.myCheer?.note }
+    private var draft: String { model.cheerDraft.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private var cheers: [MatchAwardCheer] { award.cheers ?? [] }
     private var latestNote: MatchAwardCheer? { cheers.first { $0.note != nil } }
@@ -25,20 +41,160 @@ struct MatchAwardCheersView: View {
             .prefix(3).map(\.emoji)
     }
 
+    /// On its side the phone has room for one row under the card.
+    private var isShort: Bool { verticalSizeClass == .compact }
+    /// Its place is the ready emoji's while they are up, and over the keyboard
+    /// there is only room for what he is writing.
+    private var hidesSummary: Bool { isWriting || (isPicking && !isShort) }
+    /// Nothing over the field: nobody has cheered yet, or it is all one row.
+    private var isBare: Bool { isShort || (cheers.isEmpty && model.error == nil) }
+
     var body: some View {
-        VStack(spacing: 10) {
+        let layout = isShort ? AnyLayout(HStackLayout(alignment: .bottom, spacing: 10)) : AnyLayout(VStackLayout(spacing: 10))
+        layout {
             if let error = model.error {
                 failure(error)
-            } else if !cheers.isEmpty {
+            } else if !cheers.isEmpty, !(isShort && isWriting) {
                 summary
+                    .opacity(hidesSummary ? 0 : 1)
+                    .allowsHitTesting(!hidesSummary)
+                    .accessibilityHidden(hidesSummary)
             }
             if award.canCheer == true {
-                reactionBar
-                writeButton
+                HStack(alignment: .bottom, spacing: 8) {
+                    field
+                    ReactionButton(mine: award.myCheer?.emoji, ready: MatchAwardCheer.emoji, size: Self.rowHeight,
+                                   isPicking: $isPicking) { emoji in
+                        Task { await model.cheer(emoji: emoji, note: sent) }
+                    } onBrowse: {
+                        isFocused = false
+                        open(.emoji)
+                    }
+                    .disabled(model.isSaving)
+                }
             }
         }
+        .padding(.top, isBare ? ReactionButton.roomAbove : 0)
         .foregroundStyle(.white)
         .environment(\.layoutDirection, .tamrin)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: isPicking || isWriting)
+        .onChange(of: isFocused) { _, focused in
+            isWriting = focused
+            if focused {
+                isPicking = false
+                // What he wrote before is his to change, not to write again.
+                if draft.isEmpty, let sent { model.cheerDraft = sent }
+            } else if !isSending, draft == sent {
+                model.cheerDraft = ""
+            }
+        }
+        .onChange(of: isWriting) { _, writing in if !writing { isFocused = false } }
+        .onDisappear { isWriting = false; isPicking = false }
+    }
+
+    /// Where he writes. Nothing opens over the page for it: a tap, and he is
+    /// writing. What he has typed waits here if he leaves it. It grows with
+    /// his words, so he reads all of them before they go.
+    private var field: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            TextField("تهنئتك", text: $model.cheerDraft,
+                      prompt: Text(sent == nil ? "بارك له…" : "عدّل تهنئتك…").foregroundStyle(.white.opacity(0.62)),
+                      axis: .vertical)
+                .lineLimit(1...(isFocused ? 3 : 1))
+                .font(TamrinFont.body)
+                .multilineTextAlignment(.leading)
+                .tint(.white)
+                .focused($isFocused)
+                .submitLabel(.send)
+                .disabled(isSending)
+                .onChange(of: model.cheerDraft) { old, text in
+                    if text.contains(where: \.isNewline) {
+                        // In a field that grows, the key that sends arrives as
+                        // a new line. More than that was pasted.
+                        let isKey = text.count == old.count + 1
+                        model.cheerDraft = isKey ? old : text.split(whereSeparator: \.isNewline).joined(separator: " ")
+                        if isKey { send() }
+                    } else if text.count > MatchAwardCheer.maximumLength {
+                        model.cheerDraft = String(text.prefix(MatchAwardCheer.maximumLength))
+                    }
+                }
+                .accessibilityLabel("تهنئتك")
+                .padding(.leading, 20)
+                .padding(.vertical, 12)
+                .frame(minHeight: Self.rowHeight)
+                .overlay {
+                    // The words are one line high. The whole field answers.
+                    if !isFocused {
+                        Color.clear.contentShape(.rect)
+                            .onTapGesture { isFocused = true }
+                            .accessibilityHidden(true)
+                    }
+                }
+            if isFocused, MatchAwardCheer.maximumLength - model.cheerDraft.count <= 15 {
+                // Only near the end, where it is about to stop him.
+                Text((MatchAwardCheer.maximumLength - model.cheerDraft.count).tamrinNumber)
+                    .font(TamrinFont.font(size: 12, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(.white.opacity(0.6))
+                    .frame(height: Self.rowHeight)
+            }
+            fieldButton.frame(height: Self.rowHeight)
+        }
+        .padding(.trailing, 8)
+        .glassEffect(.regular, in: .rect(cornerRadius: Self.rowHeight / 2, style: .continuous))
+        .animation(.snappy(duration: 0.2), value: fieldAction)
+    }
+
+    private enum FieldAction { case none, send, delete, wait }
+
+    private var fieldAction: FieldAction {
+        if isSending { return .wait }
+        if draft.isEmpty { return isFocused && sent != nil ? .delete : .none }
+        return draft == sent ? .none : .send
+    }
+
+    @ViewBuilder
+    private var fieldButton: some View {
+        switch fieldAction {
+        case .none: EmptyView()
+        case .wait: ProgressView().tint(.white).frame(width: 36, height: 36)
+        case .send:
+            Button(action: send) {
+                Image(systemName: "arrow.up.circle.fill")
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(.black, .white)
+                    .font(.system(size: 34))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("إرسال التهنئة")
+            .transition(.scale(scale: 0.5).combined(with: .opacity))
+        case .delete:
+            // He emptied what he had sent: the way to take it back.
+            Button(action: send) {
+                Image(systemName: "trash.circle.fill")
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(.white, .red)
+                    .font(.system(size: 34))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("حذف تهنئتي")
+            .transition(.scale(scale: 0.5).combined(with: .opacity))
+        }
+    }
+
+    private func send() {
+        let note = draft
+        guard !isSending else { return }
+        // Nothing new to send: the key only puts the keyboard away.
+        guard note != (sent ?? "") else { isFocused = false; return }
+        isSending = true
+        isFocused = false
+        Task {
+            let failure = await model.cheer(emoji: award.myCheer?.emoji, note: note)
+            isSending = false
+            // What did not go out stays written, with why in the row above.
+            if failure == nil { model.cheerDraft = "" } else { Haptics.error() }
+        }
     }
 
     private var summary: some View {
@@ -55,7 +211,7 @@ struct MatchAwardCheersView: View {
                     if let latestNote, let note = latestNote.note {
                         Text(Self.line(from: latestNote.name, note)).lineLimit(1)
                     }
-                    Text("\(topEmoji.joined())  التهاني · \(cheers.count.tamrinNumber)")
+                    Text("\(Self.mark + topEmoji.joined())  التهاني · \(cheers.count.tamrinNumber)")
                         .font(TamrinFont.font(size: 12, weight: .regular))
                         .foregroundStyle(.white.opacity(0.55))
                 }
@@ -74,27 +230,13 @@ struct MatchAwardCheersView: View {
         .accessibilityHint("يعرض كل التهاني")
     }
 
-    /// The one thing left to do on this page, so it is the filled button the
-    /// app uses for that. A pencil at the end of the emoji was taken for a
-    /// seventh one. Once he has written, it steps back among the rows.
-    private var writeButton: some View {
-        let hasWritten = award.myCheer?.note != nil
-        return TamrinActionButton(
-            title: hasWritten ? String(localized: "عدّل تهنئتك") : String(localized: "اكتب له تهنئة"),
-            systemImage: "square.and.pencil",
-            prominent: !hasWritten,
-            tint: .white,
-            labelColor: hasWritten ? nil : .black
-        ) { open(.write) }
-            .disabled(model.isSaving)
-    }
+    /// Holds a line to the app's direction. Without it a name landed after the
+    /// words it introduces, and the most used emoji was read last.
+    private static let mark = LayoutDirection.tamrin == .rightToLeft ? "\u{200F}" : "\u{200E}"
 
     /// «خالد: استاهلها والله»: the name quiet, what he said in full, as in
     /// the list this opens.
     private static func line(from name: String, _ note: String) -> AttributedString {
-        // The mark holds the line to the app's direction. Without it the name
-        // landed after the words it introduces.
-        let mark = LayoutDirection.tamrin == .rightToLeft ? "\u{200F}" : "\u{200E}"
         var who = AttributedString(mark + (name.split(separator: " ").first.map(String.init) ?? name) + ": ")
         who.font = TamrinFont.font(size: 13, weight: .regular)
         who.foregroundColor = .white.opacity(0.6)
@@ -116,55 +258,15 @@ struct MatchAwardCheersView: View {
                 withAnimation(.smooth(duration: 0.25)) { model.error = nil }
             }
     }
-
-    private var reactionBar: some View {
-        HStack(spacing: 4) {
-            ForEach(MatchAwardCheer.emoji, id: \.self) { emoji in
-                let mine = award.myCheer?.emoji == emoji
-                Button {
-                    Task { await model.cheer(emoji: mine ? nil : emoji, note: award.myCheer?.note) }
-                } label: {
-                    Text(emoji)
-                        .font(.system(size: 24))
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(mine ? Color.white.opacity(0.18) : .clear, in: .circle)
-                        .scaleEffect(mine ? 1.1 : 1)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(emoji)
-                .accessibilityAddTraits(mine ? .isSelected : [])
-            }
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .glassEffect(.regular, in: .capsule)
-        .animation(.snappy(duration: 0.2), value: award.myCheer?.emoji)
-        .disabled(model.isSaving)
-    }
-}
-
-/// Writing to him. The sheet the lineup's thoughts are written in.
-struct MatchAwardCheerComposer: View {
-    let model: MatchAwardModel
-
-    var body: some View {
-        LineupThoughtComposer(
-            existing: model.award?.myCheer?.note,
-            title: String(localized: "تهنئتك"),
-            placeholder: String(localized: "قل له كلمة"),
-            deleteTitle: String(localized: "حذف تهنئتي"),
-            suggestions: []
-        ) { note in
-            await model.cheer(emoji: model.award?.myCheer?.emoji, note: note)
-        }
-    }
 }
 
 /// Every cheer: who, their emoji, and what they said. What was said is what
 /// the list is opened for, so it is the large line and the name the small one.
 struct MatchAwardCheersList: View {
-    let cheers: [MatchAwardCheer]
+    let model: MatchAwardModel
     @Environment(\.dismiss) private var dismiss
+
+    private var cheers: [MatchAwardCheer] { model.award?.cheers ?? [] }
 
     var body: some View {
         NavigationStack {
@@ -186,6 +288,13 @@ struct MatchAwardCheersList: View {
                         .padding(14)
                         .background(TamrinTheme.card, in: .rect(cornerRadius: 20, style: .continuous))
                         .accessibilityElement(children: .combine)
+                        .contextMenu {
+                            if cheer.userId == model.myID, model.award?.canCheer == true {
+                                Button("حذف تهنئتي", systemImage: "trash", role: .destructive) {
+                                    Task { await model.cheer(emoji: nil, note: nil) }
+                                }
+                            }
+                        }
                     }
                 }
                 .padding(.horizontal, 16)
