@@ -126,13 +126,16 @@ insert into public.workspace_members(workspace_id,user_id) values
 ('75000000-0000-0000-0001-000000000001','75000000-0000-0000-0000-000000000002');
 insert into public.events(id,workspace_id,creator_id,name,start_date,end_date,published_at)
 select ('75000000-0000-0000-0002-00000000000'||i)::uuid,'75000000-0000-0000-0001-000000000001','75000000-0000-0000-0000-000000000001',
-  'مباراة '||i,now()-interval '3 hours',now()-interval '2 hours',now()-interval '1 day' from generate_series(1,3) i;
+  'مباراة '||i,now()+interval '1 hour',now()+interval '2 hours',now()-interval '1 day' from generate_series(1,3) i;
 insert into public.event_participants(id,event_id,user_id,payment_status)
 select ('75000000-0000-0000-0003-0000000000'||i||'1')::uuid,('75000000-0000-0000-0002-00000000000'||i)::uuid,'75000000-0000-0000-0000-000000000001'::uuid,'confirmed' from generate_series(1,3) i
 union all
 select ('75000000-0000-0000-0003-0000000000'||i||'2')::uuid,('75000000-0000-0000-0002-00000000000'||i)::uuid,'75000000-0000-0000-0000-000000000002'::uuid,'confirmed' from generate_series(1,3) i;
 insert into public.event_participants(id,event_id,guest_name,added_by,payment_status)
 select ('75000000-0000-0000-0003-0000000000'||i||'3')::uuid,('75000000-0000-0000-0002-00000000000'||i)::uuid,'ضيف','75000000-0000-0000-0000-000000000001'::uuid,'confirmed' from generate_series(1,3) i;
+-- Seats are taken before the match; a finished one takes nobody.
+update public.events set start_date=now()-interval '3 hours',end_date=now()-interval '2 hours'
+  where workspace_id='75000000-0000-0000-0001-000000000001';
 insert into public.match_award_polls(event_id,opened_at,closes_at)
 select ('75000000-0000-0000-0002-00000000000'||i)::uuid,now()-interval '2 hours',now()-interval '1 minute' from generate_series(1,3) i;
 insert into public.match_award_candidates(event_id,participant_id,user_id,name,portrait_url,ordinal)
@@ -173,8 +176,25 @@ begin
   perform pg_temp.mvp_assert(not exists(select 1 from public.player_portrait_jobs where event_id=e1 and kind='award'), 'a win makes no award image job');
   perform pg_temp.mvp_auth(me);
   a := public.get_match_award(e1);
-  perform pg_temp.mvp_assert(a->>'status'='closed' and a->'winnerAwardImageURL'='null'::jsonb
+  perform pg_temp.mvp_assert(a->>'status'='closed' and not a ? 'winnerAwardImageURL'
     and a->>'winnerId'='75000000-0000-0000-0003-000000000011', 'carded winner shows at once, without an image');
+
+  -- His card is the one on his profile (20261231110000), not the copy taken
+  -- when he was nominated: one he placed again since then is the one shown.
+  perform pg_temp.mvp_assert(a->'players'->0->>'portraitURL'='https://x/card.png?v=1', 'the award shows his current card');
+  update public.users set player_card_url='https://x/card.png?v=2' where user_id=me;
+  a := public.get_match_award(e1);
+  perform pg_temp.mvp_assert(a->'players'->0->>'portraitURL'='https://x/card.png?v=2', 'a card placed again reaches the award');
+  update public.users set player_card_url=null where user_id=me;
+  a := public.get_match_award(e1);
+  perform pg_temp.mvp_assert(a->'players'->0->>'portraitURL'='https://x/card.png', 'a deleted card falls back to the nominated one');
+  update public.users set player_card_url='https://x/card.png?v=1' where user_id=me;
+
+  -- An award picture made before 1.10 is not handed out any more.
+  insert into public.player_portrait_jobs(user_id,kind,event_id,status,source_url,result_path)
+    values(me,'award',e1,'done','https://x/card.png','https://x/award.png');
+  a := public.get_match_award(e1);
+  perform pg_temp.mvp_assert(not a ? 'winnerAwardImageURL' and a->>'status'='closed', 'an old generated picture stays out of the answer');
 
   -- A guest winner shows at once too.
   perform pg_temp.mvp_auth(null);
@@ -183,7 +203,7 @@ begin
   perform pg_temp.mvp_auth(me);
   a := public.get_match_award(e3);
   perform pg_temp.mvp_assert(a->>'status'='closed' and a->>'winnerId'='75000000-0000-0000-0003-000000000033'
-    and (a->>'totalVotes')::int=1 and a->'winnerAwardImageURL'='null'::jsonb, 'guest winner shows at once, with counts');
+    and (a->>'totalVotes')::int=1 and a->'players'->2->'portraitURL'='null'::jsonb, 'guest winner shows at once, with counts');
   perform pg_temp.mvp_auth(null);
 end $$;
 

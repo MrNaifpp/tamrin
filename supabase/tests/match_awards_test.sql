@@ -18,12 +18,15 @@ insert into public.workspace_members(workspace_id,user_id)
 select '74000000-0000-0000-0001-000000000001',('74000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid from generate_series(1,4) i;
 update public.match_award_settings set enabled_at=now()-interval '1 day';
 insert into public.events(id,workspace_id,creator_id,name,start_date,end_date,published_at)
-values ('74000000-0000-0000-0002-000000000001','74000000-0000-0000-0001-000000000001','74000000-0000-0000-0000-000000000001','اختبار النجم',now()-interval '2 hours',now()-interval '6 minutes',now()-interval '1 day');
+values ('74000000-0000-0000-0002-000000000001','74000000-0000-0000-0001-000000000001','74000000-0000-0000-0000-000000000001','اختبار النجم',now()+interval '1 hour',now()+interval '2 hours',now()-interval '1 day');
 insert into public.event_participants(id,event_id,user_id,payment_status) values
 ('74000000-0000-0000-0003-000000000001','74000000-0000-0000-0002-000000000001','74000000-0000-0000-0000-000000000002','pending'),
 ('74000000-0000-0000-0003-000000000002','74000000-0000-0000-0002-000000000001','74000000-0000-0000-0000-000000000003','confirmed');
 insert into public.event_participants(id,event_id,guest_name,added_by,payment_status) values
 ('74000000-0000-0000-0003-000000000003','74000000-0000-0000-0002-000000000001','ضيف','74000000-0000-0000-0000-000000000002','pending');
+-- Seats are taken before the match; a finished one takes nobody.
+update public.events set start_date=now()-interval '2 hours',end_date=now()-interval '6 minutes'
+where id='74000000-0000-0000-0002-000000000001';
 
 do $$
 declare
@@ -33,6 +36,8 @@ declare
  p1 uuid := '74000000-0000-0000-0003-000000000001';
  p2 uuid := '74000000-0000-0000-0003-000000000002';
  p3 uuid := '74000000-0000-0000-0003-000000000003';
+ -- p2's seat. The tie below goes to him.
+ winner uuid := '74000000-0000-0000-0000-000000000003';
  a jsonb;
 begin
  perform pg_temp.mvp_auth(owner);
@@ -88,16 +93,17 @@ begin
  perform pg_temp.mvp_assert((select winner_participant_id=p2 from public.match_award_polls where event_id=e),'the winner is stored when announced');
  perform public.enqueue_match_award_notifications();
  perform public.enqueue_match_award_notifications();
- perform pg_temp.mvp_assert((select count(*)=1 from public.push_outbox where event_id=e and type='match_award_won' and user_id=player),'the winner hears it once, personally');
- perform pg_temp.mvp_assert((select count(*)=1 from public.push_outbox where event_id=e and type='match_award_result'),'the other voter gets the result once');
+ perform pg_temp.mvp_assert((select count(*)=1 from public.push_outbox where event_id=e and type='match_award_won' and user_id=winner),'the winner hears it once, personally');
+ perform pg_temp.mvp_assert((select count(*)=1 from public.push_outbox where event_id=e and type='match_award_result' and user_id=player),'the other voter gets the result once');
  -- Cheers: one per person, emoji and note, a single push burst for the winner.
+ perform pg_temp.mvp_auth(player);
  perform pg_temp.mvp_denied(format('select public.cheer_match_award(%L,%L,null)',e,'🍕'));
  perform pg_temp.mvp_denied(format('select public.cheer_match_award(%L,null,%L)',e,repeat('ا',61)));
  a := public.cheer_match_award(e,'🐐','استاهلها');
  a := public.cheer_match_award(e,'🔥','استاهلها');
  perform pg_temp.mvp_assert(jsonb_array_length(a->'cheers')=1 and a->'myCheer'->>'emoji'='🔥','one cheer per person, changeable');
  perform pg_temp.mvp_assert((select count(*)=1 from public.push_outbox where event_id=e and type='match_award_cheered'),'a burst of cheers is one push');
- perform pg_temp.mvp_auth(player);
+ perform pg_temp.mvp_auth(winner);
  perform public.cheer_match_award(e,'❤️',null);
  perform pg_temp.mvp_assert((select count(*)=1 from public.push_outbox where event_id=e and type='match_award_cheered'),'cheering yourself sends nothing');
  a := public.cheer_match_award(e,null,null);

@@ -1,6 +1,7 @@
--- The four roster pushes 20261217100000 adds on top of Faris's PR #35:
--- member_declined by name (and who took the seat), seat_refilled, «اكتمل العدد»
--- again, and member_joined_workspace. Local stack only:
+-- The roster pushes 20261217100000 adds on top of Faris's PR #35:
+-- member_declined by name (and who took the seat), «اكتمل العدد» again, and
+-- member_joined_workspace. Its fourth, seat_refilled, went away with
+-- 20261231120000, which this suite also holds to. Local stack only:
 --   psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
 --     -v ON_ERROR_STOP=1 -f supabase/tests/missing_roster_pushes_test.sql
 --
@@ -69,6 +70,7 @@ declare
   v_result json;
   v_full int;
   v_mark int;
+  v_before int;
 begin
   perform pg_temp.set_auth(O);
   v_ws := (public.create_workspace('مجموعة الناقص')->>'id')::uuid;
@@ -111,6 +113,7 @@ begin
   -- ===================================================================
   -- 1 + 2. A withdraws and C comes in from the reserve list.
   -- ===================================================================
+  select count(*) into v_before from public.push_outbox where event_id = v_ev;
   perform pg_temp.set_auth(A);
   v_result := public.decline_event(v_ev, null, null);
 
@@ -124,22 +127,18 @@ begin
     raise exception 'FAIL: member_declined was %', row_to_json(v_row);
   end if;
 
-  -- The seated players hear the swap: B only. Not A (he left), not C (he
-  -- has waitlist_promoted), not the organizer (member_declined told him).
-  select * into v_row from public.push_outbox
-  where event_id = v_ev and type = 'seat_refilled';
-  if pg_temp.kind(v_ev, 'seat_refilled') <> 1
-     or v_row.user_id <> B
-     or v_row.actor_id is distinct from A
-     or v_row.subject_id is distinct from C then
-    raise exception 'FAIL: seat_refilled went out as % (% rows)',
-      row_to_json(v_row), pg_temp.kind(v_ev, 'seat_refilled');
-  end if;
   if pg_temp.pushes(v_ev, C, 'waitlist_promoted') <> 1 then
     raise exception 'FAIL: C was not told he was promoted';
   end if;
-  if pg_temp.kind(v_ev, 'seat_reopened') <> 0 then
-    raise exception 'FAIL: a seat the reserve list took was announced free';
+  -- And nobody else hears of the swap, B in his seat or D without one: the
+  -- withdrawal left two rows, the organizer's and C's.
+  if pg_temp.kind(v_ev, 'seat_refilled') <> 0
+     or pg_temp.kind(v_ev, 'seat_reopened') <> 0 then
+    raise exception 'FAIL: the group was told about a withdrawal';
+  end if;
+  if (select count(*) from public.push_outbox where event_id = v_ev) <> v_before + 2 then
+    raise exception 'FAIL: a withdrawal queued % rows, not two',
+      (select count(*) from public.push_outbox where event_id = v_ev) - v_before;
   end if;
 
   -- At commit: still full, so nothing re-arms and «اكتمل العدد» is not repeated.
@@ -153,6 +152,7 @@ begin
   -- ===================================================================
   -- 3. B withdraws with nobody waiting: the seat stays free.
   -- ===================================================================
+  select count(*) into v_before from public.push_outbox where event_id = v_ev;
   perform pg_temp.set_auth(B);
   v_result := public.decline_event(v_ev, null, null);
 
@@ -161,16 +161,14 @@ begin
   if v_row.id is null or v_row.subject_id is not null then
     raise exception 'FAIL: B''s member_declined was %', row_to_json(v_row);
   end if;
-  if pg_temp.kind(v_ev, 'seat_refilled') <> 1 then
-    raise exception 'FAIL: a seat left free sent seat_refilled';
-  end if;
-  -- Faris's push still goes out, reading the mark before it re-arms.
-  if pg_temp.pushes(v_ev, D, 'seat_reopened') <> 1 then
-    raise exception 'FAIL: seat_reopened stopped working';
-  end if;
 
   set constraints all immediate;
   set constraints all deferred;
+  -- The seat is free and the organizer alone knows, commit included.
+  if (select count(*) from public.push_outbox where event_id = v_ev) <> v_before + 1
+     or pg_temp.kind(v_ev, 'seat_reopened') <> 0 then
+    raise exception 'FAIL: a seat left free was announced to the group';
+  end if;
   select fill_notified_pct into v_mark from public.events where id = v_ev;
   if v_mark <> 75 then
     raise exception 'FAIL: a free seat left the mark at %', v_mark;
