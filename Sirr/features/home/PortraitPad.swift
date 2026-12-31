@@ -321,28 +321,21 @@ struct PortraitSizeControl: View {
     private var marks: some View {
         GeometryReader { geo in
             let gap = geo.size.width / CGFloat(Self.range.count)
-            HStack(spacing: 0) {
-                ForEach(Self.range, id: \.self) { mark in
-                    let near = max(0, 1 - Double(abs(mark - zoom)) / 4)
-                    Capsule()
-                        .fill(.white.opacity(mark == zoom ? 1 : mark < zoom ? 0.62 : 0.22))
-                        .frame(width: mark == zoom ? 4 : 3, height: 10 + 16 * near * near)
-                        .frame(width: gap, height: geo.size.height)
-                }
-            }
-            .animation(.snappy(duration: 0.18), value: zoom)
-            .contentShape(.rect)
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .updating($touching) { _, state, _ in state = true }
-                    .onChanged { touch in
-                        // Counted from the left; the marks start on the right
-                        // in Arabic.
-                        let place = Int((touch.location.x / gap).rounded(.down))
-                        set(direction == .rightToLeft ? Self.range.upperBound - place : Self.range.lowerBound + place)
-                    }
-            )
-            .onChange(of: touching) { _, now in if now { Haptics.prepareClicks() } }
+            PortraitSizeMarks(place: CGFloat(zoom), range: Self.range, gap: gap)
+                .animation(.snappy(duration: 0.18), value: zoom)
+                .frame(width: geo.size.width, height: geo.size.height)
+                .contentShape(.rect)
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .updating($touching) { _, state, _ in state = true }
+                        .onChanged { touch in
+                            // Counted from the left; the marks start on the right
+                            // in Arabic.
+                            let place = Int((touch.location.x / gap).rounded(.down))
+                            set(direction == .rightToLeft ? Self.range.upperBound - place : Self.range.lowerBound + place)
+                        }
+                )
+                .onChange(of: touching) { _, now in if now { Haptics.prepareClicks() } }
         }
         .frame(height: 44)
     }
@@ -352,5 +345,34 @@ struct PortraitSizeControl: View {
         guard value != zoom else { return }
         Haptics.click(intensity: value == 0 ? 1 : 0.5)
         zoom = value
+    }
+}
+
+/// The marks of the size, raised around one place.
+///
+/// A new size moves the place, and the chosen mark and the rise beside it are
+/// both read from where it is. So the mark stays in the middle of its rise on
+/// the way there too, instead of lighting up under the finger while the rise
+/// is still sinking where the finger came from.
+@Animatable
+private struct PortraitSizeMarks: View {
+    /// The chosen size, or somewhere on the way to it.
+    var place: CGFloat
+    @AnimatableIgnored let range: ClosedRange<Int>
+    @AnimatableIgnored let gap: CGFloat
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(range, id: \.self) { mark in
+                let past = place - CGFloat(mark)
+                let near = max(0, 1 - abs(past) / 4), chosen = max(0, 1 - abs(past))
+                // The marks up to the place are filled in, the rest are not.
+                let filled = 0.22 + 0.4 * min(max(past + 1, 0), 1)
+                Capsule()
+                    .fill(.white.opacity(filled + (1 - filled) * chosen))
+                    .frame(width: 3 + chosen, height: 10 + 16 * near * near)
+                    .frame(width: gap)
+            }
+        }
     }
 }

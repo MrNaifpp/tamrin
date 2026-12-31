@@ -529,9 +529,7 @@ struct RatingRuler: View {
     /// Only a hand on the ruler may change the number. A layout pass moves the
     /// scale too, and is put back on the number instead.
     @State private var phase: ScrollPhase = .idle
-    @State private var wave = RatingRulerWave()
-    /// The ticks only need drawing while something is still moving.
-    @State private var isLive = false
+    @State private var place = RatingRulerPlace()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(value: Binding<Int>, label: String, scale: Scale = .compact) {
@@ -541,6 +539,7 @@ struct RatingRuler: View {
     }
 
     private var band: RatingBand { RatingBand(value) }
+    private var isHeld: Bool { phase == .tracking || phase == .interacting }
 
     /// Where the scale stands for a number, and the number it stands on. The
     /// ends are padded by half the ruler, so the two are one multiplication
@@ -565,8 +564,6 @@ struct RatingRuler: View {
         var container: CGFloat
     }
 
-    private struct Activity: Equatable { let phase: ScrollPhase; let value: Int }
-
     /// Lets the scale come to rest only on a whole number.
     private struct WholeStops: ScrollTargetBehavior {
         func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
@@ -577,7 +574,9 @@ struct RatingRuler: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                RatingRulerTicks(wave: wave, scale: scale, unit: Self.unit, isLive: isLive)
+                RatingRulerTicks(place: place, scale: scale, unit: Self.unit,
+                                 spread: isHeld && !reduceMotion ? RatingRulerTicks.held : RatingRulerTicks.rest)
+                    .animation(.smooth(duration: 0.3), value: isHeld)
                     .allowsHitTesting(false)
 
                 // Only the hand's part of the ruler: it scrolls, stops on
@@ -618,10 +617,9 @@ struct RatingRuler: View {
             }
             .onScrollPhaseChange { _, newPhase, context in
                 phase = newPhase
-                wave.isHeld = newPhase == .tracking || newPhase == .interacting
-                if wave.isHeld {
-                    wave.isTouched = true
-                    wave.carriedUntil = nil
+                if newPhase == .tracking || newPhase == .interacting {
+                    place.isTouched = true
+                    place.carriedUntil = nil
                 }
                 // Let go between two stops: the rest of the way to the nearer.
                 if newPhase == .idle, abs(context.geometry.contentOffset.x - offset(for: value)) > 0.5 {
@@ -632,18 +630,18 @@ struct RatingRuler: View {
                 Standing(offset: geometry.contentOffset.x, content: geometry.contentSize.width,
                          container: geometry.containerSize.width)
             } action: { old, standing in
-                wave.needle = standing.offset / Self.unit
+                place.needle = standing.offset / Self.unit
                 // The sheet opening or turning, never the rater, and only a
                 // new size says so.
                 if phase == .idle, old.content != standing.content || old.container != standing.container {
-                    wave.isTouched = false
+                    place.isTouched = false
                     position.scrollTo(x: offset(for: value))
                     return
                 }
                 // Not touched since it was laid out, or on its way to a number
                 // it was sent to: the scale follows the number, not the
                 // number the scale.
-                guard wave.isTouched, (wave.carriedUntil ?? .distantPast) < .now else { return }
+                guard place.isTouched, (place.carriedUntil ?? .distantPast) < .now else { return }
                 // From here on it is the rater's hand, whatever the phase says.
                 // Phases come late or not at all when he catches the scale
                 // bouncing off its end, and a number that waited for them
@@ -653,20 +651,12 @@ struct RatingRuler: View {
             }
             .onChange(of: value) { _, newValue in
                 // Changed from outside: VoiceOver's own swipe, a new draft.
-                guard phase == .idle, stop(at: wave.needle * Self.unit) != newValue else { return }
+                guard phase == .idle, stop(at: place.needle * Self.unit) != newValue else { return }
                 carry(to: newValue)
             }
             .onAppear {
-                wave.isStill = reduceMotion
-                wave.needle = offset(for: value) / Self.unit
+                place.needle = offset(for: value) / Self.unit
                 position.scrollTo(x: offset(for: value))
-            }
-            .onChange(of: reduceMotion) { wave.isStill = reduceMotion }
-            .task(id: Activity(phase: phase, value: value)) {
-                isLive = true
-                guard phase == .idle else { return }
-                try? await Task.sleep(for: .seconds(1.4))
-                if !Task.isCancelled { isLive = false }
             }
         }
         .environment(\.layoutDirection, .leftToRight)
@@ -694,7 +684,7 @@ struct RatingRuler: View {
     /// Moves the scale to a number, and keeps the ticks it passes on the way
     /// from being read as the rater's.
     private func carry(to number: Int) {
-        wave.carriedUntil = .now.addingTimeInterval(0.4)
+        place.carriedUntil = .now.addingTimeInterval(0.4)
         withAnimation(.snappy(duration: 0.22)) { position.scrollTo(x: offset(for: number)) }
     }
 
@@ -706,103 +696,67 @@ struct RatingRuler: View {
 }
 
 /// The ticks, drawn together from where the scale stands.
+///
+/// How tall a tick is depends on how far it is from the needle and on nothing
+/// else, so the needle is the middle of the rise in every frame, however fast
+/// the scale goes by. The ticks lift and sink because they pass under it, not
+/// with a motion of their own: that arrived late, and a quick finger reached
+/// its number with the rise still standing twenty ticks behind.
+///
+/// Only the rise as a whole moves by itself. It opens a little under a finger,
+/// by the same amount on either side.
+@Animatable
 private struct RatingRulerTicks: View {
-    let wave: RatingRulerWave
-    let scale: RatingRuler.Scale
-    let unit: CGFloat
-    let isLive: Bool
+    @AnimatableIgnored let place: RatingRulerPlace
+    @AnimatableIgnored let scale: RatingRuler.Scale
+    @AnimatableIgnored let unit: CGFloat
+    /// What is left of the needle's height one tick away from it.
+    var spread: CGFloat
+
+    static let rest: CGFloat = 0.62, held: CGFloat = 0.69
+
+    /// Every tick is taller than the one before it by more than that one was,
+    /// up to the needle. Under 1, the exponent draws out the low end: the rise
+    /// begins some eight ticks away, and the ones beside the needle stay as
+    /// steep as they would be without it.
+    private func climb(_ away: CGFloat) -> CGFloat {
+        pow(spread, pow(abs(away), 0.85))
+    }
 
     var body: some View {
-        TimelineView(.animation(paused: !isLive)) { timeline in
-            Canvas { context, size in
-                wave.advance(to: timeline.date)
-                let middle = CGPoint(x: size.width / 2, y: size.height / 2)
-                let reach = Int((size.width / 2 / unit).rounded(.up)) + 1
-                let nearest = Int(wave.needle.rounded())
-                // Pulled past either end the scale is further out than its
-                // ticks go, and there may be none left to draw.
-                for tick in max(nearest - reach, 0)..<max(min(nearest + reach, 100) + 1, max(nearest - reach, 0)) {
-                    let climb = wave.climb[tick]
-                    let height = scale.shortTick + (scale.needle - scale.shortTick) * climb
-                    let width = 2.6 + 0.9 * min(climb, 1)
-                    let x = middle.x + (CGFloat(tick) - wave.needle) * unit
-                    let bar = CGRect(x: x - width / 2, y: middle.y - height / 2, width: width, height: height)
-                    context.fill(Path(roundedRect: bar, cornerRadius: width / 2),
-                                 with: .color(.primary.opacity(0.13 + 0.33 * min(climb, 1))))
-                }
+        let needle = place.needle
+        Canvas { context, size in
+            let middle = CGPoint(x: size.width / 2, y: size.height / 2)
+            let reach = Int((size.width / 2 / unit).rounded(.up)) + 1
+            let nearest = Int(needle.rounded())
+            // Pulled past either end the scale is further out than its ticks
+            // go, and there may be none left to draw.
+            let first = max(nearest - reach, 0)
+            for tick in first..<max(min(nearest + reach, 100) + 1, first) {
+                let away = CGFloat(tick) - needle
+                let climb = climb(away)
+                let height = scale.shortTick + (scale.needle - scale.shortTick) * climb
+                let width = 2.6 + 0.9 * climb
+                let bar = CGRect(x: middle.x + away * unit - width / 2, y: middle.y - height / 2,
+                                 width: width, height: height)
+                context.fill(Path(roundedRect: bar, cornerRadius: width / 2),
+                             with: .color(.primary.opacity(0.13 + 0.33 * climb)))
             }
         }
         .accessibilityHidden(true)
     }
 }
 
-/// How far each tick has climbed toward the needle's height, between frames.
-///
-/// Each step nearer the needle is taller than the last by the same ratio, so
-/// the rise is slow at first and steep at the end and the needle is where it
-/// arrives. The ticks do not jump to those heights, each floats there on its
-/// own spring: quick to lift as the needle comes and slow to sink behind it,
-/// so a moving scale leaves a wake and settles with a small give.
-///
-/// A class, so a finger on the ruler redraws the ticks alone.
-private final class RatingRulerWave {
+/// Where the scale stands. Apart from the ruler's own state, so a finger on it
+/// redraws the ticks alone.
+@Observable
+private final class RatingRulerPlace {
     /// The scale's place, in ticks from the left.
     var needle: CGFloat = 0
-    /// Under a finger the rise spreads to more of the ticks.
-    var isHeld = false
-    /// Reduce Motion: heights follow the scale and nothing trails.
-    var isStill = false
     /// A finger has been on it since it last changed size.
-    var isTouched = false
+    @ObservationIgnored var isTouched = false
     /// Until when the scale is moving by itself, to a number it was sent to.
-    var carriedUntil: Date?
-
-    private(set) var climb = [CGFloat](repeating: 0, count: 101)
-    private var speed = [CGFloat](repeating: 0, count: 101)
-    private var spread: CGFloat = RatingRulerWave.rest
-    private var last: Date?
-    /// Where the scale stood in the frame before.
-    private var passed: CGFloat = 0
-
-    /// What is left of the height one tick further out.
-    private static let rest: CGFloat = 0.62, held: CGFloat = 0.72
-
-    func advance(to date: Date) {
-        guard let last, !isStill else {
-            spread = Self.rest
-            for tick in climb.indices { climb[tick] = height(at: tick, from: needle); speed[tick] = 0 }
-            passed = needle
-            self.last = date
-            return
-        }
-        // A pause between frames is a pause in the motion, not a leap.
-        let dt = CGFloat(min(max(date.timeIntervalSince(last), 0), 1 / 30))
-        self.last = date
-        guard dt > 0 else { return }
-        spread += ((isHeld ? Self.held : Self.rest) - spread) * (1 - exp(-9 * dt))
-
-        // Short steps, and the needle walked through them: a stiff spring
-        // blows up on a long frame, and a fling that crosses three ticks in
-        // one would lift the one it landed on and leave the others lying.
-        let travel = needle - passed
-        let steps = min(max(1, Int((dt * 240).rounded(.up)), Int((abs(travel) * 2).rounded(.up))), 32)
-        let slice = dt / CGFloat(steps)
-        for step in 1...steps {
-            let place = passed + travel * CGFloat(step) / CGFloat(steps)
-            for tick in climb.indices {
-                let goal = height(at: tick, from: place)
-                let lifts = goal > climb[tick]
-                let pull: CGFloat = lifts ? 2600 : 150, drag: CGFloat = lifts ? 82 : 19
-                speed[tick] += ((goal - climb[tick]) * pull - speed[tick] * drag) * slice
-                climb[tick] = min(max(climb[tick] + speed[tick] * slice, 0), 1.06)
-            }
-        }
-        passed = needle
-    }
-
-    private func height(at tick: Int, from place: CGFloat) -> CGFloat {
-        pow(spread, abs(CGFloat(tick) - place))
-    }
+    @ObservationIgnored var carriedUntil: Date?
 }
 
 #Preview {
