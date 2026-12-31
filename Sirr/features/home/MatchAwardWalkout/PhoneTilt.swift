@@ -4,10 +4,10 @@ import SwiftUI
 /// How far something on the screen leans with the phone it is on.
 ///
 /// Turn the phone to the right and it leans to the right, tip the phone back
-/// and it leans back: a few degrees, and in its own time, like something with
-/// weight. A hand that only holds the phone does not move it. What counts is
-/// the turning, not how the phone is held: once the hand is still, whichever
-/// way that leaves it, it comes slowly back to facing him.
+/// and it leans back: a few degrees, and right behind the hand, so that it is
+/// plainly his to move. A hand that only holds the phone hardly stirs it. What
+/// counts is the turning, not how the phone is held: once the hand is still,
+/// whichever way that leaves it, it comes slowly back to facing him.
 ///
 /// An object of its own, so a turn redraws what turns and nothing else.
 @MainActor @Observable
@@ -34,22 +34,24 @@ final class PhoneTilt {
     @ObservationIgnored private var lastSample: TimeInterval?
     @ObservationIgnored private var isRunning = false
 
-    /// Its part of a turn. At one for one and over it swung about with every
-    /// move of the wrist, and that was all anyone saw of the card.
-    private static let share = 0.35
+    /// Its part of a turn. More than all of it, and it swung about with every
+    /// move of the wrist. A third of it, and it only showed once the phone was
+    /// turned too far to see the screen.
+    private static let share = 0.55
     /// As far as it leans, and it gets harder on the way there.
-    private static let limit = 5.0
-    /// Degrees of turning that are only a hand holding a phone, or someone
-    /// walking with it. They all but vanish, and a real turn gets through.
-    private static let quiet = 3.0
+    private static let limit = 5.5
+    /// Degrees of turning that are only a hand holding a phone. They all but
+    /// vanish, and a small turn he means gets through.
+    private static let quiet = 1.0
     /// Degrees past which more turning changes nothing, so that turning back
     /// is answered at once.
     private static let furthest = 30.0
     /// Seconds until most of a turn is forgotten.
     private static let memory = 4.0
-    /// How quickly it follows, per second. This is most of the way in a little
-    /// under a second: slow enough that a shake of the hand goes by unnoticed.
-    private static let pace = 4.5
+    /// How quickly it follows, per second. A tenth of a second behind the
+    /// hand: enough to give it some weight. At a third of a second nobody
+    /// could tell that it was their hand moving it.
+    private static let pace = 16.0
 
     func start() {
         guard !isRunning else { return }
