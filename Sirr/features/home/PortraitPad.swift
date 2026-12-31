@@ -322,7 +322,7 @@ struct PortraitSizeControl: View {
         GeometryReader { geo in
             let gap = geo.size.width / CGFloat(Self.range.count)
             PortraitSizeMarks(place: CGFloat(zoom), range: Self.range, gap: gap)
-                .animation(.snappy(duration: 0.18), value: zoom)
+                .animation(.spring(duration: 0.26, bounce: 0.24), value: zoom)
                 .frame(width: geo.size.width, height: geo.size.height)
                 .contentShape(.rect)
                 .gesture(
