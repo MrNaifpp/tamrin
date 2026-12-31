@@ -30,12 +30,15 @@ extension HomeDebugMemberFixture {
     enum PushPreview: String, CaseIterable {
         case memberWaitlisted = "member_waitlisted"
         case waitlistLeft = "waitlist_left"
-        case seatReopened = "seat_reopened"
         case workspaceJoinRequested = "workspace_join_requested"
         case workspaceJoinAccepted = "workspace_join_accepted"
-        case ratingMomentum = "rating_momentum"
-        case matchAwardRerate = "match_award_rerate"
-        case ratingReminder = "rating_reminder"
+        case eventInvited = "event_invited"
+        case eventFull = "event_full"
+        case matchAwardNominated = "match_award_nominated"
+        case matchAwardWaiting = "match_award_waiting"
+
+        /// Someone a vote is waiting for, as `push_outbox.details` lists him.
+        struct Missing { var name: String?; var card: Bool; var place: Bool }
 
         /// A COPY of supabase/functions/send-push/copy.ts, which stays the only
         /// place push wording lives. Change the text there first, then here,
@@ -46,7 +49,10 @@ extension HomeDebugMemberFixture {
         func wording(
             eventName: String,
             actorName: String? = nil,
-            groupName: String? = nil
+            groupName: String? = nil,
+            isSeated: Bool = false,
+            missing: [Missing] = [],
+            isMissingMyself: Bool = false
         ) -> (title: String, body: String) {
             let player = Self.name(actorName) ?? "لاعب"
             switch self {
@@ -54,8 +60,6 @@ extension HomeDebugMemberFixture {
                 return ("احتياط جديد 🕒", "\(player) سجّل احتياط في \(eventName)")
             case .waitlistLeft:
                 return ("اعتذار من الاحتياط", "\(player) اعتذر عن \(eventName)، وكان في الاحتياط.")
-            case .seatReopened:
-                return ("باقي مكان 🎟️", "لاعب اعتذر عن \(eventName)، وباقي مكان. الحق عليه.")
             case .workspaceJoinRequested:
                 let who = Self.name(actorName) ?? "لاعب جديد"
                 let group = Self.name(groupName).map { "لـ \($0)" } ?? "لمجموعتك"
@@ -63,16 +67,44 @@ extension HomeDebugMemberFixture {
             case .workspaceJoinAccepted:
                 let group = Self.name(groupName) ?? "المجموعة"
                 return ("حيّاك معنا 🎉", "قُبل طلبك في \(group). سجّل في التمرين الجاي.")
-            case .ratingMomentum:
-                let inGroup = Self.name(groupName).map { " في \($0)" } ?? ""
-                return ("\(player) عليه زخم تقييمات 🔥", "الشباب\(inGroup) قاعدين يقيّمونه اليوم. وش تقييمك أنت؟")
-            case .matchAwardRerate:
-                let inEvent = Self.name(eventName).map { " في \($0)" } ?? ""
-                return ("\(player) رجل المباراة 🏆", "بعد المستوى اللي قدّمه\(inEvent)، ودّك تغيّر تقييمه؟")
-            case .ratingReminder:
-                let inGroup = Self.name(groupName).map { " في \($0)" } ?? ""
-                return ("من زمان ما قيّمت ⭐", "ودّك تاخذ لفّة على الشباب\(inGroup)؟ تقييمك يفرق معهم.")
+            case .eventInvited:
+                return ("نزل التمرين \"\(eventName)\" ⚽", "الحق وسجّل.")
+            case .eventFull:
+                return ("اكتمل العدد 🎉", isSeated
+                    ? "مكانك محفوظ في \(eventName). نشوفك في الملعب 🏃‍♂️"
+                    : "امتلأت مقاعد \(eventName)")
+            case .matchAwardNominated:
+                let mine = missing.first
+                let todo = switch (mine?.card ?? true, mine?.place ?? true) {
+                case (true, false): "ادخل وسوّ بطاقتك"
+                case (false, true): "ادخل وحدّد منطقتك"
+                default: "ادخل وعبّ الناقص: بطاقتك ومنطقتك"
+                }
+                return ("أنت مرشّح لرجل المباراة 🏆",
+                        "رشّحك المشرف في \(eventName). \(todo). معك ربع ساعة قبل ما ينزل التصويت.")
+            case .matchAwardWaiting:
+                return Self.waiting(eventName, missing, isMissingMyself)
             }
+        }
+
+        /// `waitingCopy` in copy.ts.
+        private static func waiting(_ eventName: String, _ missing: [Missing],
+                                    _ myself: Bool) -> (title: String, body: String) {
+            let names = missing.map { name($0.name) ?? "لاعب" }.joined(separator: " و")
+            if myself {
+                return missing.isEmpty
+                    ? ("باقي بياناتك أنت ⏳",
+                       "أنت من مرشّحي \(eventName) وما كمّلت. ادخل وعبّ الناقص، التصويت ينزل بعد ٥ دقائق.")
+                    : ("أنت وغيرك ما كمّلتوا بياناتكم ⏳",
+                       "ما كمّلت بياناتك، ولا \(names). كمّلها وكلّم الباقي، تصويت \(eventName) ينزل بعد ٥ دقائق.")
+            }
+            guard missing.count == 1, let one = missing.first else {
+                return ("مرشّحين ما كمّلوا بياناتهم ⏳",
+                        "\(names.isEmpty ? "بعض المرشّحين" : names) ما كمّلوا. كلّمهم الآن، تصويت \(eventName) ينزل بعد ٥ دقائق حتى لو ما كمّلوا.")
+            }
+            let left = one.card && !one.place ? "باقي بطاقته" : one.place && !one.card ? "باقي منطقته" : "باقي بطاقته ومنطقته"
+            return ("\(names) ما كمّل بياناته ⏳",
+                    "\(left). كلّمه الآن، تصويت \(eventName) ينزل بعد ٥ دقائق حتى لو ما كمّل.")
         }
 
         /// Blank counts as missing, as `?.trim() ||` does in copy.ts.
@@ -99,10 +131,14 @@ extension HomeDebugMemberFixture {
             eventName: String = "",
             actorName: String? = nil,
             groupName: String? = nil,
+            isSeated: Bool = false,
+            missing: [Missing] = [],
+            isMissingMyself: Bool = false,
             after delay: TimeInterval = PushPreview.afterAction
         ) {
             guard HomeDebugMemberFixture.isEnabled, !PushPreview.isXcodePreview else { return }
-            let text = wording(eventName: eventName, actorName: actorName, groupName: groupName)
+            let text = wording(eventName: eventName, actorName: actorName, groupName: groupName,
+                               isSeated: isSeated, missing: missing, isMissingMyself: isMissingMyself)
             let kind = rawValue
             Task {
                 let center = UNUserNotificationCenter.current()

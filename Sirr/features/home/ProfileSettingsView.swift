@@ -17,12 +17,13 @@ struct ProfileSettingsView: View {
     /// system back button is already the way out.
     var isPushed: Bool = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var name = ""
     @State private var hometown: Hometown?
     @State private var showsHometownPicker = false
     @State private var position = ""
-    /// The sport whose positions are showing. Football's choice is `position`;
-    /// the others are drafts saved with the rest of the profile.
+    /// The sport whose card and positions are showing. Football's choice is
+    /// `position`; the others are drafts saved with the rest of the profile.
     @State private var sport: RatingSport = .football
     @State private var sportPositions: [RatingSport: String] = [:]
     @State private var photoItem: PhotosPickerItem?
@@ -33,7 +34,8 @@ struct ProfileSettingsView: View {
     @State private var avatarRemoved = false
     @State private var showPhotoPicker = false
     @State private var showsCardCreation = false
-    @State private var cardSummary: PlayerRatingSummary?
+    /// My rating in each sport on the profile, for the card of the one showing.
+    @State private var cardSummaries: [RatingSport: PlayerRatingSummary] = [:]
     @FocusState private var nameFocused: Bool
     /// The window the sheet is shown in: its width decides how many position
     /// tags fit on a row, and its height caps the sheet.
@@ -52,6 +54,25 @@ struct ProfileSettingsView: View {
             get: { sport == .football ? position : (sportPositions[sport] ?? "") },
             set: { if sport == .football { position = $0 } else { sportPositions[sport] = $0 } }
         )
+    }
+
+    /// The position on the card: the one picked here, saved or not. A position
+    /// typed by hand long ago is not among the choices, so it comes from the
+    /// profile until one of them replaces it.
+    private var cardPosition: String {
+        let picked = selectedPosition.wrappedValue
+        return picked.isEmpty ? feed.position(in: sport) ?? "" : picked
+    }
+
+    /// The server weighs the Overall for the saved position. While another is
+    /// being tried, the same six numbers are weighed for that one here.
+    private var cardOverall: Int {
+        guard let summary = cardSummaries[sport] else { return LineupStrength.neutral }
+        if cardPosition != summary.position, let average = summary.average,
+           let tried = PlayerPosition.exact(from: cardPosition) {
+            return average.overall(for: tried)
+        }
+        return summary.averageOverall ?? LineupStrength.neutral
     }
 
     private var trimmedName: String {
@@ -76,7 +97,7 @@ struct ProfileSettingsView: View {
         }
         .environment(\.layoutDirection, .tamrin)
         .fullScreenCover(isPresented: $showsCardCreation) {
-            PlayerCardPage(feed: feed)
+            PlayerCardPage(feed: feed, sport: sport)
                 .verticalBarHost()
                 .presentationBackground {
                     ZStack {
@@ -85,7 +106,14 @@ struct ProfileSettingsView: View {
                     }.environment(\.colorScheme, .dark)
                 }
         }
-        .task { cardSummary = try? await feed.myPlayerRating() }
+        .task(id: feed.profileSports) {
+            // All of them up front, so moving between sports never waits. The
+            // one the sheet opens on comes first.
+            let first = feed.currentRatingSport
+            for item in [first] + feed.profileSports.filter({ $0 != first }) where cardSummaries[item] == nil {
+                cardSummaries[item] = try? await feed.myPlayerRating(in: item)
+            }
+        }
         .photosPicker(isPresented: $showPhotoPicker, selection: $photoItem, matching: .images)
         .task(id: photoItem) {
             guard let photoItem, let data = await photoItem.loadAvatarData() else { return }
@@ -94,6 +122,7 @@ struct ProfileSettingsView: View {
             avatarRemoved = false
         }
         .onAppear {
+            sport = feed.currentRatingSport
             name = feed.profileName
             hometown = feed.hometown
             avatarData = feed.avatarData
@@ -137,13 +166,15 @@ struct ProfileSettingsView: View {
         VStack(spacing: 20) {
             PlayerCardThumbnail(
                 name: feed.profileName.isEmpty ? String(localized: "لاعب") : feed.profileName,
-                // The card shows the selected group's rating, so it wears that sport's position.
-                position: feed.position(in: feed.currentRatingSport) ?? "",
-                overall: cardSummary?.averageOverall ?? LineupStrength.neutral,
-                scores: cardSummary?.average ?? .neutral,
+                // Each sport has a card of its own, on the one portrait.
+                position: cardPosition,
+                overall: cardOverall,
+                scores: cardSummaries[sport]?.average ?? .neutral,
                 portrait: PlayerCardLibrary.shared.portrait(for: feed.currentUserID),
+                sportHint: sport,
                 create: { showsCardCreation = true }
             )
+            .animation(reduceMotion ? nil : .snappy(duration: 0.3), value: sport)
             nameField
             hometownField
             positionPicker
@@ -269,36 +300,42 @@ struct ProfileSettingsView: View {
                             .fill(TamrinTheme.secondary)
                             .overlay {
                                 Text(trimmedName.isEmpty ? "" : String(trimmedName.prefix(1)))
-                                    .font(TamrinFont.font(size: 30, weight: .bold))
+                                    .font(TamrinFont.font(size: 22, weight: .bold))
                                     .foregroundStyle(.primary)
                             }
                             .overlay {
                                 if trimmedName.isEmpty {
                                     Image(systemName: "person.fill")
-                                        .font(.system(size: 30, weight: .semibold))
+                                        .font(.system(size: 21, weight: .semibold))
                                         .foregroundStyle(.secondary)
                                 }
                             }
                     }
                 }
-                .frame(width: 88, height: 88)
+                // The name field's own height, so the two stand as one row.
+                .frame(width: 56, height: 56)
                 .clipShape(.circle)
 
                 Image(systemName: "camera.fill")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 30, height: 30)
+                    .frame(width: 22, height: 22)
                     .background(TamrinTheme.ink, in: .circle)
-                    .overlay(Circle().strokeBorder(TamrinTheme.page, lineWidth: 2))
+                    .padding(2)
+                    .background(TamrinTheme.sheet, in: .circle)
+                    .offset(x: 4, y: 4)
         }
+        .contentShape(.circle)
     }
 
+    /// The profile photo and the name together: what teammates see of him in
+    /// every list. The card above is a different picture, with its own editor.
     private var nameField: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("اسمك")
-                .font(TamrinFont.font(size: 13, weight: .medium))
-                .foregroundStyle(.secondary)
+        HStack(spacing: 12) {
+            avatarPicker
 
+            // Untitled: a name beside a face says what it is, and an empty
+            // field says it in its placeholder.
             TextField("الاسم", text: $name)
                 .font(TamrinFont.font(size: 18, weight: .bold))
                 .focused($nameFocused)
@@ -306,6 +343,7 @@ struct ProfileSettingsView: View {
                 .padding(.horizontal, 20)
                 .frame(height: 56)
                 .background(TamrinTheme.secondary, in: .capsule)
+                .accessibilityLabel("الاسم")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

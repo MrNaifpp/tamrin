@@ -295,7 +295,7 @@ struct ExerciseDetailsOverlayPage: View {
             }
         }
         .sheet(item: $memberInDetails) { member in
-            let player = rosterShape(of: member)
+            let player = feed.player(for: member)
             PlayerDetailsSheet(
                 member: player,
                 avatarImageData: member.id == feed.currentUserID ? feed.avatarData : nil,
@@ -720,17 +720,6 @@ struct ExerciseDetailsOverlayPage: View {
             guard let url = provider.url(for: destination) else { return }
             await UIApplication.shared.open(url)
         }
-    }
-
-    private func rosterShape(of member: FeedTeamMember) -> FeedMember {
-        FeedMember(
-            id: member.id,
-            name: member.displayName,
-            status: .registered,
-            userId: member.id,
-            avatarUrl: member.avatarUrl,
-            position: member.position
-        )
     }
 }
 

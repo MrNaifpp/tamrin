@@ -17,11 +17,16 @@ struct MatchAwardPlayer: Codable, Identifiable, Equatable {
     /// out; everyone else's comes without.
     var hometown: Hometown?
     var votes: Int?
-    /// Set on the winner only, from `MatchAward.winnerAwardImageURL`; never in the JSON.
-    var awardImageURL: String?
     /// Set on the winner only, from `MatchAward.winnerBoost`: what this award
     /// added to his card. The walkout counts up from the overall before it.
     var awardBoost: MatchAwardBoostResult?
+    /// What he has to finish before he can stand in a vote. Told to the
+    /// organizer alone, and only until the vote is out. Nil on a server that
+    /// does not hold votes back.
+    var needsCard: Bool?
+    var needsPlace: Bool?
+
+    var isMissingSomething: Bool { needsCard == true || needsPlace == true }
 
     /// The region he is filed under: the one stored with the nomination,
     /// else the one his hometown falls in.
@@ -46,8 +51,8 @@ struct MatchAwardCheer: Codable, Identifiable, Equatable {
 }
 
 struct MatchAward: Codable, Identifiable {
-    /// `announcing`: voting has closed but the result waits (up to three
-    /// minutes) for the winner's man-of-the-match image. Nothing is revealed yet.
+    /// `announcing`: voting has closed and the server has not announced the
+    /// winner yet. It does within a minute. Nothing is revealed before then.
     enum Status: String, Codable { case unavailable, nomination, open, announcing, closed }
     let eventId: UUID
     let title: String
@@ -62,8 +67,6 @@ struct MatchAward: Codable, Identifiable {
     var voterCount: Int?
     /// Decided on the server: most votes, and a tie goes to whoever got there first.
     var winnerId: UUID?
-    /// The winner's OpenAI goal-celebration portrait, once it's made.
-    var winnerAwardImageURL: String?
     /// What the award added to the winner's card, once the result is out.
     /// Nil for a guest, a winner nobody has rated, or an older server.
     var winnerBoost: MatchAwardBoostResult?
@@ -71,11 +74,26 @@ struct MatchAward: Codable, Identifiable {
     var cheers: [MatchAwardCheer]?
     var myCheer: MyCheer?
     struct MyCheer: Codable, Equatable { var emoji: String?; var note: String? }
+    /// The three are named and the vote waits for one of them to finish his
+    /// card or his place. The status is still `nomination`, `players` is the
+    /// three, and only the organizer is told.
+    var waiting: Waiting?
+    struct Waiting: Codable, Equatable {
+        /// When the organizer hears who has not finished.
+        var deadline: Date
+        /// When the vote goes out whoever is missing.
+        var opensAt: Date
+    }
+    /// I am one of the three. Told only while the vote waits; with no `todo`
+    /// it waits for the other two.
+    var isNominated: Bool?
+    /// What I am missing myself, while the vote waits for me.
+    var todo: Missing?
+    struct Missing: Codable, Equatable { var needsCard: Bool; var needsPlace: Bool }
     var id: UUID { eventId }
     var winner: MatchAwardPlayer? {
         guard status == .closed, let winnerId,
               var player = players.first(where: { $0.id == winnerId }) else { return nil }
-        player.awardImageURL = winnerAwardImageURL
         player.awardBoost = winnerBoost ?? player.awardBoost
         return player
     }
@@ -88,6 +106,25 @@ struct MatchAward: Codable, Identifiable {
         case .unavailable: return String(localized: "رجل المباراة")
         }
     }
+}
+
+/// A vote that is waiting for me: I am one of its three and my card or my
+/// place is missing.
+struct MatchAwardTodo: Codable, Equatable, Identifiable {
+    let eventId: UUID
+    let title: String
+    var needsCard: Bool
+    var needsPlace: Bool
+    /// The quarter of an hour I have. After it the organizer is told.
+    let deadline: Date
+    /// When the vote goes out without me.
+    let opensAt: Date
+    /// It already has. What I finish now still reaches the ballot, but nobody
+    /// is held up by me any more.
+    var isOpen: Bool
+    var id: UUID { eventId }
+
+    var needsNothing: Bool { !needsCard && !needsPlace }
 }
 
 @MainActor
@@ -106,13 +143,41 @@ final class MatchAwardService {
         let response = try await client.rpc("get_my_match_awards").execute()
         return try EventService.makePostgresDecoder().decode([MatchAward].self, from: response.data)
     }
+    /// The vote I am holding back, or nil. It throws when the answer did not
+    /// come, which is not the same thing: a flow already open stays open.
+    func todo() async throws -> MatchAwardTodo? {
+        #if DEBUG
+        if HomeDebugMemberFixture.isEnabled { return MatchAwardModel.scenarioModel.demoTodo() }
+        #endif
+        let client = client
+        do {
+            let data = try await within(seconds: 8) { try await client.rpc("my_match_award_todo").execute().data }
+            guard !data.isEmpty else { return nil }
+            return try EventService.makePostgresDecoder().decode(MatchAwardTodo?.self, from: data)
+        } catch let error as PostgrestError where error.code == "PGRST202" {
+            // A server that holds no vote back has none waiting for me.
+            return nil
+        }
+    }
     /// Each nominee's place comes from his own profile, filled in by the
     /// server when the candidates are written.
+    ///
+    /// `p_wait` holds the vote until the three have a card and a place. The
+    /// server only does it when asked, because a version of the app without
+    /// the nominee's flow would leave him no way to finish. A server that does
+    /// not know the word yet opens the vote at once, as it always did.
     func nominate(_ eventID: UUID, players: [UUID]) async throws -> MatchAward {
-        try await call("nominate_match_award", params: [
+        var params: [String: AnyJSON] = [
             "p_event_id": .string(eventID.uuidString),
             "p_participant_ids": .array(players.map { .string($0.uuidString) })
-        ])
+        ]
+        do {
+            params["p_wait"] = .bool(true)
+            return try await call("nominate_match_award", params: params)
+        } catch let error as PostgrestError where error.code == "PGRST202" {
+            params["p_wait"] = nil
+            return try await call("nominate_match_award", params: params)
+        }
     }
     func cheer(_ eventID: UUID, emoji: String?, note: String?) async throws -> MatchAward {
         try await call("cheer_match_award", params: [
@@ -127,7 +192,8 @@ final class MatchAwardService {
         ])
     }
     private func call(_ name: String, params: [String: AnyJSON]) async throws -> MatchAward {
-        let response = try await client.rpc(name, params: params).execute()
-        return try EventService.makePostgresDecoder().decode(MatchAward.self, from: response.data)
+        let client = client
+        let data = try await within(seconds: 15) { try await client.rpc(name, params: params).execute().data }
+        return try EventService.makePostgresDecoder().decode(MatchAward.self, from: data)
     }
 }

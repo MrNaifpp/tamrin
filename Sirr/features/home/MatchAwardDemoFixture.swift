@@ -6,7 +6,13 @@ extension HomeDebugMemberFixture {
     /// v2: a journey saved before players had hometowns decodes without
     /// them, and its walkout would skip the map with nothing to say why.
     /// v3: likewise for their borders, without which it lights the region.
-    static let matchAwardStateKey = "demo.matchAward.journey.v3"
+    /// v4: some of the players have no card or no place, and one of them is me.
+    static let matchAwardStateKey = "demo.matchAward.journey.v4"
+
+    /// My own seat in the demo's match, so I can be one of the three.
+    static let matchAwardSelfID = ownerPlayerID(at: 215)
+    /// Who I am, once the store has booted.
+    nonisolated(unsafe) static var matchAwardSelf = (id: memberFallbackID, name: "حساب التجربة", position: "وسط")
 
     /// Man-of-the-match bonuses the demo handed out this session, by player.
     /// The fixture's rating backend (`HomeStore.debugRatingSummary`) adds
@@ -32,15 +38,23 @@ extension HomeDebugMemberFixture {
         let names = ["لؤي الزهراني", "أحمد رشوان", "مراد الجهني", "خالد مسلمي",
                      "عبدالرحمن الخزيم", "عماد العسيري", "عبدالله الشثري", "مازن الدوسري",
                      "سلمان الحربي", "محمد القحطاني", "عمر العتيبي", "فهد الغامدي",
-                     "ناصر الشهري", "بدر السبيعي", "علي الدوسري", "يوسف الزهراني"]
+                     "ناصر الشهري", "بدر السبيعي", "علي الدوسري", matchAwardSelf.name]
         let positions = ["حارس", "دفاع", "وسط", "هجوم", "دفاع", "وسط", "وسط", "هجوم"]
         return names.enumerated().map { index, name in
             let id = ownerPlayerID(at: 200 + index)
-            return FeedMember(id: id, name: name, status: .registered, userId: id,
+            let isMe = id == matchAwardSelfID
+            return FeedMember(id: id, name: name, status: .registered, userId: isMe ? matchAwardSelf.id : id,
                               joinedAt: .now.addingTimeInterval(-86400),
-                              avatarUrl: DemoFaces.photo(at: index), position: positions[index % 8])
+                              avatarUrl: isMe ? nil : DemoFaces.photo(at: index),
+                              position: isMe ? matchAwardSelf.position : positions[index % 8])
         }
     }
+
+    /// Who in the demo's match has not finished his profile: خالد has no card,
+    /// عبدالرحمن no place, عماد neither. Everyone else has both, so naming the
+    /// first three opens the vote at once. What I am missing myself is read
+    /// from this phone when I am named.
+    static let matchAwardMissing: [Int: (card: Bool, place: Bool)] = [3: (true, false), 4: (false, true), 5: (true, true)]
 
     /// Where the demo players say they are from: a village, towns, a
     /// neighbourhood, across several regions, so the walkout lands somewhere new.
@@ -138,7 +152,13 @@ extension HomeDebugMemberFixture {
                              position: $0.position, avatarURL: $0.avatarUrl)
         }.enumerated().map { index, player in
             var player = player
-            player.hometown = demoHometowns[index % demoHometowns.count]
+            let missing = matchAwardMissing[index] ?? (player.id == matchAwardSelfID ? matchAwardSelfMissing : (false, false))
+            player.needsCard = missing.card
+            player.needsPlace = missing.place
+            if !missing.place {
+                player.hometown = player.id == matchAwardSelfID
+                    ? HomeStore.cachedHometown : demoHometowns[index % demoHometowns.count]
+            }
             return player
         })
     }

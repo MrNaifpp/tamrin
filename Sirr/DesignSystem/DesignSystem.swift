@@ -766,7 +766,7 @@ extension Date {
 }
 
 extension Double {
-    var cleanAmount: String { formatted(.number.precision(.fractionLength(0...2))) }
+    var cleanAmount: String { formatted(.number.locale(.tamrin).precision(.fractionLength(0...2))) }
 }
 
 // MARK: - Over the page

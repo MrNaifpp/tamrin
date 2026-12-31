@@ -65,6 +65,8 @@ struct DesignerHomeView: View {
     @State private var actionError: String?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Brings the nominee's flow up over everything when a vote waits for me.
+    private var nominee: MatchAwardNominee { .shared }
 
     init(appState: AppState, feed: HomeStore? = nil) {
         self.appState = appState
@@ -224,7 +226,8 @@ struct DesignerHomeView: View {
             attendees: feed.roster(for: occurrence)
                 .filter { $0.status != .waitlisted },
             currentUserID: feed.currentUserID,
-            art: art(for: occurrence)
+            art: art(for: occurrence),
+            joinRequestCount: feed.pendingJoinRequestCount(behind: occurrence)
         ) {
             Haptics.impact(.light)
             registrationEntryEventID = nil
@@ -350,14 +353,18 @@ struct DesignerHomeView: View {
             feed.onSelectWorkspace = { appState.currentWorkspaceId = $0 }
             feed.onLogout = { Task { await appState.authVM.logout() } }
             feed.onDeleteAccount = { try await appState.authVM.deleteAccount() }
+            // Asked while Home loads, so its answer is in by the time Home is.
+            async let nomination = nominee.ask()
             await feed.bootstrap(initialWorkspaceID: appState.currentWorkspaceId)
             booted = true
+            await nominee.start(with: nomination, feed: feed)
             // After the shelf is up, so it opens over Home rather than over a
             // loading screen — and only where there is a group to rate anyone
             // in, which is not the case on a fresh signup.
             // One announcement a launch, and rating first where both are new:
-            // the card's numbers come from it.
-            let intro: HomeLaunchIntro? = feed.teams.isEmpty ? nil
+            // the card's numbers come from it. None at all on a launch where
+            // a vote waits for me: that comes first, and it is the same card.
+            let intro: HomeLaunchIntro? = feed.teams.isEmpty || nominee.todo != nil ? nil
                 : !RatingOnboarding.hasSeen ? .rating
                 : !PlayerCardAnnouncement.hasSeen ? .playerCard : nil
             launchIntro = intro
@@ -367,11 +374,15 @@ struct DesignerHomeView: View {
         .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { now in
             scheduleClock = now
         }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            nominee.scenePhase = phase
+        }
         .onChange(of: scenePhase) { _, phase in
             // Returning from background: re-sync so changes made elsewhere
             // (new sessions, registrations) show up without a manual pull.
             if phase == .active, booted {
                 scheduleClock = .now
+                Task { await nominee.look() }
                 Task {
                     await feed.refresh()
                     if showsPast {
@@ -381,9 +392,17 @@ struct DesignerHomeView: View {
                 }
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .eventPushReceived)) { _ in
+            guard booted else { return }
+            Task { await feed.reloadExpectedJoinRequests() }
+            Task { await nominee.look() }
+        }
         .onReceive(appState.$deepLinkEventId.compactMap { $0 }) { eventID in
             guard booted else { return }
             Task { await openDeepLinkedEventIfNeeded(eventID) }
+            // The notification that says I am nominated opens the match like
+            // any other. The flow comes up over it.
+            Task { await nominee.look() }
         }
         .onReceive(appState.$currentWorkspaceId.compactMap { $0 }) { wsID in
             // Joining from an invite link happens outside the store — ContentView's
@@ -944,7 +963,7 @@ struct DesignerHomeView: View {
     }
 
     private var canPresentNotificationPrompt: Bool {
-        readyForNotifications && selected == nil && actionError == nil
+        readyForNotifications && nominee.todo == nil && selected == nil && actionError == nil
             && !showProfile && !showPlanDetails && !showCreateTeam && !showJoinTeam
             && !showQuickAdd && pendingQuickAddDestination == nil && declineOccurrence == nil
     }

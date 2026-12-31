@@ -6,9 +6,10 @@ import Foundation
 ///
 /// The fixture has one actor, so the tester receives what the organizer or the
 /// rest of the group would. The conditions repeat, in the fixture's terms, the
-/// ones in supabase/migrations/20261216110000_reserve_and_reopened_seat_pushes.sql
-/// and, for the ratings pushes (launch argument only), 20261216120000_rating_pushes.sql;
-/// those files decide who really hears what.
+/// ones in supabase/migrations/20261216110000_reserve_and_reopened_seat_pushes.sql,
+/// less the three that 20261231120000_member_pushes_removed.sql took away, and
+/// in 20261231140000_pushes_reach_who_they_concern.sql; those files decide who
+/// really hears what.
 extension HomeStore {
     private typealias PushPreview = HomeDebugMemberFixture.PushPreview
 
@@ -31,33 +32,30 @@ extension HomeStore {
         )
     }
 
-    /// Call before a local withdrawal rewrites the roster: afterwards nothing
-    /// says whether a seat or a reserve place was given up, or how full the
-    /// exercise was.
-    func previewWithdrawalPush(for occurrence: FeedOccurrence) {
-        // No seat and no reserve place is an invitation declined, which keeps
-        // the push it always had. The organizer cannot decline his own
-        // exercise on the server at all.
+    /// Call once a local registration, guests and all, has settled. The tap
+    /// that takes the last place tells everybody it is full, and tells whoever
+    /// has a place that it is kept, the one who tapped included. In a group the
+    /// tester runs he is the organizer, who hears of it another way.
+    func previewFullPush(for occurrence: FeedOccurrence) {
         guard !isOwner(of: occurrence),
-              let mine = myRegistration(for: occurrence)?.status else { return }
-        if mine == .waitlisted {
-            PushPreview.waitlistLeft.show(
-                eventID: occurrence.id,
-                eventName: occurrence.title,
-                actorName: myPreviewName
-            )
-            return
-        }
+              let mine = myRegistration(for: occurrence), mine.status != .waitlisted,
+              occurrence.capacity > 0,
+              registeredCount(for: occurrence) >= occurrence.capacity else { return }
+        PushPreview.eventFull.show(eventID: occurrence.id, eventName: occurrence.title, isSeated: true)
+    }
 
-        // «باقي مكان»: full while I still held my seat, and nobody waiting to
-        // be moved into it. A locked or started exercise sends no one after it.
-        let live = self.occurrence(withID: occurrence.id) ?? occurrence
-        let wasFull = live.capacity > 0 && registeredCount(for: live) >= live.capacity
-        guard wasFull,
-              waitlistCount(for: live) == 0,
-              !live.registrationLocked,
-              live.startAt > .now else { return }
-        PushPreview.seatReopened.show(eventID: live.id, eventName: live.title)
+    /// Call before a local withdrawal rewrites the roster: afterwards nothing
+    /// says a reserve place was given up. Giving up a seat has no preview: it
+    /// tells the organizer alone, with the push he always had. The organizer
+    /// cannot decline his own exercise on the server at all.
+    func previewWithdrawalPush(for occurrence: FeedOccurrence) {
+        guard !isOwner(of: occurrence),
+              myRegistration(for: occurrence)?.status == .waitlisted else { return }
+        PushPreview.waitlistLeft.show(
+            eventID: occurrence.id,
+            eventName: occurrence.title,
+            actorName: myPreviewName
+        )
     }
 
     /// `-demoPush <kind>`: one preview a few seconds after the fixture is up,
@@ -77,9 +75,6 @@ extension HomeStore {
                 actorName: previewTeammateName(in: HomeDebugMemberFixture.teamID),
                 after: delay
             )
-        case .seatReopened:
-            let event = occurrence(withID: HomeDebugMemberFixture.paidMemberEventID)
-            kind.show(eventID: event?.id, eventName: event?.title ?? "", after: delay)
         case .workspaceJoinRequested:
             // To the organizer of a group the tester runs, about whoever is
             // really waiting on it, so the banner and the list behind it agree.
@@ -101,41 +96,31 @@ extension HomeStore {
                 groupName: teams.first { $0.id == groupID }?.name,
                 after: delay
             )
-        case .ratingMomentum:
-            // To the group about a teammate three people just rated. On the
-            // server the tap lands on the last exercise the player held a seat
-            // in; here that is the rating tryout, whose roster has him on it.
-            let groupID = HomeDebugMemberFixture.teamID
-            let event = occurrence(withID: HomeDebugMemberFixture.eventID)
-            let player = event.flatMap { exercise in
-                roster(for: exercise).first { HomeDebugMemberFixture.isCardPlayer($0.id) }?.name
-            }
+        case .eventInvited:
+            // To the tester, about an exercise still waiting for him.
+            let event = previewExercise(holdingAPlace: false)
+            kind.show(eventID: event?.id, eventName: event?.title ?? "", after: delay)
+        case .eventFull:
+            // To the tester, about an exercise he has a place in.
+            let event = previewExercise(holdingAPlace: true)
+            kind.show(eventID: event?.id, eventName: event?.title ?? "", isSeated: true, after: delay)
+        case .matchAwardNominated:
+            // To me as one of the three. With `-demoNominee` the vote really
+            // waits for me, so the tap leads into the flow.
+            let mine = MatchAwardModel.scenarioModel.demoTodo()
             kind.show(
-                eventID: event?.id,
-                workspaceID: groupID,
-                eventName: event?.title ?? "",
-                actorName: player ?? previewTeammateName(in: groupID),
-                groupName: teams.first { $0.id == groupID }?.name,
+                eventID: HomeDebugMemberFixture.matchAwardEventID,
+                eventName: MatchAwardModel.scenarioModel.award?.title ?? "",
+                missing: mine.map { [.init(card: $0.needsCard, place: $0.needsPlace)] } ?? [],
                 after: delay
             )
-        case .matchAwardRerate:
-            // To the group about its man of the match, on the match itself.
-            let event = occurrence(withID: HomeDebugMemberFixture.matchAwardEventID)
+        case .matchAwardWaiting:
+            // To me as the organizer. The award page's «…» menu sends it with
+            // whoever is really missing.
             kind.show(
-                eventID: event?.id,
-                eventName: event?.title ?? "",
-                actorName: HomeDebugMemberFixture.matchAwardRoster().first?.name,
-                after: delay
-            )
-        case .ratingReminder:
-            // To the tester, about the group whose players he could rate.
-            let groupID = HomeDebugMemberFixture.teamID
-            let event = occurrence(withID: HomeDebugMemberFixture.eventID)
-            kind.show(
-                eventID: event?.id,
-                workspaceID: groupID,
-                eventName: event?.title ?? "",
-                groupName: teams.first { $0.id == groupID }?.name,
+                eventID: HomeDebugMemberFixture.matchAwardEventID,
+                eventName: MatchAwardModel.scenarioModel.award?.title ?? "",
+                missing: [.init(name: "خالد مسلمي", card: true, place: false)],
                 after: delay
             )
         }
@@ -147,6 +132,22 @@ extension HomeStore {
         scheduleOccurrences(for: teamID).first {
             $0.isPublished && !$0.isCancelled && !$0.isPast()
         }
+    }
+
+    /// The nearest exercise the tester has a place in, or has none in yet, in
+    /// a group somebody else runs: an organizer hears neither push. The nearest
+    /// of all when the fixture holds no such exercise, so the words always have
+    /// a name to carry.
+    private func previewExercise(holdingAPlace isSeated: Bool) -> FeedOccurrence? {
+        let upcoming = teams
+            .flatMap { scheduleOccurrences(for: $0.id) }
+            .filter { $0.isPublished && !$0.isCancelled && !$0.isPast() }
+            .sorted { $0.startAt < $1.startAt }
+        return upcoming.first {
+            let status = myRegistration(for: $0)?.status
+            return !isOwner(of: $0)
+                && (isSeated ? status != nil && status != .waitlisted : status == nil)
+        } ?? upcoming.first
     }
 
     /// Somebody in the group who is neither the tester nor its organizer.

@@ -22,6 +22,19 @@ enum Haptics {
         drumGenerator.prepare()
     }
 
+    /// One click of a control that is dragged across many stops. The same
+    /// kept generator as the drum roll: a new one per click arrives late and
+    /// soft once the finger moves quickly.
+    static func click(intensity: CGFloat) {
+        drumRollPulse(intensity: intensity)
+    }
+
+    /// Wakes the generator as the finger lands, so the first click is on time.
+    static func prepareClicks() {
+        guard isEnabled else { return }
+        drumGenerator.prepare()
+    }
+
     static func selection() {
         guard isEnabled else { return }
         UISelectionFeedbackGenerator().selectionChanged()

@@ -279,9 +279,11 @@ struct LineupThoughtComposer: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var text: String
-    @State private var isSaving = false
+    @State private var saving: Task<Void, Never>?
     @State private var errorMessage: String?
     @FocusState private var focused: Bool
+
+    private var isSaving: Bool { saving != nil }
 
     init(existing: String?, onSave: @escaping @MainActor (String?) async -> String?) {
         self.existing = existing
@@ -376,32 +378,38 @@ struct LineupThoughtComposer: View {
             .background(TamrinTheme.sheet)
             .sheetTitle(title)
             .toolbar {
+                // Open while it sends as well. A slow answer used to lock
+                // both ways out, and the app looked dead until it was quit.
                 ToolbarItem(placement: .cancellationAction) {
                     Button("إلغاء", role: .cancel) { dismiss() }
-                        .disabled(isSaving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("نشر") { save(trimmed) }
-                        .fontWeight(.semibold)
-                        .disabled(isSaving || trimmed.isEmpty || trimmed == existing)
+                    if isSaving {
+                        ProgressView()
+                    } else {
+                        Button("نشر") { save(trimmed) }
+                            .fontWeight(.semibold)
+                            .disabled(trimmed.isEmpty || trimmed == existing)
+                    }
                 }
             }
             .animation(.smooth(duration: 0.25), value: errorMessage)
         }
         .environment(\.layoutDirection, .tamrin)
         .fittedSheet(minHeight: 200, includesNavigationBar: true)
-        .interactiveDismissDisabled(isSaving)
         .onAppear { focused = true }
+        // Leaving calls off what has not been sent yet.
+        .onDisappear { saving?.cancel() }
     }
 
     private func save(_ value: String?) {
         guard !isSaving else { return }
         if let value, value.isEmpty { return }
-        isSaving = true
         errorMessage = nil
-        Task {
+        saving = Task {
             let failure = await onSave(value)
-            isSaving = false
+            guard !Task.isCancelled else { return }
+            saving = nil
             if let failure {
                 Haptics.error()
                 errorMessage = failure

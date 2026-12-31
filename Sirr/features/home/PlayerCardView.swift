@@ -2,14 +2,32 @@ import SwiftUI
 import UIKit
 import CoreText
 
-/// Shared by the profile, player details and image exports.
+/// Shared by the profile, player details, the man of the match and image exports.
 /// Figma cSWIOqMrkJHwZpXXnrnJlM / 506:16505, in its original canvas units.
 struct PlayerCardView: View {
+    /// What the card is finished in: its ground, its inks and the tint of its
+    /// panel, and nothing else. The portrait, the panel and every word stand
+    /// in the same place at the same size in both, so the man-of-the-match
+    /// card is the very card its player made. It used to be a second layout,
+    /// with the picture larger and lower over a shorter panel, and a shoulder
+    /// he had placed out of sight came out from behind it.
+    enum Finish {
+        case standard
+        /// Man of the match: green, over the engraved arrow
+        /// (Figma cSWIOqMrkJHwZpXXnrnJlM / 948:29684).
+        case award
+        /// The award card before its light: only him and the panel in front
+        /// of him, both nearly dark. It has no ground of its own, so the
+        /// light behind him shows. Never seen outside the reveal.
+        case unlit
+    }
+
     let name: String
     let position: String
     let overall: Int
     let scores: PlayerRatingScores
     var portrait: Image?
+    var finish: Finish = .standard
     var showsScores: Bool = true
     /// Draws the card as locked: a lock where the Overall sits and a quiet
     /// capsule in place of each of the six numbers. Only the player sheet sets
@@ -39,6 +57,14 @@ struct PlayerCardView: View {
     private static let panelTop: CGFloat = 301.29412841796875
 
     var body: some View {
+        if finish == .unlit {
+            artwork.colorMultiply(Color(red: 0.10, green: 0.155, blue: 0.12))
+        } else {
+            artwork
+        }
+    }
+
+    private var artwork: some View {
         GeometryReader { proxy in
             let scale = min(proxy.size.width / Self.designSize.width,
                             proxy.size.height / Self.designSize.height)
@@ -63,12 +89,16 @@ struct PlayerCardView: View {
         .clipShape(.rect(cornerRadius: Self.cornerRadius, style: .continuous))
         .compositingGroup()
         // Figma's drop-shadow blur is a diameter; SwiftUI takes its radius.
-        .shadow(color: .black.opacity(0.05), radius: 69.529 / 2)
+        .shadow(color: .black.opacity(finish == .award ? 0.25 : 0.05), radius: 69.529 / 2)
     }
 
     private var backdrop: some View {
         ZStack(alignment: .topLeading) {
-            Color(white: 0.9599999785423279)
+            switch finish {
+            case .standard: Color(white: 0.9599999785423279)
+            case .award: MatchAwardCardGround()
+            case .unlit: Color.clear
+            }
             if let portraitLayer {
                 // The maker has the portrait's place even before there is one.
                 portraitLayer(AnyView(portrait.map { placedPortrait($0) }))
@@ -106,7 +136,7 @@ struct PlayerCardView: View {
                 } else {
                     Text(showsScores && draft?.attribute == nil ? overall.tamrinNumber : "—")
                         .font(Self.font("IBMPlexSansArabic-Medium", size: 69.529))
-                        .foregroundStyle(Self.overallGold)
+                        .foregroundStyle(overallInk)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .frame(width: 84, height: 104, alignment: .trailing)
@@ -127,7 +157,7 @@ struct PlayerCardView: View {
                     ForEach(Array(nameLines.enumerated()), id: \.offset) { _, line in
                         Text(line)
                             .font(Self.nameFont)
-                            .foregroundStyle(.black.opacity(0.85))
+                            .foregroundStyle(ink.opacity(0.85))
                             .lineLimit(1)
                             .minimumScaleFactor(0.5)
                             .frame(maxWidth: .infinity, alignment: .trailing)
@@ -137,7 +167,7 @@ struct PlayerCardView: View {
                 .frame(height: 84, alignment: .top)
                 Text(displayPosition)
                     .font(Self.font("TheYearofHandicrafts-SemiBold", size: 23.176))
-                    .foregroundStyle(.black.opacity(0.5))
+                    .foregroundStyle(ink.opacity(0.5))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .frame(height: 42)
@@ -176,10 +206,15 @@ struct PlayerCardView: View {
         ZStack(alignment: .topLeading) {
             // Blur the actual card backdrop. Unlike a system material, this
             // preserves the specified radius/tint and renders in ImageRenderer.
-            backdrop
-                .blur(radius: 46.353)
-                .offset(y: -Self.panelTop)
-            Color(white: 0.9895344972610474).opacity(0.8)
+            // On the award's thinner tint the blur has to be opaque: left to
+            // fade at the card's edges, it let the sharp picture through and
+            // the photo's own cut edge drew a line down the panel.
+            if finish != .unlit {
+                backdrop
+                    .blur(radius: 46.353, opaque: finish == .award)
+                    .offset(y: -Self.panelTop)
+            }
+            panelTint
             HStack(alignment: .top, spacing: Self.columnSpacing) {
                 let columns = Self.statColumns(for: sport)
                 ForEach(columns.indices, id: \.self) { index in
@@ -193,7 +228,7 @@ struct PlayerCardView: View {
         .clipShape(panelShape)
         .background {
             panelShape
-                .fill(Color(white: 0.9895344972610474).opacity(0.8))
+                .fill(finish == .award ? MatchAwardStage.green.opacity(0.4) : panelTint)
                 .shadow(color: .black.opacity(0.13), radius: 69.529 / 2, y: -9.271)
         }
     }
@@ -239,11 +274,11 @@ struct PlayerCardView: View {
         // published, shared and exported keeps the artwork's ink.
         let ink: Color = draft != nil && visible
             ? RatingBand.cardColor(for: score)
-            : .black.opacity(0.75)
+            : self.ink.opacity(0.75)
         return VStack(spacing: Self.labelSpacing) {
             Text(Self.label(attribute))
                 .font(TamrinFont.font(size: 18.541, weight: .medium, brandAlternates: false))
-                .foregroundStyle(.black.opacity(0.4))
+                .foregroundStyle(self.ink.opacity(0.4))
                 .fixedSize()
                 .frame(height: Self.labelHeight)
             ZStack {
@@ -262,6 +297,23 @@ struct PlayerCardView: View {
             .frame(height: Self.numberHeight)
         }
         .opacity((draft?.attribute == nil || focused ? 1 : 0.48) * lettering)
+    }
+
+    // MARK: Finish
+
+    /// Everything written on the card, at one strength or another.
+    private var ink: Color { finish == .standard ? .black : .white }
+
+    private var overallInk: AnyShapeStyle {
+        finish == .standard ? AnyShapeStyle(Self.overallGold) : AnyShapeStyle(MatchAwardStage.paleGreen)
+    }
+
+    private var panelTint: Color {
+        switch finish {
+        case .standard: Color(white: 0.9895344972610474).opacity(0.8)
+        case .award: Color(red: 16 / 255, green: 145 / 255, blue: 59 / 255).opacity(0.4)
+        case .unlit: Color(red: 0.62, green: 0.78, blue: 0.70)
+        }
     }
 
     // MARK: Locked
@@ -331,6 +383,26 @@ struct PlayerCardView: View {
         ]
         return Font(UIFont(descriptor: base.fontDescriptor.addingAttributes([.featureSettings: features]),
                            size: 32.447) as CTFont)
+    }
+}
+
+extension PlayerAttribute {
+    /// The card's lettering, stretched with kashida.
+    var cardLabel: String {
+        switch self {
+        case .pace: String(localized: "السرعــة")
+        case .passing: String(localized: "التمريــر")
+        case .shooting: String(localized: "التسديــد")
+        case .stamina: String(localized: "اللياقــة")
+        case .defending: String(localized: "الدفــاع")
+        case .awareness: String(localized: "وعي كروي")
+        case .receiving: String(localized: "الاستقبال")
+        case .setting: String(localized: "الإعــداد")
+        case .attacking: String(localized: "الهجــوم")
+        case .blocking: String(localized: "الصــد")
+        case .serving: String(localized: "الإرســال")
+        case .courtAwareness: String(localized: "الوعــي")
+        }
     }
 }
 

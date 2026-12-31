@@ -14,12 +14,16 @@ struct ArabicNoun {
     let plural: String
     /// player / players — the English app counts the plain way.
     let english: (one: String, other: String)
+    /// تهنئة واحدة — one of a feminine noun, where «واحد» has to agree.
+    var one: String? = nil
 
     static let player = ArabicNoun(singular: "لاعب", dual: "لاعبين", plural: "لاعبين", english: ("player", "players"))
     static let member = ArabicNoun(singular: "عضو", dual: "عضوان", plural: "أعضاء", english: ("member", "members"))
     static let seat = ArabicNoun(singular: "مقعد", dual: "مقعدين", plural: "مقاعد", english: ("seat", "seats"))
     static let session = ArabicNoun(singular: "موعد", dual: "موعدين", plural: "مواعيد", english: ("session", "sessions"))
+    static let joinRequest = ArabicNoun(singular: "طلب انضمام", dual: "طلبين انضمام", plural: "طلبات انضمام", english: ("join request", "join requests"))
     static let rating = ArabicNoun(singular: "تقييم", dual: "تقييمين", plural: "تقييمات", english: ("rating", "ratings"))
+    static let cheer = ArabicNoun(singular: "تهنئة", dual: "تهنئتين", plural: "تهاني", english: ("congratulation", "congratulations"), one: "تهنئة واحدة")
 }
 
 extension Int {
@@ -46,7 +50,7 @@ extension Int {
 
         switch self {
         case 1:
-            return "\(noun.singular) واحد"
+            return noun.one ?? "\(noun.singular) واحد"
         case 2:
             return noun.dual
         default:

@@ -27,6 +27,9 @@ final class MatchAwardModel {
     init(eventID: UUID) { self.eventID = eventID }
 
     func load() async {
+        #if DEBUG
+        if isDemo { demoTick() }
+        #endif
         guard !isDemo, !isLoading, !isSaving else { return }
         let requestRevision = revision
         isLoading = true
@@ -48,19 +51,16 @@ final class MatchAwardModel {
         error = nil
         defer { isSaving = false }
         do {
-            if isDemo, var updated = award {
-                updated.players = ids.compactMap { id in updated.players.first { $0.id == id } }
-                updated.status = .open
-                updated.canNominate = false
-                updated.canVote = true
-                updated.closesAt = Date.now.addingTimeInterval(3600)
-                updated.votedCount = 0
-                updated.voterCount = 16
-                award = updated
+            if isDemo {
+                #if DEBUG
+                demoNominate(ids)
+                #endif
             } else {
                 award = try await MatchAwardService.shared.nominate(eventID, players: ids)
             }
-            confirmation = String(localized: "نُشر الترشيح وفُتح التصويت")
+            // The page itself says what came of it: the vote, or the three it
+            // waits for.
+            confirmation = nil
             Haptics.success()
         } catch {
             isSaving = false
@@ -104,9 +104,13 @@ final class MatchAwardModel {
         }
     }
 
-    /// Nil emoji and empty note take the cheer down.
-    func cheer(emoji: String?, note: String?) async {
-        guard !isSaving, award?.canCheer == true else { return }
+    /// Nil emoji and empty note take the cheer down. Answers with what went
+    /// wrong, or nil: a note that did not go out must not close its sheet as
+    /// if it had.
+    @discardableResult
+    func cheer(emoji: String?, note: String?) async -> String? {
+        let failure = String(localized: "تعذّر إرسال التهنئة. حاول مجددًا.")
+        guard !isSaving, award?.canCheer == true else { return failure }
         let trimmed = note?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let note: String? = trimmed.isEmpty ? nil : String(trimmed.prefix(MatchAwardCheer.maximumLength))
         revision += 1
@@ -130,10 +134,18 @@ final class MatchAwardModel {
                 award = try await MatchAwardService.shared.cheer(eventID, emoji: emoji, note: note)
             }
             Haptics.selection()
+            return nil
         } catch {
             isSaving = false
+            // He left before the answer came. What the server made of it is
+            // read again, and there is nobody to tell.
+            if Task.isCancelled {
+                Task { await load() }
+                return nil
+            }
             await load()
-            self.error = String(localized: "تعذّر إرسال التهنئة. حاول مجددًا.")
+            self.error = failure
+            return failure
         }
     }
 
@@ -168,6 +180,9 @@ final class MatchAwardModel {
         confirmation = nil
         error = nil
         HomeDebugMemberFixture.matchAwardBonuses = [:]
+        demoNamedAt = nil
+        // A real match is named once. This one can be named again.
+        MatchAwardNominee.forget(eventID)
         award = HomeDebugMemberFixture.matchAwardInitialState()
     }
 

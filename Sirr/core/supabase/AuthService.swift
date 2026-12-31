@@ -418,6 +418,7 @@ final class AuthService {
     /// members share does not go with it. The local session is then dropped so
     /// the app returns to the login flow.
     func deleteAccount() async throws {
+        let userID = try? await getCurrentUserID()
         do {
             try await client.rpc("delete_account").execute()
             authLogger.info("API deleteAccount succeeded")
@@ -428,6 +429,13 @@ final class AuthService {
             }
             authLogger.error("API deleteAccount failed: \(error.localizedDescription)")
             throw error
+        }
+
+        // The portraits made for his card outlive the card's saving, so they
+        // go with the account, here and on the server.
+        if let userID {
+            await PlayerPortraitService.shared.discardAllResults(userId: userID)
+            PlayerCardAlbum.erase(for: userID)
         }
 
         // Sign-in is already blocked server-side, so this is about clearing the

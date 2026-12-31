@@ -156,6 +156,7 @@ struct PlayerCardExportView: View {
     let portrait: UIImage
     let destination: PlayerCardShareDestination
     var change: PlayerRatingChange? = nil
+    var sportHint: RatingSport? = nil
 
     private var size: CGSize { destination.size }
     /// A story's top and bottom belong to the app showing it.
@@ -169,7 +170,7 @@ struct PlayerCardExportView: View {
         ZStack(alignment: .bottom) {
             Color(white: 0.10)
             PlayerCardView(name: name, position: position, overall: overall, scores: scores,
-                           portrait: Image(uiImage: portrait), change: change)
+                           portrait: Image(uiImage: portrait), change: change, sportHint: sportHint)
                 .frame(width: cardWidth, height: cardWidth / PlayerCardView.aspectRatio)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             Text("من تطبيق تمرين")

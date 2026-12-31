@@ -4,8 +4,13 @@ import Combine
 struct MatchAwardFlowView: View {
     @State private var model: MatchAwardModel
     @State private var nominated: [UUID] = []
-    @State private var winnerStats: MatchAwardPlayerStats?
-    @State private var revealed = false
+    @State private var winnerCard: WinnerCard?
+    @State private var walkout = WalkoutMoment.playing
+    /// Held here, by the page, and not by the row that opens it: the row
+    /// comes and goes with the reveal, and the award itself is replaced each
+    /// time a cheer arrives. A sheet that lost the view it was opened from
+    /// stayed on screen and answered nothing.
+    @State private var cheerSheet: MatchAwardCheerSheet?
     @State private var focusedID: UUID?
     @State private var isChangingVote = false
     @Namespace private var cardTransition
@@ -33,6 +38,10 @@ struct MatchAwardFlowView: View {
                 backdrop
                 if let award = model.award {
                     content(award)
+                        // Only the list of players runs under the button. On
+                        // the other pages the bar's edge would be a line
+                        // across a picture.
+                        .scrollEdgeEffectHidden(!isNaming(award), for: .bottom)
                         .animation(reduceMotion ? nil : .spring(response: 0.55, dampingFraction: 0.85), value: chosenPlayer(award)?.id)
                 } else if model.isLoading {
                     ProgressView().tint(accent)
@@ -53,6 +62,8 @@ struct MatchAwardFlowView: View {
                 ToolbarItem(placement: .principal) {
                     Text(model.award?.title ?? String(localized: "رجل المباراة"))
                         .font(TamrinFont.font(size: 14, weight: .medium)).foregroundStyle(.white.opacity(0.65))
+                        // It stands where the winner's light comes down.
+                        .opacity(model.award?.winner != nil && walkout != .playing ? 0 : 1)
                 }
                 #if DEBUG
                 if model.eventID == HomeDebugMemberFixture.matchAwardEventID {
@@ -61,14 +72,24 @@ struct MatchAwardFlowView: View {
                             if model.award?.status == .open {
                                 Button("إنهاء التصويت التجريبي") { model.finishDemo() }
                             }
+                            if model.demoIsWaiting {
+                                Button("المرشحون كمّلوا بياناتهم") { withAnimation { model.demoOthersFinish() } }
+                                Button("مرّت 15 دقيقة، ووصلني التنبيه") { withAnimation { model.demoQuarterPasses() } }
+                                Button("مرّت 20 دقيقة، وينزل التصويت") { withAnimation { model.demoLastCallPasses() } }
+                            }
                             Button("إعادة التجربة من البداية") {
                                 nominated = []
                                 isChangingVote = false
                                 // The next result is a new reveal: it must
                                 // not open with the last winner's rating or
                                 // with the cheers already up.
-                                revealed = false
-                                winnerStats = nil
+                                walkout = .playing
+                                winnerCard = nil
+                                model.resetScenario()
+                            }
+                            Button("امسح بطاقتي ومنطقتي") {
+                                HomeDebugMemberFixture.eraseMyCard()
+                                MatchAwardNominee.shared.demoForgetMyPlace()
                                 model.resetScenario()
                             }
                         } label: {
@@ -91,13 +112,27 @@ struct MatchAwardFlowView: View {
             // This bar is always shown, so only the flag is needed: the
             // walkout hands its floating control to it on iPhone Duo.
             .modifier(PublishesVerticalBar())
-            .safeAreaInset(edge: .bottom, spacing: 0) {
+            // A bar, not an inset: the list of players then fades out under
+            // it, where their names used to run through its small print.
+            .safeAreaBar(edge: .bottom, spacing: 0) {
                 if let award = model.award { bottomAction(award) }
+            }
+            // Nothing on this page is typed into. The keyboard belongs to the
+            // sheet over it, and the page used to climb with it all the same.
+            // Inside the stack: outside it, the stack's own page still moved.
+            .ignoresSafeArea(.keyboard)
+        }
+        .sheet(item: $cheerSheet) { sheet in
+            switch sheet {
+            case .all: MatchAwardCheersList(cheers: model.award?.cheers ?? [])
+            case .write: MatchAwardCheerComposer(model: model)
             }
         }
         .preferredColorScheme(.dark)
         .environment(\.layoutDirection, .tamrin)
         .task { await model.load() }
+        .onAppear { MatchAwardNominee.shared.awardOnScreen = model.eventID }
+        .onDisappear { MatchAwardNominee.shared.awardOnScreen = nil }
         .task(id: model.eventID) {
             guard !model.isDemo else { return }
             if let event = try? await EventService.shared.getEventById(model.eventID) {
@@ -110,16 +145,21 @@ struct MatchAwardFlowView: View {
             catch { return }
             await model.load()
         }
-        // The result waits for the winner's image (at most three minutes on the
-        // server); check again every ten seconds until it's out.
-        .task(id: model.award?.status) {
-            guard !model.isDemo, model.award?.status == .announcing else { return }
+        // The vote is over and the server is about to announce it; check
+        // again every ten seconds until it's out.
+        // Likewise while it waits for a nominee: whoever finishes last lets
+        // the vote out, and nothing tells an organizer who did not play.
+        .task(id: awaitsServer) {
+            guard awaitsServer else { return }
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(10)) } catch { return }
                 await model.load()
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .eventPushReceived)) { _ in
+            Task { await model.load() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .matchAwardNomineeFinished)) { _ in
             Task { await model.load() }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -129,16 +169,46 @@ struct MatchAwardFlowView: View {
             focusedID = model.award.flatMap { initialCardID($0) }
         }
         .confirmationDialog("نشر المرشحين الثلاثة؟", isPresented: $confirmsNomination, titleVisibility: .visible) {
-            Button("نشر وفتح التصويت") { Task { await model.nominate(nominated) } }
+            Button(missingDetails == nil ? String(localized: "نشر وفتح التصويت") : String(localized: "نشر الترشيح")) {
+                Task {
+                    await model.nominate(nominated)
+                    // He named himself and has something to finish.
+                    if model.award?.todo != nil { await MatchAwardNominee.shared.look(invited: true) }
+                }
+            }
         } message: {
-            Text("سيصل تنبيه للاعبين المسجلين. يستمر التصويت ساعة، وينتهي قبلها إذا صوّت الجميع. لا يمكن تغيير المرشحين بعد النشر.")
+            // Before he commits to them, not after: he may rather name someone
+            // who is ready.
+            if let missingDetails {
+                Text("باقي \(missingDetails). نطلبها الآن، وينزل التصويت أول ما تكتمل أو بعد 20 دقيقة بالكثير. لا يمكن تغيير المرشحين بعد النشر.")
+            } else {
+                Text("سيصل تنبيه للاعبين المسجلين. يستمر التصويت ساعة، وينتهي قبلها إذا صوّت الجميع. لا يمكن تغيير المرشحين بعد النشر.")
+            }
         }
         .task(id: "\(model.award?.winner?.id.uuidString ?? "")\(workspaceID?.uuidString ?? "")") {
             // The rating needs the workspace; wait for it so the walkout counts to the real number.
             guard let award = model.award, let winner = award.winner,
                   model.isDemo || workspaceID != nil else { return }
-            winnerStats = await MatchAwardPlayerStats.load(for: winner, workspaceID: workspaceID, isDemo: model.isDemo)
+            // His numbers and his picture both, before the walkout starts: it
+            // is drawn from them once, and a card can't change halfway down.
+            async let stats = MatchAwardPlayerStats.load(for: winner, workspaceID: workspaceID, isDemo: model.isDemo)
+            async let portrait = MatchAwardPortrait.image(for: winner, isDemo: model.isDemo)
+            winnerCard = await WinnerCard(stats: stats, portrait: portrait)
         }
+    }
+
+    /// The list of players is up, and runs under the button at the bottom.
+    private func isNaming(_ award: MatchAward) -> Bool { award.status == .nomination && award.canNominate }
+
+    /// The next change is the server's to make, and it may not say so.
+    private var awaitsServer: Bool {
+        guard let award = model.award else { return false }
+        return award.status == .announcing || award.waiting != nil || award.isNominated == true
+    }
+
+    /// Of the ones he has chosen, those the vote would wait for.
+    private var missingDetails: String? {
+        model.award?.players.filter { nominated.contains($0.id) }.missingDetails
     }
 
     @ViewBuilder
@@ -175,7 +245,7 @@ struct MatchAwardFlowView: View {
             ZStack {
                 Color(white: 0.12)
                 if let award = model.award,
-                   let player = award.players.first(where: { $0.id == (chosenPlayer(award)?.id ?? focusedID ?? initialCardID(award)) }) {
+                   let player = award.players.first(where: { $0.id == (chosenPlayer(award)?.id ?? frontCardID(award)) }) {
                     MatchAwardPlayerCard(player: player, isDemo: model.isDemo, backgroundOnly: true)
                         .frame(width: proxy.size.width, height: proxy.size.height)
                         .clipped()
@@ -194,33 +264,33 @@ struct MatchAwardFlowView: View {
 
     @ViewBuilder
     private func content(_ award: MatchAward) -> some View {
-        if award.status == .nomination {
+        if let waiting = award.waiting {
+            waitingRoom(award, waiting)
+        } else if award.status == .nomination {
             nomination(award)
         } else if award.status == .announcing {
-            // Never the walkout here: it plays once per phone, and the winner's
-            // image isn't ready yet.
+            // Never the walkout here: it plays once per phone, and there is no
+            // winner to show yet.
             VStack(spacing: 24) {
                 heading(String(localized: "نعلن رجل المباراة…"),
-                        subtitle: String(localized: "انتهى التصويت. نجهّز صورة الفائز، وتظهر النتيجة خلال لحظات."))
+                        subtitle: String(localized: "انتهى التصويت، وتظهر النتيجة خلال لحظات."))
                 ProgressView().tint(accent).controlSize(.large)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let player = chosenPlayer(award) {
             chosenCard(player)
         } else if let winner = award.winner {
-            if let winnerStats {
+            if let winnerCard {
                 MatchAwardWalkoutView(
-                    player: winner, stats: winnerStats, workspaceID: workspaceID,
+                    player: winner, stats: winnerCard.stats, portrait: winnerCard.portrait,
                     isDemo: model.isDemo, startsRevealed: hasSeenWalkout(award),
-                    onRevealed: {
-                        markWalkoutSeen(award)
-                        withAnimation(.smooth(duration: 0.5)) { revealed = true }
-                    },
-                    onReplay: {
+                    isCovered: cheerSheet != nil,
+                    onMoment: { moment in
                         // The cheers arrive with the landed card, so they
                         // leave while it plays again: the place's name is
                         // set where they sit.
-                        withAnimation(.smooth(duration: 0.5)) { revealed = false }
+                        withAnimation(.smooth(duration: 0.5)) { walkout = moment }
+                        if moment == .revealed { markWalkoutSeen(award) }
                     })
                 .id(winner.id)
             } else {
@@ -237,20 +307,43 @@ struct MatchAwardFlowView: View {
     private func heading(_ title: String, subtitle: String) -> some View {
         VStack(spacing: 10) {
             Image(systemName: "trophy.fill").font(.system(size: 28)).foregroundStyle(accent)
-            Text(title).font(TamrinFont.font(size: 32, weight: .bold)).foregroundStyle(.white)
+            Text(title).font(TamrinFont.font(size: 32, weight: .bold))
+                .foregroundStyle(.white).multilineTextAlignment(.center)
             Text(subtitle).font(TamrinFont.font(size: 14, weight: .regular))
                 .foregroundStyle(.white.opacity(0.58)).multilineTextAlignment(.center)
         }.padding(.horizontal, 24).padding(.top, 12)
     }
 
+    private func waitingRoom(_ award: MatchAward, _ waiting: MatchAward.Waiting) -> some View {
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(spacing: 0) {
+                    heading(String(localized: "ننتظر المرشحين"),
+                            subtitle: String(localized: "ينزل التصويت للفريق أول ما تكتمل بياناتهم."))
+                    Spacer(minLength: 36)
+                    MatchAwardWaitingView(players: award.players, waiting: waiting)
+                    Spacer(minLength: 36)
+                }
+                .frame(minHeight: proxy.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+
     private func nomination(_ award: MatchAward) -> some View {
         ScrollView {
             VStack(spacing: 26) {
-                heading(String(localized: "من صنع الفارق؟"), subtitle: award.canNominate
-                    ? String(localized: "رشّح ثلاثة لاعبين، وخلّ الاختيار للفريق.")
-                    : String(localized: "بانتظار ترشيحات المشرف. يلزم وجود ثلاثة لاعبين مسجلين على الأقل."))
+                if award.isNominated == true {
+                    heading(String(localized: "أنت مرشّح لرجل المباراة"), subtitle: award.todo == nil
+                        ? String(localized: "ينزل التصويت أول ما يكمّل بقية المرشحين.")
+                        : String(localized: "كمّل بياناتك عشان ينزل التصويت."))
+                } else {
+                    heading(String(localized: "من صنع الفارق؟"), subtitle: award.canNominate
+                        ? String(localized: "رشّح ثلاثة لاعبين، وخلّ الاختيار للفريق.")
+                        : String(localized: "بانتظار ترشيحات المشرف. يلزم وجود ثلاثة لاعبين مسجلين على الأقل."))
+                }
                 if award.canNominate {
-                    HStack(spacing: 12) {
+                    HStack(alignment: .top, spacing: 12) {
                         ForEach(0..<3) { index in
                             let player = nominated.indices.contains(index)
                                 ? award.players.first { $0.id == nominated[index] } : nil
@@ -265,13 +358,15 @@ struct MatchAwardFlowView: View {
                                 }.frame(width: 64, height: 64)
                                 Text(player?.name.components(separatedBy: " ").first ?? String(localized: "مرشّح"))
                                     .font(TamrinFont.font(size: 12, weight: .medium)).lineLimit(1)
-                                if let place = player?.placeLabel {
-                                    Label(place, systemImage: "mappin")
-                                        .labelStyle(.titleAndIcon)
-                                        .font(TamrinFont.font(size: 11, weight: .medium))
-                                        .foregroundStyle(.white.opacity(0.6))
-                                        .lineLimit(1).minimumScaleFactor(0.7)
-                                }
+                                // Its line is kept while it is empty, so the
+                                // list below stays under his finger.
+                                Label(player?.placeLabel ?? " ", systemImage: "mappin")
+                                    .labelStyle(.titleAndIcon)
+                                    .font(TamrinFont.font(size: 11, weight: .medium))
+                                    .foregroundStyle(.white.opacity(0.6))
+                                    .lineLimit(1).minimumScaleFactor(0.7)
+                                    .opacity(player?.placeLabel == nil ? 0 : 1)
+                                    .accessibilityHidden(player?.placeLabel == nil)
                             }.frame(maxWidth: .infinity, alignment: .top)
                         }
                     }.padding(.horizontal, 24)
@@ -415,11 +510,13 @@ struct MatchAwardFlowView: View {
                     // Physical swipe geometry is LTR; each card keeps its own Arabic typography.
                     .environment(\.layoutDirection, .leftToRight)
                     .onAppear { if focusedID == nil { focusedID = initialCardID(award) } }
-                    .onChange(of: focusedID) { _, _ in Haptics.selection() }
+                    // A tick for each card he swipes to, not for the one it opens on.
+                    .onChange(of: focusedID) { old, _ in if old != nil { Haptics.selection() } }
                     HStack(spacing: 7) {
                         ForEach(award.players) { player in
-                            Capsule().fill(focusedID == player.id ? accent : .white.opacity(0.2))
-                                .frame(width: focusedID == player.id ? 22 : 6, height: 6)
+                            let isFront = player.id == frontCardID(award)
+                            Capsule().fill(isFront ? accent : .white.opacity(0.2))
+                                .frame(width: isFront ? 22 : 6, height: 6)
                         }
                     }.environment(\.layoutDirection, .leftToRight).accessibilityHidden(true)
                     if award.status == .open, let closes = award.closesAt {
@@ -448,7 +545,14 @@ struct MatchAwardFlowView: View {
         }
     }
 
+    /// The card in front: the one his vote goes to.
+    private func frontCardID(_ award: MatchAward) -> UUID? { focusedID ?? initialCardID(award) }
+
+    /// The card the carousel opens on. `focusedID` has to be nil until the
+    /// carousel is up: one set earlier is not scrolled to, and the first card
+    /// stood there with the button naming another player.
     private func initialCardID(_ award: MatchAward) -> UUID? {
+        if award.status == .nomination { return nil }
         if let voted = award.myVoteId { return voted }
         if let winner = award.winner { return winner.id }
         return award.players.count > 1 ? award.players[1].id : award.players.first?.id
@@ -460,22 +564,31 @@ struct MatchAwardFlowView: View {
 
     private func bottomAction(_ award: MatchAward) -> some View {
         VStack(spacing: 10) {
-            if let error = model.error {
+            // Under the winner's card the cheers say it, in a row of their own.
+            if let error = model.error, award.winner == nil {
                 Text(error).font(TamrinFont.font(size: 12, weight: .medium)).foregroundStyle(.orange).multilineTextAlignment(.center)
             }
             if let message = model.confirmation, award.status == .nomination {
                 Label(message, systemImage: "checkmark.circle.fill")
                     .font(TamrinFont.font(size: 12, weight: .medium)).foregroundStyle(accent)
             }
-            if award.canNominate {
-                actionButton(String(localized: "نشر المرشحين · \(nominated.count)/3"),
+            if award.todo != nil {
+                // The vote waits for him, organizer or not: his own part comes first.
+                actionButton(String(localized: "كمّل بياناتك")) {
+                    Task { await MatchAwardNominee.shared.look(invited: true) }
+                }
+            } else if award.waiting != nil {
+                actionButton(String(localized: "تم")) { dismiss() }
+            } else if award.canNominate {
+                actionButton(String(localized: "نشر المرشحين · \("\(nominated.count.tamrinNumber)/3")"),
                              disabled: nominated.count != 3) { confirmsNomination = true }
                 Text(String(localized: "التصويت سرّي ومدته ساعة، وينتهي قبلها إذا صوّت الجميع.")).font(TamrinFont.font(size: 12, weight: .regular)).foregroundStyle(.white.opacity(0.5))
-            } else if let chosen = chosenPlayer(award) {
+            } else if chosenPlayer(award) != nil {
                 actionButton(String(localized: "تم")) { dismiss() }
                 if award.canVote {
                     Button("تغيير اختياري") {
-                        focusedID = chosen.id
+                        // The carousel opens on his vote once it is up.
+                        focusedID = nil
                         withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) {
                             isChangingVote = true
                         }
@@ -485,7 +598,7 @@ struct MatchAwardFlowView: View {
                     .padding(.vertical, 6)
                 }
             } else if award.status == .open {
-                let player = award.players.first { $0.id == focusedID } ?? award.players.first
+                let player = award.players.first { $0.id == frontCardID(award) } ?? award.players.first
                 let alreadySelected = award.myVoteId == player?.id
                 let playerName = player?.name ?? String(localized: "اللاعب")
                 actionButton(
@@ -518,8 +631,8 @@ struct MatchAwardFlowView: View {
                         .font(TamrinFont.font(size: 12, weight: .regular)).foregroundStyle(.secondary)
                 }
             } else if award.winner != nil {
-                if revealed {
-                    MatchAwardCheersView(award: award, model: model)
+                if walkout == .revealed {
+                    MatchAwardCheersView(award: award, model: model) { cheerSheet = $0 }
                         .padding(.horizontal, -4)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
@@ -534,7 +647,8 @@ struct MatchAwardFlowView: View {
                     .font(TamrinFont.font(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.45))
             }
             #endif
-        }.padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 12)
+        }.multilineTextAlignment(.center)
+            .padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 12)
             .frame(maxWidth: .infinity)
     }
 
@@ -543,6 +657,12 @@ struct MatchAwardFlowView: View {
                            prominent: false, action: action)
             .disabled(disabled || model.isSaving)
     }
+}
+
+/// What the winner's card is drawn from.
+private struct WinnerCard {
+    let stats: MatchAwardPlayerStats
+    let portrait: UIImage?
 }
 
 /// Publishes `hasVerticalBar` inside a navigation stack whose bar is already

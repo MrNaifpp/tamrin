@@ -29,7 +29,7 @@ struct MatchAwardEntryView<Fallback: View>: View {
     var body: some View {
         Group {
             if award.map({ $0.status != .unavailable }) ?? isInWindow {
-                Button { presented = true } label: { hero }
+                Button { open() } label: { hero }
                     .buttonStyle(.plain)
             } else {
                 fallback
@@ -40,6 +40,9 @@ struct MatchAwardEntryView<Fallback: View>: View {
             Task { await reload() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .eventPushReceived)) { _ in
+            Task { await reload() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .matchAwardNomineeFinished)) { _ in
             Task { await reload() }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -95,11 +98,13 @@ struct MatchAwardEntryView<Fallback: View>: View {
             }
 
             if let action = copy.action {
+                // The page's glass button with four more points above and below
+                // the word: it is the one next step on the biggest card here.
                 Text(action)
-                    .font(TamrinFont.font(size: 15, weight: .bold))
+                    .font(TamrinFont.font(size: 16, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
-                    .frame(height: TamrinControlMetrics.glassActionHeight)
+                    .frame(height: TamrinControlMetrics.glassActionHeight + 8)
                     .background(.white.opacity(0.13), in: .capsule)
             }
         }
@@ -119,6 +124,24 @@ struct MatchAwardEntryView<Fallback: View>: View {
     }
 
     private func heroCopy(_ award: MatchAward) -> HeroCopy {
+        // The vote waits for him, organizer or not: that comes before all.
+        if award.todo != nil {
+            return HeroCopy(title: String(localized: "أنت مرشّح لرجل المباراة"),
+                            detail: String(localized: "كمّل بياناتك عشان ينزل التصويت."),
+                            action: String(localized: "كمّلها الحين"))
+        }
+        if award.waiting != nil {
+            return HeroCopy(title: String(localized: "ننتظر المرشحين"),
+                            detail: award.players.missingDetails.map { String(localized: "باقي \($0)، وبعدها ينزل التصويت.") }
+                                ?? String(localized: "ينزل التصويت خلال لحظات"),
+                            action: nil)
+        }
+        // He has done his part, and the other two have not.
+        if award.isNominated == true {
+            return HeroCopy(title: String(localized: "أنت مرشّح لرجل المباراة"),
+                            detail: String(localized: "ينزل التصويت أول ما يكمّل بقية المرشحين."),
+                            action: nil)
+        }
         switch award.status {
         case .nomination where award.canNominate:
             return HeroCopy(title: String(localized: "رشّح ثلاثة لاعبين"),
@@ -147,8 +170,19 @@ struct MatchAwardEntryView<Fallback: View>: View {
         }
     }
 
+    /// The award's page, or for a nominee with something to finish the flow
+    /// that takes him through it.
+    private func open() {
+        guard award?.todo != nil, award?.waiting == nil else { presented = true; return }
+        Task { await MatchAwardNominee.shared.look(invited: true) }
+    }
+
     /// Mirrors the server's window: from the end of the match for 48 hours.
     private var isInWindow: Bool {
+        #if DEBUG
+        // The trial's session with shares still owed has no award to load.
+        if eventID == HomeDebugMemberFixture.paymentReviewPastEventID { return false }
+        #endif
         guard let endedAt else { return false }
         let now = Date.now
         return endedAt <= now && now < endedAt.addingTimeInterval(48 * 3600)

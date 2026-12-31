@@ -26,7 +26,7 @@ struct MemberReminderSheet: View {
                 option(
                     .payment,
                     title: String(localized: "تذكير الأعضاء بدفع القطة"),
-                    detail: String(localized: "يوصل للمسجلين في الموعد"),
+                    detail: String(localized: "يوصل للي ما دفعوا قطتهم بعد"),
                     symbol: "banknote.fill"
                 )
 

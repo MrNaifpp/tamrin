@@ -73,8 +73,11 @@ struct WalkoutPlace {
 /// country a faint shape on the dark, his area a brighter one inside it, and
 /// the camera closing in until that area fills the shot, his place's name set
 /// large and its region small beneath.
+///
+/// The page where he says where he is from plays the same shot, so he sees
+/// what he is choosing for. With no place yet it is the country alone.
 struct WalkoutMapStage: View {
-    let place: WalkoutPlace
+    let place: WalkoutPlace?
     let t: Double
     let line: WalkoutTimeline
     let size: CGSize
@@ -88,6 +91,8 @@ struct WalkoutMapStage: View {
     /// purpose: the map is where he is from, not what the scene is about.
     private enum Look {
         static let land = 0.06
+        /// With nothing lit on it, the country is all there is to see.
+        static let landAlone = 0.14
         static let areaClose = 0.28
         /// Past the closest a region shot ever went, the country's coarse
         /// outline would show its corners next to a fine border, so it fades
@@ -111,7 +116,7 @@ struct WalkoutMapStage: View {
         ZStack {
             ZStack {
                 if land > 0 { outline(camera, presence: land) }
-                highlight(place.rings, camera: camera)
+                if let place { highlight(place.rings, camera: camera) }
             }
             // A map is geography, not reading order: in Arabic the shapes
             // were drawn mirrored, with the Red Sea on the right.
@@ -122,7 +127,7 @@ struct WalkoutMapStage: View {
             .opacity(presence)
             .offset(y: -size.height * 0.07)
 
-            name(dissolve: dissolve)
+            if let place { name(of: place, dissolve: dissolve) }
         }
         .allowsHitTesting(false)
     }
@@ -139,6 +144,7 @@ struct WalkoutMapStage: View {
     /// its outline holds.
     private func shot(in canvas: CGSize, zoom: Double) -> (center: CGPoint, scale: CGFloat) {
         let wide = wideShot(in: canvas)
+        guard let place else { return wide }
         if place.isBorder {
             let close = SaudiRegionMap.camera(fitting: place.bounds, in: canvas, fill: 0.66)
             return Self.travel(from: wide, to: close, progress: CGFloat(zoom))
@@ -174,7 +180,7 @@ struct WalkoutMapStage: View {
 
     private func outline(_ camera: (center: CGPoint, scale: CGFloat), presence: Double) -> some View {
         let country = MapRingsShape(rings: SaudiRegionMap.shared.country, center: camera.center, scale: camera.scale)
-        return country.fill(.white.opacity(Look.land * presence))
+        return country.fill(.white.opacity((place == nil ? Look.landAlone : Look.land) * presence))
     }
 
     /// His area, filled as it is from the first frame to the last: no
@@ -185,7 +191,7 @@ struct WalkoutMapStage: View {
             .fill(.white.opacity(Look.areaClose), style: FillStyle(eoFill: true))
     }
 
-    private func name(dissolve: Double) -> some View {
+    private func name(of place: WalkoutPlace, dissolve: Double) -> some View {
         let arrive = line.labelAppear(t)
         let away = CGFloat(1 - arrive)
         return VStack(spacing: 6) {

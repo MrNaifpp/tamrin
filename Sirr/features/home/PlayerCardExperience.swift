@@ -37,6 +37,15 @@ final class PlayerCardLibrary {
         revision += 1
     }
 
+    #if DEBUG
+    func erase(for id: UUID) {
+        if let url = try? fileURL(id) { try? FileManager.default.removeItem(at: url) }
+        portraits[id] = nil
+        loaded.remove(id)
+        revision += 1
+    }
+    #endif
+
     private func fileURL(_ id: UUID, legacy: Bool = false) throws -> URL {
         let base = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
             .appendingPathComponent("PlayerCardPortraits", isDirectory: true)
@@ -64,6 +73,8 @@ struct PlayerCardThumbnail: View {
     var portrait: UIImage?
     var showsScores: Bool = true
     var change: PlayerRatingChange? = nil
+    /// The sport to letter the ratings for when the position can't say yet.
+    var sportHint: RatingSport? = nil
     var create: (() -> Void)?
     /// The resting card's width. Wider where the screen has room for it.
     var width: CGFloat = 150
@@ -73,7 +84,8 @@ struct PlayerCardThumbnail: View {
 
     private var card: PlayerCardView {
         PlayerCardView(name: name, position: position, overall: overall, scores: scores,
-                       portrait: portrait.map { Image(uiImage: $0) }, showsScores: showsScores, change: change)
+                       portrait: portrait.map { Image(uiImage: $0) }, showsScores: showsScores, change: change,
+                       sportHint: sportHint)
     }
 
     var body: some View {
@@ -96,7 +108,7 @@ struct PlayerCardThumbnail: View {
             .accessibilityIdentifier("player-card-thumbnail")
             .contextMenu {
                 if portrait != nil, let create {
-                    Button("اختيار صورة جديدة للبطاقة", systemImage: "photo", action: create)
+                    Button("تعديل البطاقة", systemImage: "pencil", action: create)
                 }
             }
             if portrait == nil, let create {

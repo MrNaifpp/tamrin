@@ -50,6 +50,12 @@
             "state" : "new",
             "value" : "%1$@  التهاني · %2$@"
           }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@  Congratulations · %2$@"
+          }
         }
       }
     },
@@ -92,9 +98,6 @@
           }
         }
       }
-    },
-    "%@ تهنئة" : {
-
     },
     "%@ ر.س" : {
       "localizations" : {
@@ -219,7 +222,14 @@
       }
     },
     "%@ من الفريق" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ from the team"
+          }
+        }
+      }
     },
     "%@ وسائل دفع" : {
       "localizations" : {
@@ -447,7 +457,7 @@
         }
       }
     },
-    "%lld ثانية · عادةً أقل من ١٠ ثواني" : {
+    "%lld ثانية · عادةً أقل من 10 ثواني" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -552,12 +562,62 @@
         }
       }
     },
+    "أقصى انتظار، وبعدها ينزل التصويت حتى لو بقي أحد." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The longest it waits. After that voting opens, even if someone hasn't finished."
+          }
+        }
+      }
+    },
+    "أنت مرشّح لرجل المباراة" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You're Up for Man of the Match"
+          }
+        }
+      }
+    },
+    "أنت مرشّح لرجل المباراة 🏆" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You're Up for Man of the Match 🏆"
+          }
+        }
+      }
+    },
     "أي أحد معه رابط الدعوة يدخل المجموعة على طول." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Anyone with the invite link joins the group right away."
+          }
+        }
+      }
+    },
+    "أُرسل. الزر يفتح بعد %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sent. Available again in %@"
+          }
+        }
+      }
+    },
+    "إرسال التنبيه" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send alert"
           }
         }
       }
@@ -578,6 +638,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remove from group"
+          }
+        }
+      }
+    },
+    "اختر مكانك" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose Your Place"
           }
         }
       }
@@ -652,12 +722,82 @@
         }
       }
     },
+    "التصويت بدأ. حدّد منطقتك عشان يبدأ منها إعلانك لو فزت." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voting is open. Add your hometown, and your announcement starts there if you win."
+          }
+        }
+      }
+    },
+    "التصويت بدأ. كمّل بطاقتك وتظهر للفريق على طول." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voting is open. Finish your card, and the team sees it right away."
+          }
+        }
+      }
+    },
+    "التصويت بدأ. كمّل بطاقتك ومنطقتك وتظهر للفريق على طول." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voting is open. Finish your card and hometown, and the team sees them right away."
+          }
+        }
+      }
+    },
+    "التصويت سرّي ومدته ساعة، وينتهي قبلها إذا صوّت الجميع." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voting is secret and lasts an hour, or ends sooner once everyone has voted."
+          }
+        }
+      }
+    },
+    "الخطوة %@ من %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Step %1$@ of %2$@"
+          }
+        }
+      }
+    },
     "اللي يفتح رابط الدعوة يرسل طلب، وأنت تقبله أو ترفضه. هذا عن دخول المجموعة نفسها، مو عن التسجيل في الموعد." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Anyone who opens the invite link sends a request, and you accept or decline it. This is about joining the group itself, not registering for a session."
+          }
+        }
+      }
+    },
+    "المحاولات المتبقية: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tries left: %@"
+          }
+        }
+      }
+    },
+    "المرشحون كمّلوا بياناتهم" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Nominees Finished"
           }
         }
       }
@@ -682,12 +822,162 @@
         }
       }
     },
+    "باقي %@. نطلبها الآن، وينزل التصويت أول ما تكتمل أو بعد 20 دقيقة بالكثير. لا يمكن تغيير المرشحين بعد النشر." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Still missing: %@. We'll ask now, and voting opens as soon as everything's in, or after 20 minutes at most. You can't change the nominees after publishing."
+          }
+        }
+      }
+    },
+    "باقي %@، وبعدها ينزل التصويت." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting on %@, then voting opens."
+          }
+        }
+      }
+    },
+    "باقي المنطقة اللي أنت منها، وبعدها ينزل التصويت للفريق." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Just your hometown left, then voting opens for the team."
+          }
+        }
+      }
+    },
+    "باقي بطاقتك" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your card left"
+          }
+        }
+      }
+    },
+    "باقي بطاقتك ومنطقتك" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your card and hometown left"
+          }
+        }
+      }
+    },
+    "باقي بطاقتك، وبعدها ينزل التصويت للفريق." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Just your card left, then voting opens for the team."
+          }
+        }
+      }
+    },
+    "باقي بطاقته" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Card left"
+          }
+        }
+      }
+    },
+    "باقي بطاقته ومنطقته" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Card and hometown left"
+          }
+        }
+      }
+    },
+    "باقي شيء واحد" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Something's Still Missing"
+          }
+        }
+      }
+    },
+    "باقي لك %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ left"
+          }
+        }
+      }
+    },
+    "باقي منطقتك" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your hometown left"
+          }
+        }
+      }
+    },
+    "باقي منطقته" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hometown left"
+          }
+        }
+      }
+    },
     "بدّل %@ مكانه مع %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ swapped places with %2$@"
+          }
+        }
+      }
+    },
+    "بطاقتك قدّام الفريق الحين. بالتوفيق!" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your card is in front of the team now. Good luck!"
+          }
+        }
+      }
+    },
+    "بعد %@ ننبّهك باسم اللي ما كمّل عشان تكلّمه." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In %@ we'll tell you who hasn't finished, so you can call them."
+          }
+        }
+      }
+    },
+    "بعد الإرسال تقدر ترسل غيره بعد 60 دقيقة." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After sending, you can send another in 60 minutes."
           }
         }
       }
@@ -708,6 +998,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "By Approval"
+          }
+        }
+      }
+    },
+    "بيانات %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "details from %@"
+          }
+        }
+      }
+    },
+    "بياناتك" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "your details"
+          }
+        }
+      }
+    },
+    "بياناتك محفوظة." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your details are saved."
+          }
+        }
+      }
+    },
+    "بياناتك وبيانات %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "your details, and details from %@"
           }
         }
       }
@@ -762,6 +1092,46 @@
         }
       }
     },
+    "تعذّر حفظ بطاقتك. تأكد من الاتصال وحاول مرة ثانية." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We couldn't save your card. Check your connection and try again."
+          }
+        }
+      }
+    },
+    "تعذّر حفظ مكانك. تأكد من الاتصال وحاول مرة ثانية." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We couldn't save your place. Check your connection and try again."
+          }
+        }
+      }
+    },
+    "تغيير المكان" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change Place"
+          }
+        }
+      }
+    },
+    "تقدر تطلع من التطبيق، وبتلقى صورتك هنا لما ترجع." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can leave the app. Your portrait will be here when you're back."
+          }
+        }
+      }
+    },
     "تقييمك أعلى بكثير من متوسط تقييمات زملائه." : {
       "localizations" : {
         "en" : {
@@ -808,6 +1178,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Go Easy on Them"
+          }
+        }
+      }
+    },
+    "خطوتين وينزل التصويت للفريق: بطاقتك، ثم المنطقة اللي أنت منها." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Two steps and voting opens for the team: your card, then where you're from."
           }
         }
       }
@@ -912,6 +1292,16 @@
         }
       }
     },
+    "صوّت %@ من %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ of %2$@ voted"
+          }
+        }
+      }
+    },
     "صوّت الحين" : {
       "localizations" : {
         "en" : {
@@ -932,6 +1322,16 @@
         }
       }
     },
+    "طلب القطة" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Request payment"
+          }
+        }
+      }
+    },
     "طلبات الانضمام" : {
       "localizations" : {
         "en" : {
@@ -948,6 +1348,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The man of the match is out"
+          }
+        }
+      }
+    },
+    "عندك %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You have %@"
           }
         }
       }
@@ -1012,6 +1422,16 @@
         }
       }
     },
+    "كذا أنت جاهز ✨" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You're All Set ✨"
+          }
+        }
+      }
+    },
     "لاعب قيّمك" : {
       "localizations" : {
         "en" : {
@@ -1072,12 +1492,52 @@
         }
       }
     },
+    "ما انتشرت التشكيلة. تأكد من الاتصال وحاول مجددًا." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The lineup wasn't published. Check your connection and try again."
+          }
+        }
+      }
+    },
+    "ما قدرنا نكمّل بياناتك كلها. ينزل التصويت بعد شوي حتى لو بقي منها شيء." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We couldn't finish all of your details. Voting opens shortly either way."
+          }
+        }
+      }
+    },
     "ما قيّمه أحد، كن الأول" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "No ratings yet. Be the first"
+          }
+        }
+      }
+    },
+    "مرّت 15 دقيقة، ووصلني التنبيه" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "15 Minutes Passed, Alert Me"
+          }
+        }
+      }
+    },
+    "مرّت 20 دقيقة، وينزل التصويت" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "20 Minutes Passed, Open Voting"
           }
         }
       }
@@ -1118,6 +1578,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Where are you from?"
+          }
+        }
+      }
+    },
+    "منشورة" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Published"
           }
         }
       }
@@ -1258,6 +1728,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Selects them; then pick a second player to swap"
+          }
+        }
+      }
+    },
+    "يرسل تنبيهًا بدفع القطة للي ما دفعوها" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alerts those who haven't paid their split"
+          }
+        }
+      }
+    },
+    "يفتح طلبات الانضمام" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens the join requests"
+          }
+        }
+      }
+    },
+    "ينزل التصويت أول ما يكمّل بقية المرشحين." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voting opens as soon as the other nominees finish."
+          }
+        }
+      }
+    },
+    "ينزل التصويت بعد %@ حتى لو ما كمّلت" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voting opens in %@, finished or not"
+          }
+        }
+      }
+    },
+    "ينزل التصويت خلال لحظات" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voting opens in a moment"
+          }
+        }
+      }
+    },
+    "ينزل التصويت للفريق أول ما تكتمل بياناتهم." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voting opens for the team as soon as their details are in."
+          }
+        }
+      }
+    },
+    "يوصل تنبيه بدفع القطة إلى %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A payment alert goes to %@"
+          }
+        }
+      }
+    },
+    "يوصل للي ما دفعوا قطتهم بعد" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Goes to those who haven't paid yet"
           }
         }
       }
@@ -1783,16 +2333,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Split Again"
-          }
-        }
-      }
-    },
-    "أعلى وأسفل" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Up and Down"
           }
         }
       }
@@ -2418,16 +2958,6 @@
         }
       }
     },
-    "إعادة ضبط الموضع" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reset Position"
-          }
-        }
-      }
-    },
     "إعد" : {
 
     },
@@ -2457,16 +2987,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Close"
-          }
-        }
-      }
-    },
-    "إغلاق إنشاء البطاقة؟" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Stop Creating Your Card?"
           }
         }
       }
@@ -2881,16 +3401,6 @@
         }
       }
     },
-    "اختيار صورة جديدة للبطاقة" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose a New Card Photo"
-          }
-        }
-      }
-    },
     "اختياري" : {
       "localizations" : {
         "en" : {
@@ -3032,16 +3542,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unknown response from submit_payment_v2: %@"
-          }
-        }
-      }
-    },
-    "استخدمت كل محاولاتك. بطاقتك الحالية هي النهائية." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You've used all your tries. Your current card is final."
           }
         }
       }
@@ -3195,16 +3695,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Session name is required."
-          }
-        }
-      }
-    },
-    "اسمك" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your name"
           }
         }
       }
@@ -3432,8 +3922,15 @@
         }
       }
     },
-    "اكتب تهنئة" : {
-
+    "اكتب له تهنئة" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write Him a Note"
+          }
+        }
+      }
     },
     "اكتب خاطرتك" : {
 
@@ -3979,9 +4476,6 @@
         }
       }
     },
-    "التصويت سرّي ومدته ساعة، وينتهي قبلها إذا صوّت الجميع." : {
-
-    },
     "التصويت سرّي. النتيجة تظهر بعد 24 ساعة." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -4190,7 +4684,14 @@
       }
     },
     "التهاني" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Congratulations"
+          }
+        }
+      }
     },
     "الثلاثاء" : {
       "localizations" : {
@@ -4576,16 +5077,6 @@
         }
       }
     },
-    "العودة لاختيار صورة أخرى" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose Another Photo"
-          }
-        }
-      }
-    },
     "العودة للمواعيد" : {
       "localizations" : {
         "en" : {
@@ -4865,16 +5356,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Group"
-          }
-        }
-      }
-    },
-    "المحاولات المتبقية: %lld" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tries left: %lld"
           }
         }
       }
@@ -5191,6 +5672,16 @@
         }
       }
     },
+    "امسح بطاقتي ومنطقتي" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erase My Card and Hometown"
+          }
+        }
+      }
+    },
     "انتقل التمرين إلى الماضية" : {
       "localizations" : {
         "en" : {
@@ -5254,12 +5745,12 @@
         }
       }
     },
-    "انتهى التصويت. نجهّز صورة الفائز، وتظهر النتيجة خلال لحظات." : {
+    "انتهى التصويت، وتظهر النتيجة خلال لحظات." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Voting has closed. We're preparing the winner's photo; the result will appear in a moment."
+            "value" : "Voting has closed. The result will appear in a moment."
           }
         }
       }
@@ -6419,6 +6910,146 @@
         }
       }
     },
+    "موضع الصورة" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photo Position"
+          }
+        }
+      }
+    },
+    "في الموضع الأصلي" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In its original place"
+          }
+        }
+      }
+    },
+    "يمين" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right"
+          }
+        }
+      }
+    },
+    "يسار" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left"
+          }
+        }
+      }
+    },
+    "أعلى" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up"
+          }
+        }
+      }
+    },
+    "أسفل" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Down"
+          }
+        }
+      }
+    },
+    "الصورة %lld من %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Portrait %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "صورة جديدة" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Portrait"
+          }
+        }
+      }
+    },
+    "إرجاع للموضع الأصلي" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to Original Position"
+          }
+        }
+      }
+    },
+    "مرّر إصبعك على النقاط والصورة تتحرك معك" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slide your finger over the dots to move the photo"
+          }
+        }
+      }
+    },
+    "إغلاق دون حفظ؟" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close Without Saving?"
+          }
+        }
+      }
+    },
+    "صورك محفوظة وتلقاها هنا متى ما رجعت. بطاقتك ما تتغير إلا إذا حفظت." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your portraits are kept and will be here whenever you come back. Your card only changes when you save."
+          }
+        }
+      }
+    },
+    "العودة لتعديل البطاقة" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to Editing Your Card"
+          }
+        }
+      }
+    },
+    "استخدمت كل محاولاتك." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You've used all your tries."
+          }
+        }
+      }
+    },
     "تعديل التمرين" : {
       "localizations" : {
         "en" : {
@@ -6445,16 +7076,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Edit Session"
-          }
-        }
-      }
-    },
-    "تعديل موضع الصورة" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Adjust Photo Position"
           }
         }
       }
@@ -6490,7 +7111,14 @@
       }
     },
     "تعذّر إرسال التهنئة. حاول مجددًا." : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't send your note. Try again."
+          }
+        }
+      }
     },
     "تعذّر إرسال الصورة. تأكد من الاتصال وحاول مرة ثانية." : {
       "localizations" : {
@@ -7349,16 +7977,6 @@
         }
       }
     },
-    "تم توحيد حجم الوجه وموضعه تلقائيًا. راجع الشعر والكتفين قبل المتابعة." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your face was sized and centered automatically. Check your hair and shoulders before continuing."
-          }
-        }
-      }
-    },
     "تمارينك خاصة، ما يدخلها إلا بدعوة" : {
       "localizations" : {
         "en" : {
@@ -7481,7 +8099,14 @@
       }
     },
     "تهنئتك" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Note"
+          }
+        }
+      }
     },
     "توزيع عشوائي" : {
       "localizations" : {
@@ -7536,7 +8161,14 @@
       }
     },
     "جارٍ التحميل…" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading…"
+          }
+        }
+      }
     },
     "جارٍ الحذف…" : {
       "localizations" : {
@@ -7608,8 +8240,28 @@
         }
       }
     },
+    "جاهز" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ready"
+          }
+        }
+      }
+    },
     "جاهز 💪" : {
 
+    },
+    "جاهز، والتصويت بدأ 🎉" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You're Set, and Voting Is Open 🎉"
+          }
+        }
+      }
     },
     "جيد" : {
       "localizations" : {
@@ -7808,6 +8460,16 @@
         }
       }
     },
+    "حدّد منطقتك" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Your Hometown"
+          }
+        }
+      }
+    },
     "حذف" : {
       "localizations" : {
         "en" : {
@@ -7922,7 +8584,14 @@
       }
     },
     "حذف تهنئتي" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete My Note"
+          }
+        }
+      }
     },
     "حذف خاطرتي" : {
 
@@ -8198,6 +8867,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Invite Members"
+          }
+        }
+      }
+    },
+    "دفع قطته، ما يحتاج تذكير." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They've paid their split. No reminder needed."
           }
         }
       }
@@ -8701,6 +9380,16 @@
         }
       }
     },
+    "سيصل تنبيه للاعبين المسجلين. يستمر التصويت ساعة، وينتهي قبلها إذا صوّت الجميع. لا يمكن تغيير المرشحين بعد النشر." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Registered players will be notified. Voting lasts an hour, or ends sooner once everyone has voted. You can't change the nominees after publishing."
+          }
+        }
+      }
+    },
     "سُجّل اعتذارك عن الموعد" : {
       "localizations" : {
         "en" : {
@@ -9078,9 +9767,6 @@
         }
       }
     },
-    "سيصل تنبيه للاعبين المسجلين. يستمر التصويت ساعة، وينتهي قبلها إذا صوّت الجميع. لا يمكن تغيير المرشحين بعد النشر." : {
-
-    },
     "سيصله تنبيه بأن القطة ما وصلت، ويظهر له زر دفع القطة مجددًا. يبقى مكانه ومقاعد ضيوفه محفوظة." : {
       "localizations" : {
         "en" : {
@@ -9233,16 +9919,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vote"
-          }
-        }
-      }
-    },
-    "صوّت %@ من %@" : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "صوّت %1$@ من %2$@"
           }
         }
       }
@@ -9491,7 +10167,14 @@
       }
     },
     "عدّل تهنئتك" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit Your Note"
+          }
+        }
+      }
     },
     "عدل حسابك" : {
       "localizations" : {
@@ -10031,7 +10714,14 @@
       }
     },
     "قل له كلمة" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Say something to him"
+          }
+        }
+      }
     },
     "قلة العدد" : {
       "localizations" : {
@@ -10176,6 +10866,16 @@
         }
       }
     },
+    "كل المسجلين دفعوا قطتهم." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everyone registered has paid their split."
+          }
+        }
+      }
+    },
     "كل لاعب في التشكيلة لازم يكون مسجلًا في الموعد." : {
       "localizations" : {
         "en" : {
@@ -10192,6 +10892,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Every day"
+          }
+        }
+      }
+    },
+    "كلّم اللي باقي الآن عشان يلحق." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call whoever is left now, while there's still time."
           }
         }
       }
@@ -10300,6 +11010,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Complete Your Profile"
+          }
+        }
+      }
+    },
+    "كمّل بياناتك" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish Your Details"
+          }
+        }
+      }
+    },
+    "كمّل بياناتك عشان ينزل التصويت." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish your details so voting can open."
+          }
+        }
+      }
+    },
+    "كمّلها الحين" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish Now"
           }
         }
       }
@@ -10702,6 +11442,16 @@
         }
       }
     },
+    "للي ما دفعوا قطتهم بس. قطة الواحد %@ ر.س" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only those who haven't paid. %@ SAR each"
+          }
+        }
+      }
+    },
     "لم تُدفع" : {
       "localizations" : {
         "en" : {
@@ -10760,16 +11510,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The payment didn’t go through. Try again."
-          }
-        }
-      }
-    },
-    "لم نحدّد وجهًا واحدًا بوضوح. اضبط الحجم والموضع قبل المتابعة." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "We couldn't clearly find one face. Adjust the size and position before continuing."
           }
         }
       }
@@ -10872,6 +11612,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Next week's session won't be created, and the series continues as usual after that."
+          }
+        }
+      }
+    },
+    "لو صرت رجل المباراة، يبدأ إعلانك من المكان اللي أنت منه." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If you're man of the match, your announcement starts from the place you're from."
           }
         }
       }
@@ -12093,12 +12843,42 @@
         }
       }
     },
+    "نشر الترشيح" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Publish Nominees"
+          }
+        }
+      }
+    },
+    "نشر المرشحين · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Publish Nominees · %@"
+          }
+        }
+      }
+    },
     "ننبّهك إذا فتح التسجيل وقبل موعد التمرين." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Get a heads-up when registration opens and a reminder before your session."
+          }
+        }
+      }
+    },
+    "ننتظر المرشحين" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for the Nominees"
           }
         }
       }
@@ -12202,16 +12982,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Publish Changes"
-          }
-        }
-      }
-    },
-    "نشر المرشحين · %lld/3" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Publish Nominees · %lld/3"
           }
         }
       }
@@ -12564,6 +13334,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This session was skipped."
+          }
+        }
+      }
+    },
+    "هذا الموعد مجاني، ما فيه قطة." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This session is free, so there's no split to pay."
           }
         }
       }
@@ -13234,7 +14014,14 @@
       }
     },
     "يعرض كل التهاني" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows every note"
+          }
+        }
+      }
     },
     "يعرض من تفاعل" : {
 
@@ -13550,16 +14337,6 @@
         }
       }
     },
-    "يمين ويسار" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Left and Right"
-          }
-        }
-      }
-    },
     "ينتهي" : {
       "localizations" : {
         "en" : {
@@ -13616,16 +14393,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Goes to members who haven't booked a spot yet"
-          }
-        }
-      }
-    },
-    "يوصل للمسجلين في الموعد" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Goes to everyone who's signed up"
           }
         }
       }

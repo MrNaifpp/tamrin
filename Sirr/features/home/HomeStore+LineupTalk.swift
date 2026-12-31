@@ -153,6 +153,9 @@ extension HomeStore {
             return nil
         } catch {
             lineupTalkByEvent[occurrence.id] = before
+            // His sheet was closed with this still on its way, so the server
+            // may have taken it: what it holds is what to show.
+            if Task.isCancelled { Task { await loadLineupTalk(for: occurrence) } }
             return ServerErrorMessage.arabic(for: error)
         }
     }

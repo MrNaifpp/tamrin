@@ -557,14 +557,30 @@ struct LineupPlan: Codable, Equatable {
 enum LineupStore {
     private static var plans: [UUID: LineupPlan] = [:]
     private static var positionsByEvent: [UUID: LineupPositions] = [:]
-    private static var published: Set<UUID> = []
+    /// Which splits the players can see. Observed, so a page that calls one a
+    /// draft stops the moment it is published: publishing a draft untouched
+    /// changes nothing else on that page for it to redraw by.
+    private static let publications = Publications()
+    /// The last write of each split. The next write and the next read wait
+    /// for it, so neither meets the server halfway through.
+    private static var writes: [UUID: Task<Void, Never>] = [:]
+
+    @Observable
+    final class Publications {
+        fileprivate(set) var eventIDs: Set<UUID> = []
+    }
 
     /// The overrides this exercise carries, as far as the last load knows.
     static func positions(for eventID: UUID) -> LineupPositions {
         positionsByEvent[eventID] ?? LineupPositions()
     }
 
-    static func isPublished(eventID: UUID) -> Bool { published.contains(eventID) }
+    static func isPublished(eventID: UUID) -> Bool { publications.eventIDs.contains(eventID) }
+
+    private static func setPublished(_ isPublished: Bool, eventID: UUID) {
+        guard publications.eventIDs.contains(eventID) != isPublished else { return }
+        if isPublished { publications.eventIDs.insert(eventID) } else { publications.eventIDs.remove(eventID) }
+    }
 
     /// Reads the split from the server and warms the cache. Nil means there is
     /// no lineup to show: either none was saved, or one exists as a draft that
@@ -576,6 +592,7 @@ enum LineupStore {
         // lineup" for a signed-in tester and wipe the split kept on this device.
         if HomeDebugMemberFixture.keepsLineupOnDevice(eventID) { return plans[eventID] }
         #endif
+        await writes[eventID]?.value
         let fetched: LineupRecord?
         do {
             fetched = try await LineupService.shared.get(eventID: eventID)
@@ -587,7 +604,7 @@ enum LineupStore {
         guard let record = fetched else {
             plans[eventID] = nil
             positionsByEvent[eventID] = nil
-            published.remove(eventID)
+            setPublished(false, eventID: eventID)
             return nil
         }
 
@@ -599,7 +616,7 @@ enum LineupStore {
 
         let plan = LineupPlan(first: record.first, second: record.second)
         plans[eventID] = plan
-        if record.isPublished { published.insert(eventID) } else { published.remove(eventID) }
+        setPublished(record.isPublished, eventID: eventID)
         return plan
     }
 
@@ -612,14 +629,16 @@ enum LineupStore {
         positionsByEvent[eventID] = positions
         #if DEBUG
         if eventID == HomeDebugMemberFixture.matchAwardEventID {
-            published.insert(eventID)
+            setPublished(true, eventID: eventID)
             return
         }
         // Every other fixture exercise: the cache above is the whole of the
         // save. The server has never heard of it and could only refuse.
         if HomeDebugMemberFixture.keepsLineupOnDevice(eventID) { return }
         #endif
-        Task {
+        let previous = writes[eventID]
+        writes[eventID] = Task {
+            await previous?.value
             _ = try? await LineupService.shared.save(
                 eventID: eventID,
                 first: plan.first,
@@ -639,6 +658,7 @@ enum LineupStore {
         // The fixture exercises live on no server; the cache is their draft.
         if HomeDebugMemberFixture.isEnabled { return true }
         #endif
+        await writes[eventID]?.value
         do {
             try await LineupService.shared.save(eventID: eventID, first: plan.first,
                                                 second: plan.second, positions: positions.rawValues)
@@ -656,20 +676,36 @@ enum LineupStore {
         save(plan, positions: positions, eventID: eventID)
     }
 
-    /// Hands the split to everyone holding a seat.
-    static func publish(eventID: UUID) async {
-        published.insert(eventID)
+    /// Hands the split to everyone holding a seat. True only once the server
+    /// has it: the organizer reads «منشورة» as his players having it too.
+    ///
+    /// Saved first, then published, one after the other. Sent together, the
+    /// publish could reach the server ahead of the split it was about, and a
+    /// page reading it back in between found a draft and went on saying so.
+    static func publish(_ plan: LineupPlan, positions: LineupPositions, eventID: UUID) async -> Bool {
         #if DEBUG
         // Published on this device is all a fixture exercise can be.
-        if HomeDebugMemberFixture.keepsLineupOnDevice(eventID) { return }
+        if HomeDebugMemberFixture.keepsLineupOnDevice(eventID) {
+            plans[eventID] = plan
+            positionsByEvent[eventID] = positions
+            setPublished(true, eventID: eventID)
+            return true
+        }
         #endif
-        _ = try? await LineupService.shared.publish(eventID: eventID)
+        guard await saveDraft(plan, positions: positions, eventID: eventID) else { return false }
+        do {
+            try await LineupService.shared.publish(eventID: eventID)
+            setPublished(true, eventID: eventID)
+            return true
+        } catch {
+            return false
+        }
     }
 
     static func clear(eventID: UUID) {
         plans[eventID] = nil
         positionsByEvent[eventID] = nil
-        published.remove(eventID)
+        setPublished(false, eventID: eventID)
     }
 }
 

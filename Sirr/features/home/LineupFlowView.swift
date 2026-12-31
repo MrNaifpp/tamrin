@@ -63,7 +63,8 @@ private struct LineupFlowPage: View {
     @State private var keptSides: [[UUID]]?
     @State private var confirmsLeaving = false
     @State private var isSavingDraft = false
-    @State private var draftError: String?
+    @State private var isPublishing = false
+    @State private var saveError: String?
     /// A player is in hand. The page holds still while he is: otherwise the
     /// scroll view takes the vertical half of the drag and cancels it.
     @State private var isDraggingPlayer = false
@@ -516,8 +517,8 @@ private struct LineupFlowPage: View {
             }
         } else {
             VStack(spacing: 8) {
-                if let draftError {
-                    Label(draftError, systemImage: "exclamationmark.circle.fill")
+                if let saveError {
+                    Label(saveError, systemImage: "exclamationmark.circle.fill")
                         .font(TamrinFont.font(size: 12, weight: .medium))
                         .foregroundStyle(.orange)
                 }
@@ -544,16 +545,17 @@ private struct LineupFlowPage: View {
                         )
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
-                        .disabled(isSavingDraft)
+                        .disabled(isSavingDraft || isPublishing)
                     }
 
                     TamrinActionButton(
                         title: isPublished ? String(localized: "نشر التعديلات") : String(localized: "نشر"),
+                        isLoading: isPublishing,
                         action: publishLineup
                     )
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                    .disabled(isSavingDraft)
+                    .disabled(isSavingDraft || isPublishing)
                 }
             }
         }
@@ -918,13 +920,27 @@ private struct LineupFlowPage: View {
     /// so. Every drag before it was a draft only the organizer could see, which
     /// is the point: reading a half finished lineup tells a player he is
     /// dropped when he is not.
+    ///
+    /// The page stays until the server has it. Closing on the tap said
+    /// «published» whether it was or not, and left him asking his players.
     private func publishLineup() {
+        guard !isPublishing, !isSavingDraft else { return }
         let plan = LineupPlan(teams: teams)
-        LineupStore.save(plan, positions: positions, eventID: occurrence.id)
-        Task { await LineupStore.publish(eventID: occurrence.id) }
-        onFinish(plan)
-        Haptics.success()
-        dismiss()
+        isPublishing = true
+        saveError = nil
+        Task {
+            let published = await LineupStore.publish(plan, positions: positions, eventID: occurrence.id)
+            isPublishing = false
+            guard published else {
+                Haptics.error()
+                saveError = String(localized: "ما انتشرت التشكيلة. تأكد من الاتصال وحاول مجددًا.")
+                return
+            }
+            keptSides = [plan.first, plan.second]
+            onFinish(plan)
+            Haptics.success()
+            dismiss()
+        }
     }
 
     private var isPublished: Bool { LineupStore.isPublished(eventID: occurrence.id) }
@@ -942,16 +958,16 @@ private struct LineupFlowPage: View {
     /// Keeps the split for later without telling anyone. It opens again
     /// exactly as it was left, and players see nothing until «نشر».
     private func saveDraft() {
-        guard !isSavingDraft else { return }
+        guard !isSavingDraft, !isPublishing else { return }
         let plan = LineupPlan(teams: teams)
         isSavingDraft = true
-        draftError = nil
+        saveError = nil
         Task {
             let saved = await LineupStore.saveDraft(plan, positions: positions, eventID: occurrence.id)
             isSavingDraft = false
             guard saved else {
                 Haptics.error()
-                draftError = String(localized: "ما انحفظت المسودة. تأكد من الاتصال وحاول مجددًا.")
+                saveError = String(localized: "ما انحفظت المسودة. تأكد من الاتصال وحاول مجددًا.")
                 return
             }
             keptSides = [plan.first, plan.second]

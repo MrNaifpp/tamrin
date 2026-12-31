@@ -166,7 +166,7 @@ struct TeamDetailView: View {
                  : String(localized: "بتغادر التمرين وتختفي مواعيده من عندك. تقدر ترجع أي وقت برمز الدعوة."))
         }
         .sheet(item: $memberInDetails) { member in
-            let shape = rosterShape(of: member)
+            let shape = feed.player(for: member)
             PlayerDetailsSheet(
                 member: shape,
                 avatarImageData: member.id == feed.currentUserID ? feed.avatarData : nil,
@@ -419,17 +419,6 @@ struct TeamDetailView: View {
     /// shows who they are and how the group rates them.
     private func removeFromGroup(_ member: FeedTeamMember) {
         Task { await feed.removeMember(member.id) }
-    }
-
-    private func rosterShape(of member: FeedTeamMember) -> FeedMember {
-        FeedMember(
-            id: member.id,
-            name: member.displayName,
-            status: .registered,
-            userId: member.id,
-            avatarUrl: member.avatarUrl,
-            position: member.position
-        )
     }
 
     private var membersCard: some View {

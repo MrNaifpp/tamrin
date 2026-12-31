@@ -5,19 +5,26 @@ import Vision
 nonisolated enum PlayerPortraitLayout {
     static let size = CGSize(width: 1600, height: 2200)
 
-    nonisolated struct Placement: Equatable {
+    nonisolated struct Placement: Equatable, Codable {
         var rect: CGRect
         var zoom: CGFloat = 1
         var horizontal: CGFloat = 0
         var vertical: CGFloat = 0
+        /// The canvas point that stays put while the size changes. The middle
+        /// of the picture when nil; the face on a card, so making the player
+        /// larger never pushes his head off it.
+        var anchor: CGPoint? = nil
 
         var adjustedRect: CGRect {
-            let center = CGPoint(x: rect.midX + horizontal, y: rect.midY + vertical)
-            let size = CGSize(width: rect.width * zoom, height: rect.height * zoom)
-            return CGRect(x: center.x - size.width / 2, y: center.y - size.height / 2,
-                          width: size.width, height: size.height)
+            let still = anchor ?? CGPoint(x: rect.midX, y: rect.midY)
+            return CGRect(x: still.x + (rect.minX - still.x) * zoom + horizontal,
+                          y: still.y + (rect.minY - still.y) * zoom + vertical,
+                          width: rect.width * zoom, height: rect.height * zoom)
         }
     }
+
+    /// Where `alignedRect` puts the middle of the face.
+    static let faceCenter = CGPoint(x: 0.5, y: 0.39)
 
     /// Vision coordinates are bottom-up; the rendering canvas is top-down.
     static func alignedRect(imageSize: CGSize, face: CGRect) -> CGRect {
@@ -59,6 +66,28 @@ nonisolated enum PlayerPortraitLayout {
             let rect = placement.adjustedRect
             image.draw(in: CGRect(x: rect.minX * canvas.width, y: rect.minY * canvas.height,
                                   width: rect.width * canvas.width, height: rect.height * canvas.height))
+        }
+    }
+
+    /// A square around the face, on the card's own ground: the portrait at the
+    /// size of a button, where a whole card would be too small to tell apart.
+    static func headshot(_ image: UIImage, placement: Placement, side: CGFloat = 180) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { ctx in
+            UIColor(white: 0.96, alpha: 1).setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: side, height: side))
+            // The face box is 22% of the canvas high; twice that leaves room
+            // for the hair above it and the collar below.
+            let scale = side / (size.height * 0.44)
+            let rect = placement.adjustedRect
+            let origin = CGPoint(x: faceCenter.x * size.width - side / scale / 2,
+                                 y: faceCenter.y * size.height - side / scale / 2)
+            image.draw(in: CGRect(x: (rect.minX * size.width - origin.x) * scale,
+                                  y: (rect.minY * size.height - origin.y) * scale,
+                                  width: rect.width * size.width * scale,
+                                  height: rect.height * size.height * scale))
         }
     }
 

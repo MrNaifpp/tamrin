@@ -27,12 +27,41 @@ enum PlayerPortraitStart: Equatable {
     case noAttempts
 }
 
+/// What the card page asks of the server. The debug fixture answers it on the
+/// phone (`PlayerPortraitDemoService`), so the whole flow can be tried with no
+/// account and no generation.
+@MainActor
+protocol PlayerPortraitProviding: Sendable {
+    func expireStaleJobs() async
+    func attemptsLeft() async throws -> Int
+    func start(jpeg: Data) async throws -> PlayerPortraitStart
+    func job(_ id: UUID) async throws -> PlayerPortraitJob
+    func latestUnsavedJob(userId: UUID) async throws -> PlayerPortraitJob?
+    func keptResults(userId: UUID) async throws -> [PlayerPortraitJob]
+    func result(_ job: PlayerPortraitJob) async throws -> Data
+    func publishedCard(userId: UUID) async throws -> Data?
+    @discardableResult
+    func publishCard(png: Data, userId: UUID) async throws -> String
+}
+
+/// Whose portraits the app is dealing with: the server's, or for the demo's own
+/// user the ones played on the phone.
+@MainActor
+enum PlayerPortraits {
+    static func service(for user: UUID?) -> any PlayerPortraitProviding {
+        #if DEBUG
+        if user == HomeDebugMemberFixture.memberFallbackID { return PlayerPortraitDemoService.shared }
+        #endif
+        return PlayerPortraitService.shared
+    }
+}
+
 /// The player's side of `supabase/functions/player-portrait`: sends his photo,
 /// follows the job, fetches the private result and publishes the finished card.
 /// The OpenAI key and the try limit live on the server; nothing here can spend
 /// a try the server didn't grant.
 @MainActor
-final class PlayerPortraitService {
+final class PlayerPortraitService: PlayerPortraitProviding {
     static let shared = PlayerPortraitService()
     private var client: SupabaseClient { SupabaseClientManager.shared.client }
     private static let privateBucket = "player-portraits-private"
@@ -105,11 +134,50 @@ final class PlayerPortraitService {
         return try await client.storage.from(Self.privateBucket).download(path: path)
     }
 
-    /// The generated original isn't needed once the card is saved.
-    func discardResult(_ job: PlayerPortraitJob) async {
-        guard let path = job.resultPath else { return }
+    /// The portraits made for him that the server still holds, oldest first.
+    /// They stay there after he saves, so another phone, or this one after a
+    /// reinstall, has all of them to choose from.
+    func keptResults(userId: UUID) async throws -> [PlayerPortraitJob] {
+        let files = try await client.storage.from(Self.privateBucket)
+            .list(path: userId.uuidString.lowercased())
+        let kept = Set(files.map { $0.name.lowercased() })
+        guard !kept.isEmpty else { return [] }
+        let jobs = try EventService.makePostgresDecoder().decode(
+            [PlayerPortraitJob].self,
+            from: try await client.from("player_portrait_jobs")
+                .select("id, status, result_path, error, finished_at")
+                .eq("kind", value: "card")
+                .eq("status", value: "done")
+                .order("created_at", ascending: true)
+                .execute().data)
+        return jobs.filter { job in
+            guard let name = job.resultPath?.split(separator: "/").last else { return false }
+            return kept.contains(name.lowercased())
+        }
+    }
+
+    /// The card his teammates see, for a phone that has nothing else of it.
+    func publishedCard(userId: UUID) async throws -> Data? {
+        struct Row: Decodable { let player_card_url: String? }
+        let rows: [Row] = try await client.from("users")
+            .select("player_card_url")
+            .eq("user_id", value: userId.uuidString)
+            .limit(1)
+            .execute().value
+        guard let url = rows.first?.player_card_url.flatMap(URL.init(string:)) else { return nil }
+        let (data, response) = try await URLSession.shared.data(from: url)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return data
+    }
+
+    /// Removes every portrait held for him. Only for an account being deleted.
+    func discardAllResults(userId: UUID) async {
+        let folder = userId.uuidString.lowercased()
         do {
-            _ = try await client.storage.from(Self.privateBucket).remove(paths: [path])
+            let bucket = client.storage.from(Self.privateBucket)
+            let files = try await bucket.list(path: folder)
+            guard !files.isEmpty else { return }
+            _ = try await bucket.remove(paths: files.map { "\(folder)/\($0.name)" })
         } catch {
             portraitLogger.error("player-portrait: discard failed: \(String(describing: error), privacy: .public)")
         }

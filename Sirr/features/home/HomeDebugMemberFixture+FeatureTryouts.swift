@@ -50,6 +50,17 @@ extension HomeDebugMemberFixture {
          PlayerRatingScores(pace: 90, passing: 82, shooting: 84, stamina: 81, defending: 71, awareness: 83))
     ]
 
+    /// The card players as members of the group I run, where they are
+    /// registered for only one of its sessions: their cards have to open from
+    /// the member list of every other one too.
+    static var cardTeamMembers: [FeedTeamMember] {
+        cardPlayers.map { player in
+            FeedTeamMember(id: player.id, displayName: player.name, role: .member, isPending: false,
+                           avatarUrl: cardImageURL(asset: player.asset), position: player.position,
+                           playerCardURL: cardImageURL(asset: player.asset))
+        }
+    }
+
     static func isCardPlayer(_ id: UUID) -> Bool {
         cardPlayers.contains { $0.id == id } || isRatingStatePlayer(id)
     }
