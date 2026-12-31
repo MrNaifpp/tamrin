@@ -2,11 +2,11 @@
 -- sandbox and in production alike.
 -- Every row should say ok = true.
 
-select 'migrations recorded (5)' as item,
+select 'migrations recorded (6)' as item,
        count(*)::text as value,
-       count(*) = 5 as ok
+       count(*) = 6 as ok
 from supabase_migrations.schema_migrations
-where version in ('20261231100000','20261231110000','20261231120000','20261231130000','20261231140000')
+where version in ('20261231100000','20261231110000','20261231120000','20261231130000','20261231140000','20261231150000')
 union all
 select 'jobs behind the removed pushes (0)',
        count(*)::text,
@@ -124,4 +124,19 @@ select 'columns the waiting vote needs (3)',
 from information_schema.columns
 where table_schema = 'public'
   and ((table_name = 'match_award_polls' and column_name in ('nominated_at','owner_alerted_at'))
-    or (table_name = 'push_outbox' and column_name = 'details'));
+    or (table_name = 'push_outbox' and column_name = 'details'))
+union all
+-- The rule is read back out of the table and tried on four values, since two
+-- rules on one column would both have to agree.
+select 'a cheer takes any emoji, and only an emoji',
+       count(*)::text || ' rule',
+       count(*) = 1
+         and bool_and('🍕' ~ rule and '❤️‍🔥' ~ rule and 'كفو' !~ rule and '🔥🔥' !~ rule)
+from (
+  select substring(pg_get_expr(conbin, conrelid) from $re$~ '([^']+)'::text$re$) as rule
+  from pg_constraint
+  where conrelid = 'public.match_award_cheers'::regclass
+    and contype = 'c'
+    and conkey = array[(select attnum from pg_attribute
+                        where attrelid = 'public.match_award_cheers'::regclass and attname = 'emoji')]
+) rules;

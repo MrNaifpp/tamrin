@@ -39,6 +39,7 @@ declare
  -- p2's seat. The tie below goes to him.
  winner uuid := '74000000-0000-0000-0000-000000000003';
  a jsonb;
+ emoji text;
 begin
  perform pg_temp.mvp_auth(owner);
  perform public.enqueue_match_award_notifications();
@@ -97,7 +98,14 @@ begin
  perform pg_temp.mvp_assert((select count(*)=1 from public.push_outbox where event_id=e and type='match_award_result' and user_id=player),'the other voter gets the result once');
  -- Cheers: one per person, emoji and note, a single push burst for the winner.
  perform pg_temp.mvp_auth(player);
- perform pg_temp.mvp_denied(format('select public.cheer_match_award(%L,%L,null)',e,'🍕'));
+ -- Any one emoji, however many characters it is made of, and nothing else.
+ foreach emoji in array array['🍕','❤️','❤️‍🔥','👍🏽','👩🏻‍❤️‍💋‍👨🏻','👨‍👩‍👧‍👦','🇸🇦','🏴󠁧󠁢󠁥󠁮󠁧󠁿','🏴‍☠️','1️⃣','©️','⚽','🫡'] loop
+  a := public.cheer_match_award(e,emoji,null);
+  perform pg_temp.mvp_assert(a->'myCheer'->>'emoji'=emoji,'an emoji beyond the first six: '||emoji);
+ end loop;
+ foreach emoji in array array['كفو','ok','a','1','','🔥🔥','🔥 ',' 🔥','🔥كفو','🇸','🇸🇦🇸🇦','🔥'||U&'\200D','🏻',repeat('🔥'||U&'\200D',9)||'🔥'] loop
+  perform pg_temp.mvp_denied(format('select public.cheer_match_award(%L,%L,null)',e,emoji));
+ end loop;
  perform pg_temp.mvp_denied(format('select public.cheer_match_award(%L,null,%L)',e,repeat('ا',61)));
  a := public.cheer_match_award(e,'🐐','استاهلها');
  a := public.cheer_match_award(e,'🔥','استاهلها');

@@ -32,9 +32,12 @@
 --     card and a place. Whoever is missing one is told at once. After 15
 --     minutes the organizer is told who has not finished, and 5 minutes after
 --     that the vote goes out anyway. An organizer still on 1.10 opens the vote
---     at once, as today: the server only waits when the app asks it to.
+--     at once, as today: the server only waits when the app asks it to;
+--   * the winner is cheered with any emoji, not only the first six. This one
+--     has to be in place before that version is out: without it the server
+--     turns away every emoji but the six.
 --
--- Applies the 5 migrations below, verbatim from supabase/migrations/, then
+-- Applies the 6 migrations below, verbatim from supabase/migrations/, then
 -- records them in schema_migrations.
 --
 -- NOT included, on purpose:
@@ -1364,13 +1367,49 @@ grant execute on function public.remind_participant_payment(uuid, uuid) to authe
 
 notify pgrst, 'reload schema';
 
+-- ===== 20261231150000_match_award_any_emoji =====
+-- A cheer for the man of the match takes any emoji, not only the first six.
+--
+-- The app now opens every emoji there is, with the six still offered first.
+-- The column stays what it was, one emoji and nothing else: words belong in the
+-- note, which has its own limit and is shown as words.
+--
+-- One emoji can be several characters: a picture with the selector that colours
+-- it or a skin tone, a few pictures joined into one, the two letters of a flag,
+-- the digit of a keycap. The longest in Unicode 16 is ten, so sixteen leaves
+-- room for those to come.
+
+alter table public.match_award_cheers
+  drop constraint if exists match_award_cheers_emoji_check;
+
+do $$
+declare
+  picture constant text :=
+    '[\u00A9\u00AE\u203C\u2049\u2122\u2139\u2194-\u2199\u21A9\u21AA\u231A-\u23FF\u24C2\u25AA-\u27BF'
+    || '\u2934\u2935\u2B05-\u2B55\u3030\u303D\u3297\u3299'
+    || '\U0001F004-\U0001F1E5\U0001F200-\U0001F3FA\U0001F400-\U0001FAFF]'
+    || '[\uFE0F\U0001F3FB-\U0001F3FF]?';
+begin
+  execute format(
+    'alter table public.match_award_cheers
+       add constraint match_award_cheers_emoji_check
+       check (char_length(emoji) <= 16 and emoji ~ %L)',
+    '^('
+    || picture || '(\u200D' || picture || ')*'          -- 🔥, ❤️‍🔥
+    || '|\U0001F3F4[\U000E0061-\U000E007F]+'            -- 🏴󠁧󠁢󠁥󠁮󠁧󠁿, a flag spelled out
+    || '|[\U0001F1E6-\U0001F1FF]{2}'                    -- 🇸🇦
+    || '|[0-9#*]\uFE0F?\u20E3'                          -- 1️⃣
+    || ')$');
+end $$;
+
 -- ===== record what ran =====
 insert into supabase_migrations.schema_migrations (version, name) values
   ('20261231100000', 'workspace_member_cards'),
   ('20261231110000', 'match_award_shows_his_card'),
   ('20261231120000', 'member_pushes_removed'),
   ('20261231130000', 'match_award_waits_for_nominees'),
-  ('20261231140000', 'pushes_reach_who_they_concern')
+  ('20261231140000', 'pushes_reach_who_they_concern'),
+  ('20261231150000', 'match_award_any_emoji')
 on conflict (version) do nothing;
 
 commit;
