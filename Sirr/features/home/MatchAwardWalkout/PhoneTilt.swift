@@ -1,12 +1,13 @@
 import CoreMotion
 import SwiftUI
 
-/// How far something on the screen has turned with the phone it is on.
+/// How far something on the screen leans with the phone it is on.
 ///
-/// Turn the phone to the right and it turns to the right, tip the phone back
-/// and it tips back. What counts is the turning, not how the phone is held:
-/// once the hand is still, whichever way that leaves it, it comes slowly back
-/// to facing him.
+/// Turn the phone to the right and it leans to the right, tip the phone back
+/// and it leans back: a few degrees, and in its own time, like something with
+/// weight. A hand that only holds the phone does not move it. What counts is
+/// the turning, not how the phone is held: once the hand is still, whichever
+/// way that leaves it, it comes slowly back to facing him.
 ///
 /// An object of its own, so a turn redraws what turns and nothing else.
 @MainActor @Observable
@@ -24,26 +25,37 @@ final class PhoneTilt {
     /// Made on first use: a view's state is written out again each time the
     /// view is, and this is not free.
     @ObservationIgnored private lazy var sensor = CMMotionManager()
-    /// How far the hand has turned, before it is held to `limit`.
+    /// How far the hand has turned the phone.
     @ObservationIgnored private var turned = Angle()
+    /// Where the card is on its way there, and how fast it is going. `angle`
+    /// is the last of this that was worth drawing.
+    @ObservationIgnored private var leaning = Angle()
+    @ObservationIgnored private var speed = Angle()
     @ObservationIgnored private var lastSample: TimeInterval?
     @ObservationIgnored private var isRunning = false
 
-    /// A little more than the phone itself turns. At one for one, a small turn
-    /// of the wrist is lost in the turning of the screen.
-    private static let gain = 1.4
-    /// As far as it goes, and it gets harder on the way there.
-    private static let limit = 17.0
+    /// Its part of a turn. At one for one and over it swung about with every
+    /// move of the wrist, and that was all anyone saw of the card.
+    private static let share = 0.35
+    /// As far as it leans, and it gets harder on the way there.
+    private static let limit = 5.0
+    /// Degrees of turning that are only a hand holding a phone, or someone
+    /// walking with it. They all but vanish, and a real turn gets through.
+    private static let quiet = 3.0
+    /// Degrees past which more turning changes nothing, so that turning back
+    /// is answered at once.
+    private static let furthest = 30.0
     /// Seconds until most of a turn is forgotten.
-    private static let memory = 3.2
-    /// Seconds it is behind the hand. Enough to give it some weight, and to
-    /// keep a hand's own tremble out of it.
-    private static let weight = 0.07
+    private static let memory = 4.0
+    /// How quickly it follows, per second. This is most of the way in a little
+    /// under a second: slow enough that a shake of the hand goes by unnoticed.
+    private static let pace = 4.5
 
     func start() {
         guard !isRunning else { return }
         isRunning = true
         lastSample = nil
+        speed = Angle()
         #if DEBUG && targetEnvironment(simulator)
         startStandIn()
         #else
@@ -69,6 +81,8 @@ final class PhoneTilt {
 
     func face() {
         turned = Angle()
+        leaning = Angle()
+        speed = Angle()
         angle = Angle()
     }
 
@@ -83,16 +97,26 @@ final class PhoneTilt {
 
     /// The phone has turned this many degrees since the last time.
     private func turn(right: Double, back: Double, over time: Double) {
-        let kept = exp(-time / Self.memory), furthest = Self.limit * 1.5
-        turned.yaw = min(max((turned.yaw + right * Self.gain) * kept, -furthest), furthest)
-        turned.pitch = min(max((turned.pitch + back * Self.gain) * kept, -furthest), furthest)
-        let step = 1 - exp(-time / Self.weight)
-        var next = angle
-        next.yaw += (Self.limit * tanh(turned.yaw / Self.limit) - next.yaw) * step
-        next.pitch += (Self.limit * tanh(turned.pitch / Self.limit) - next.pitch) * step
+        let kept = exp(-time / Self.memory)
+        turned.yaw = min(max((turned.yaw + right) * kept, -Self.furthest), Self.furthest)
+        turned.pitch = min(max((turned.pitch + back) * kept, -Self.furthest), Self.furthest)
+        // The same way the hand went, and as far whichever way that is.
+        let hand = hypot(turned.yaw, turned.pitch)
+        let lean = Self.limit * tanh((hypot(hand, Self.quiet) - Self.quiet) * Self.share / Self.limit)
+        let part = hand > 0 ? lean / hand : 0
+        Self.settle(&leaning.yaw, &speed.yaw, on: turned.yaw * part, over: time)
+        Self.settle(&leaning.pitch, &speed.pitch, on: turned.pitch * part, over: time)
         // Lying on a table it is not redrawn for nothing.
-        guard abs(next.yaw - angle.yaw) + abs(next.pitch - angle.pitch) > 0.002 else { return }
-        angle = next
+        guard abs(leaning.yaw - angle.yaw) + abs(leaning.pitch - angle.pitch) > 0.01 else { return }
+        angle = leaning
+    }
+
+    /// A spring that never swings past: it sets off gently, and it comes to
+    /// rest gently.
+    private static func settle(_ place: inout Double, _ speed: inout Double, on aim: Double, over time: Double) {
+        let off = place - aim, push = (speed + pace * off) * time, kept = exp(-pace * time)
+        place = aim + (off + push) * kept
+        speed = (speed - pace * push) * kept
     }
 
     /// The sensor counts around the phone's own sides, whichever way up the
