@@ -94,6 +94,10 @@ struct MatchAward: Codable, Identifiable {
     var todo: Missing?
     struct Missing: Codable, Equatable { var needsCard: Bool; var needsPlace: Bool }
     var id: UUID { eventId }
+    /// No longer news: nobody can congratulate him any more, three days after
+    /// the vote. A result never expires, and from here on the session says
+    /// outright who won it.
+    var isHistory: Bool { status == .closed && canCheer != true }
     var winner: MatchAwardPlayer? {
         guard status == .closed, let winnerId,
               var player = players.first(where: { $0.id == winnerId }) else { return nil }
@@ -130,18 +134,38 @@ struct MatchAwardTodo: Codable, Equatable, Identifiable {
     var needsNothing: Bool { !needsCard && !needsPlace }
 }
 
+/// Whether a result's reveal has been watched on this phone. It plays once for
+/// each session, and until then the session's page does not give him away.
+enum MatchAwardReveal {
+    static func isWatched(_ eventID: UUID) -> Bool { UserDefaults.standard.bool(forKey: key(eventID)) }
+    static func markWatched(_ eventID: UUID) { UserDefaults.standard.set(true, forKey: key(eventID)) }
+    static func forget(_ eventID: UUID) { UserDefaults.standard.removeObject(forKey: key(eventID)) }
+    private static func key(_ eventID: UUID) -> String { "matchAward.walkoutSeen.\(eventID)" }
+}
+
 @MainActor
 final class MatchAwardService {
     static let shared = MatchAwardService()
     private var client: SupabaseClient { SupabaseClientManager.shared.client }
     var currentUserID: UUID? { client.auth.currentUser?.id }
 
+    /// The results read since the app opened. A winner never changes, so a
+    /// session opened again names him at once.
+    private var results: [UUID: MatchAward] = [:]
+    func known(_ eventID: UUID) -> MatchAward? {
+        #if DEBUG
+        if eventID == HomeDebugMemberFixture.matchAwardEventID { return MatchAwardModel.scenarioModel.award }
+        #endif
+        return results[eventID]
+    }
+
     func get(_ eventID: UUID) async throws -> MatchAward {
         #if DEBUG
-        if HomeDebugMemberFixture.isEnabled, eventID == HomeDebugMemberFixture.matchAwardEventID,
-           let award = MatchAwardModel.scenarioModel.award { return award }
+        if HomeDebugMemberFixture.isEnabled, let award = HomeDebugMemberFixture.award(of: eventID) { return award }
         #endif
-        return try await call("get_match_award", params: ["p_event_id": .string(eventID.uuidString)])
+        let award = try await call("get_match_award", params: ["p_event_id": .string(eventID.uuidString)])
+        if award.status == .closed { results[eventID] = award }
+        return award
     }
     func inbox() async throws -> [MatchAward] {
         let response = try await client.rpc("get_my_match_awards").execute()

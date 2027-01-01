@@ -20,17 +20,21 @@ struct MatchAwardFlowView: View {
     @Namespace private var cardTransition
     @State private var confirmsNomination = false
     @State private var workspaceID: UUID?
+    /// His numbers are in his group's ratings. False once it could not be
+    /// found: his card then comes without them, and not never.
+    @State private var waitsForGroup = true
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     private let accent = Color.white
     private let artName: String
 
-    init(eventID: UUID, model: MatchAwardModel? = nil, artName: String = "ExerciseArt1") {
+    init(eventID: UUID, model: MatchAwardModel? = nil, artName: String = "ExerciseArt1", workspaceID: UUID? = nil) {
         self.artName = artName
+        _workspaceID = State(initialValue: workspaceID)
         #if DEBUG
         _model = State(initialValue: model ?? (eventID == HomeDebugMemberFixture.matchAwardEventID
-            ? MatchAwardModel.scenarioModel : MatchAwardModel(eventID: eventID)))
+            ? MatchAwardModel.scenarioModel : MatchAwardModel.oldResult(eventID) ?? MatchAwardModel(eventID: eventID)))
         #else
         _model = State(initialValue: model ?? MatchAwardModel(eventID: eventID))
         #endif
@@ -141,10 +145,13 @@ struct MatchAwardFlowView: View {
         .onAppear { MatchAwardNominee.shared.awardOnScreen = model.eventID }
         .onDisappear { MatchAwardNominee.shared.awardOnScreen = nil }
         .task(id: model.eventID) {
-            guard !model.isDemo else { return }
-            if let event = try? await EventService.shared.getEventById(model.eventID) {
-                workspaceID = event.workspaceId
+            guard !model.isDemo, workspaceID == nil else { return }
+            for wait in [0, 2, 5] {
+                if wait > 0 { do { try await Task.sleep(for: .seconds(wait)) } catch { return } }
+                workspaceID = try? await EventService.shared.getEventById(model.eventID).workspaceId
+                if workspaceID != nil || Task.isCancelled { return }
             }
+            waitsForGroup = false
         }
         .task(id: model.award?.closesAt) {
             guard !model.isDemo, let close = model.award?.closesAt, close > .now else { return }
@@ -192,10 +199,10 @@ struct MatchAwardFlowView: View {
                 Text("سيصل تنبيه للاعبين المسجلين. يستمر التصويت ساعة، وينتهي قبلها إذا صوّت الجميع. لا يمكن تغيير المرشحين بعد النشر.")
             }
         }
-        .task(id: "\(model.award?.winner?.id.uuidString ?? "")\(workspaceID?.uuidString ?? "")") {
+        .task(id: "\(model.award?.winner?.id.uuidString ?? "")\(workspaceID?.uuidString ?? "")\(waitsForGroup)") {
             // The rating needs the workspace; wait for it so the walkout counts to the real number.
             guard let award = model.award, let winner = award.winner,
-                  model.isDemo || workspaceID != nil else { return }
+                  model.isDemo || workspaceID != nil || !waitsForGroup else { return }
             // His numbers and his picture both, before the walkout starts: it
             // is drawn from them once, and a card can't change halfway down.
             async let stats = MatchAwardPlayerStats.load(for: winner, workspaceID: workspaceID, isDemo: model.isDemo)
@@ -304,7 +311,9 @@ struct MatchAwardFlowView: View {
             if let winnerCard {
                 MatchAwardWalkoutView(
                     player: winner, stats: winnerCard.stats, portrait: winnerCard.portrait,
-                    isDemo: model.isDemo, startsRevealed: hasSeenWalkout(award),
+                    // An old result is looked up, not waited for: his card at
+                    // once, and the reveal behind the replay button.
+                    isDemo: model.isDemo, startsRevealed: award.isHistory || hasSeenWalkout(award),
                     // Nor under the keyboard: a scene drawn thirty times a
                     // second is what used to hold up his typing.
                     isCovered: cheerSheet != nil || isWriting,
@@ -313,7 +322,7 @@ struct MatchAwardFlowView: View {
                         // leave while it plays again: the place's name is
                         // set where they sit.
                         withAnimation(.smooth(duration: 0.5)) { walkout = moment }
-                        if moment == .revealed { markWalkoutSeen(award) }
+                        if moment == .revealed { MatchAwardReveal.markWatched(award.eventId) }
                     })
                 .id(winner.id)
             } else {
@@ -401,15 +410,9 @@ struct MatchAwardFlowView: View {
         }
     }
 
+    /// The demo's plays every time it is opened.
     private func hasSeenWalkout(_ award: MatchAward) -> Bool {
-        UserDefaults.standard.bool(forKey: "matchAward.walkoutSeen.\(award.eventId)")
-    }
-
-    private func markWalkoutSeen(_ award: MatchAward) {
-        #if DEBUG
-        guard !model.isDemo else { return }
-        #endif
-        UserDefaults.standard.set(true, forKey: "matchAward.walkoutSeen.\(award.eventId)")
+        !model.isDemo && MatchAwardReveal.isWatched(award.eventId)
     }
 
     private func nominationTile(_ player: MatchAwardPlayer) -> some View {

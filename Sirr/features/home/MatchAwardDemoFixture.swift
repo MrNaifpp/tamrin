@@ -94,6 +94,72 @@ extension HomeDebugMemberFixture {
         return file
     }()
 
+    // MARK: Results from long ago
+
+    private struct OldSession {
+        let id: UUID
+        let title: String
+        let back: DateComponents
+        /// Where he stands in `matchAwardRoster`, among its first three.
+        let winner: Int
+    }
+
+    /// Sessions whose vote ended long ago, the oldest three years back, each
+    /// with a winner of its own. A result stays on its session however old it is.
+    private static let oldSessions = [
+        OldSession(id: UUID(uuidString: "E3B00000-0000-4000-8000-000000000041")!, title: "تمرين الشهر الماضي",
+                   back: DateComponents(month: -1), winner: 1),
+        OldSession(id: UUID(uuidString: "E3B00000-0000-4000-8000-000000000042")!, title: "تمرين السنة الماضية",
+                   back: DateComponents(year: -1), winner: 2),
+        OldSession(id: UUID(uuidString: "E3B00000-0000-4000-8000-000000000043")!, title: "تمرين قبل 3 سنوات",
+                   back: DateComponents(year: -3), winner: 0)
+    ]
+
+    static func oldAwardOccurrences(referenceDate: Date = .now) -> [FeedOccurrence] {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = .tamrin
+        return oldSessions.enumerated().map { index, session in
+            let day = calendar.date(byAdding: session.back, to: referenceDate) ?? referenceDate
+            let startAt = calendar.date(bySettingHour: 20, minute: 30, second: 0, of: day) ?? day
+            return FeedOccurrence(id: session.id, title: session.title, startAt: startAt,
+                endAt: startAt.addingTimeInterval(7200),
+                locationName: "ملعب الرواد", capacity: 16, price: 0,
+                isCancelled: false, artIndex: index + 1, isRecurring: false,
+                publishedAt: startAt.addingTimeInterval(-3 * 86400))
+        }
+    }
+
+    /// What the server would say of a demo session. Nil for a real one.
+    @MainActor
+    static func award(of eventID: UUID) -> MatchAward? {
+        if eventID == matchAwardEventID { return MatchAwardModel.scenarioModel.award }
+        if let old = oldAward(eventID) { return old }
+        guard eventID.uuidString.hasPrefix("E3B00000") else { return nil }
+        return MatchAward(eventId: eventID, title: "", status: .unavailable,
+                          canNominate: false, canVote: false, players: [])
+    }
+
+    /// What the server says of one of them: closed, its winner named, and
+    /// nobody can congratulate him any more. Nil for every other session.
+    @MainActor
+    static func oldAward(_ eventID: UUID) -> MatchAward? {
+        guard let session = oldSessions.first(where: { $0.id == eventID }),
+              let occurrence = oldAwardOccurrences().first(where: { $0.id == eventID }) else { return nil }
+        let players = matchAwardRoster().prefix(3).enumerated().map { index, member in
+            MatchAwardPlayer(id: member.id, userId: member.userId, name: member.name, position: member.position,
+                             avatarURL: member.avatarUrl, hometown: demoHometowns[index],
+                             votes: index == session.winner ? 8 : 3)
+        }
+        let winner = players[session.winner]
+        let closedAt = occurrence.effectiveEndAt.addingTimeInterval(3600)
+        return MatchAward(eventId: eventID, title: session.title, status: .closed, canNominate: false, canVote: false,
+                          players: players, closesAt: closedAt, totalVotes: 14, votedCount: 14, voterCount: 16,
+                          winnerId: winner.id,
+                          winnerBoost: MatchAwardPlayerStats.demoBase(for: winner, isDemo: true)
+                              .map { MatchAwardBoost.award(baseOverall: $0.overall) },
+                          canCheer: false, cheers: MatchAwardModel.demoCheers(excluding: winner.id, before: closedAt))
+    }
+
     // MARK: Walkout launch arguments
 
     /// What `-walkoutPlace` asks for.

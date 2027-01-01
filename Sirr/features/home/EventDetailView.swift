@@ -55,6 +55,8 @@ struct EventDetailView: View {
     @State private var isOpeningRegistration = false
     @State private var requestInFlight: UUID?
     @State private var withdrawingRequest = false
+    /// The man of the match of a finished session.
+    @State private var award: MatchAwardEntry
     /// Captures the group behind this occurrence while its translucent details
     /// page is open. The optional itself drives the horizontal transition.
     @State private var exerciseDetailsTeamID: UUID?
@@ -110,6 +112,7 @@ struct EventDetailView: View {
         self.feed = feed
         self.initialOccurrence = occurrence
         self.initialArtName = artName
+        _award = State(initialValue: MatchAwardEntry(eventID: occurrence.id))
         self.onOverduePaymentCompleted = onOverduePaymentCompleted
         self.initiallyShowsRegistration = initiallyShowsRegistration
         self.schedulePresentation = schedulePresentation
@@ -128,6 +131,7 @@ struct EventDetailView: View {
         self.feed = feed
         self.initialOccurrence = occurrence
         self.initialArtName = artName
+        _award = State(initialValue: MatchAwardEntry(eventID: occurrence.id))
         self.onOverduePaymentCompleted = onOverduePaymentCompleted
         self.initiallyShowsRegistration = initiallyShowsRegistration
         self.schedulePresentation = schedulePresentation
@@ -470,6 +474,8 @@ struct EventDetailView: View {
             }
         }
         .watchesJoinRequests(feed: feed, teamID: feed.teamID(for: occurrence))
+        .watchesMatchAward(award, endedAt: isHistorical && !occurrence.isCancelled
+                           ? occurrence.effectiveEndAt : nil)
         .overlay(alignment: .top) {
             if let reminderToast {
                 Label(reminderToast, systemImage: "checkmark.circle.fill")
@@ -1044,8 +1050,10 @@ struct EventDetailView: View {
     @ViewBuilder
     private var pinnedDetails: some View {
         if isHistorical, !occurrence.isCancelled {
-            MatchAwardEntryView(eventID: occurrence.id, artName: artName,
-                                endedAt: occurrence.effectiveEndAt) { EmptyView() }
+            MatchAwardEntryView(entry: award, artName: artName,
+                                endedAt: occurrence.effectiveEndAt,
+                                workspaceID: feed.teamID(for: occurrence),
+                                roster: roster)
         }
         if hasDirections { directionsButton }
         if pendingOpening == nil || feed.isCurrentTeamOwner {
@@ -1093,8 +1101,10 @@ struct EventDetailView: View {
         // First thing on a finished match, while there is something to do:
         // nominating, voting and the result are what people come back for.
         if isHistorical, !occurrence.isCancelled {
-            MatchAwardEntryView(eventID: occurrence.id, artName: artName,
-                                endedAt: occurrence.effectiveEndAt) { EmptyView() }
+            MatchAwardEntryView(entry: award, artName: artName,
+                                endedAt: occurrence.effectiveEndAt,
+                                workspaceID: feed.teamID(for: occurrence),
+                                roster: roster)
         }
 
         statusAction

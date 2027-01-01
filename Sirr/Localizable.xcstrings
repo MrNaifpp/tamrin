@@ -6146,6 +6146,16 @@
         }
       }
     },
+    "باختيار الفريق" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chosen by the team"
+          }
+        }
+      }
+    },
     "باقي" : {
       "localizations" : {
         "en" : {

@@ -40,6 +40,7 @@ declare
  winner uuid := '74000000-0000-0000-0000-000000000003';
  a jsonb;
  emoji text;
+ reader uuid;
 begin
  perform pg_temp.mvp_auth(owner);
  perform public.enqueue_match_award_notifications();
@@ -116,6 +117,25 @@ begin
  perform pg_temp.mvp_assert((select count(*)=1 from public.push_outbox where event_id=e and type='match_award_cheered'),'cheering yourself sends nothing');
  a := public.cheer_match_award(e,null,null);
  perform pg_temp.mvp_assert(jsonb_array_length(a->'cheers')=1 and a->'myCheer'='null'::jsonb,'an empty cheer takes it down');
+ -- Three years later. A result never expires: the group still reads who won,
+ -- those who did not play included, and so it does once he has left.
+ update public.events set start_date=start_date-interval '3 years',end_date=end_date-interval '3 years' where id=e;
+ update public.match_award_polls set nominated_at=nominated_at-interval '3 years',opened_at=opened_at-interval '3 years',
+   closes_at=closes_at-interval '3 years',result_announced_at=result_announced_at-interval '3 years' where event_id=e;
+ perform public.enqueue_match_award_notifications();
+ foreach reader in array array[owner,player,winner,'74000000-0000-0000-0000-000000000004'::uuid] loop
+  perform pg_temp.mvp_auth(reader);
+  a := public.get_match_award(e);
+  perform pg_temp.mvp_assert(a->>'status'='closed' and a->>'winnerId'=p2::text and (a->>'totalVotes')::int=2,'three years on the winner is still told to '||reader);
+  perform pg_temp.mvp_assert(a->'players'->1->>'name'='لاعب 3' and jsonb_array_length(a->'cheers')=1,'with his name and his cheers');
+  perform pg_temp.mvp_assert(not (a->>'canCheer')::boolean,'and nobody adds to them any more');
+ end loop;
+ perform pg_temp.mvp_auth(player);
+ delete from public.workspace_members where workspace_id='74000000-0000-0000-0001-000000000001' and user_id=winner;
+ a := public.get_match_award(e);
+ perform pg_temp.mvp_assert(a->>'winnerId'=p2::text and a->'players'->1->>'name'='لاعب 3','a winner who left the group is still its winner that day');
+ insert into public.workspace_members(workspace_id,user_id) values ('74000000-0000-0000-0001-000000000001',winner);
+ perform pg_temp.mvp_assert((select count(*)=1 from public.push_outbox where event_id=e and type='match_award_won'),'an old result is not announced again');
  perform pg_temp.mvp_auth('74000000-0000-0000-0000-000000000003');
  update public.events set cancelled_at=now() where id=e;
  perform pg_temp.mvp_assert(public.get_match_award(e)->>'status'='unavailable','cancelled games hide awards');

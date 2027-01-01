@@ -197,9 +197,20 @@ final class MatchAwardModel {
         error = nil
         HomeDebugMemberFixture.matchAwardBonuses = [:]
         demoNamedAt = nil
-        // A real match is named once. This one can be named again.
+        // A real match is named once. This one can be named again, and its
+        // next result is a surprise again.
         MatchAwardNominee.forget(eventID)
+        MatchAwardReveal.forget(eventID)
         award = HomeDebugMemberFixture.matchAwardInitialState()
+    }
+
+    /// One of the demo's old sessions, or nil for any other.
+    static func oldResult(_ eventID: UUID) -> MatchAwardModel? {
+        guard HomeDebugMemberFixture.isEnabled, let award = HomeDebugMemberFixture.oldAward(eventID) else { return nil }
+        let model = MatchAwardModel(eventID: eventID)
+        model.isDemo = true
+        model.award = award
+        return model
     }
 
     static func demo() -> MatchAwardModel {
@@ -278,7 +289,7 @@ final class MatchAwardModel {
         throw URLError(.notConnectedToInternet)
     }
 
-    private static func demoCheers(excluding winnerID: UUID?) -> [MatchAwardCheer] {
+    static func demoCheers(excluding winnerID: UUID?, before end: Date = .now) -> [MatchAwardCheer] {
         // The page before anyone has said a word to him.
         if ProcessInfo.processInfo.arguments.contains("-demoNoCheers") { return [] }
         let lines: [(String, String?, String?)] = [
@@ -292,7 +303,7 @@ final class MatchAwardModel {
             MatchAwardCheer(userId: HomeDebugMemberFixture.ownerPlayerID(at: 400 + index), name: line.0,
                             avatarURL: HomeDebugMemberFixture.DemoFaces.photo(at: index + 3),
                             emoji: line.1, note: line.2,
-                            updatedAt: .now.addingTimeInterval(Double(-60 * (index + 1))))
+                            updatedAt: end.addingTimeInterval(Double(-60 * (index + 1))))
         }
     }
     #endif

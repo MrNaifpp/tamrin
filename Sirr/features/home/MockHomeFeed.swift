@@ -927,15 +927,18 @@ final class HomeStore {
         let cards = HomeDebugMemberFixture.cardsOccurrence()
         let award = HomeDebugMemberFixture.matchAwardOccurrence()
         let owed = HomeDebugMemberFixture.paymentReviewPastOccurrence()
-        occurrencesByTeam = [ownerTeamID: [cards, award, owed]]
-        pastOccurrencesByTeam = [ownerTeamID: [award, owed]]
+        let old = HomeDebugMemberFixture.oldAwardOccurrences()
+        occurrencesByTeam = [ownerTeamID: [cards, award, owed] + old]
+        pastOccurrencesByTeam = [ownerTeamID: [award, owed] + old]
         plansByTeam[ownerTeamID] = []
         paymentMethodsByTeam[ownerTeamID] = []
         rosterCache[cards.id] = HomeDebugMemberFixture.cardsRoster()
         myEventStatus[cards.id] = .registered
         let roster = HomeDebugMemberFixture.matchAwardRoster()
-        rosterCache[award.id] = roster
-        myEventStatus[award.id] = .registered
+        for session in [award] + old {
+            rosterCache[session.id] = roster
+            myEventStatus[session.id] = .registered
+        }
         rosterCache[owed.id] = HomeDebugMemberFixture.paymentReviewPastRoster()
         installFixtureSportGroup(
             HomeDebugMemberFixture.padelTeam,
@@ -1090,6 +1093,14 @@ final class HomeStore {
                                            second: Array(roster.suffix(8).map(\.id))),
                                  positions: LineupPositions(), eventID: awardExercise.id)
             }
+        }
+
+        for session in HomeDebugMemberFixture.oldAwardOccurrences()
+            where !(occurrencesByTeam[ownerTeamID] ?? []).contains(where: { $0.id == session.id }) {
+            occurrencesByTeam[ownerTeamID, default: []].append(session)
+            pastOccurrencesByTeam[ownerTeamID, default: []].append(session)
+            rosterCache[session.id] = HomeDebugMemberFixture.matchAwardRoster()
+            myEventStatus[session.id] = .registered
         }
 
         let cardsExercise = HomeDebugMemberFixture.cardsOccurrence()
