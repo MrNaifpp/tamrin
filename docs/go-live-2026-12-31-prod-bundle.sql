@@ -6,9 +6,9 @@
 -- send-push has to know the two new pushes below before the first one is
 -- written: a kind it has no words for is marked failed and never sent. It also
 -- carries the new words of «نزل التمرين» and of «اكتمل العدد» for whoever has a
--- place. Both work with the database as it was, so there is no hurry between
--- them and this file. player-portrait stops throwing away a player's earlier
--- portraits.
+-- place, and the name and picture of whoever a push is about. Both work with the
+-- database as it was, so there is no hurry between them and this file.
+-- player-portrait stops throwing away a player's earlier portraits.
 --
 -- THEN run this ONCE in that project's SQL editor. Sandbox first, functions and
 -- file both, and production after it: the same file works in both, and it had
@@ -25,8 +25,13 @@
 --     العدد», and none of the three before it;
 --   * «طلب القطة», and the reminder to one player, reach only who has not paid.
 --     Without this file everyone registered gets them, paid or not;
---   * the man of the match's card is read from the player's own profile.
+--   * the man of the match's card is read from the player's own profile;
+--   * a push about a person begins with his name, «فهد» and then «سجّل في تمرين
+--     الخميس», where the payment, lineup and award ones said «لاعب» or «المشرف».
 -- And for the next version of the app:
+--   * the same pushes show his picture, with the app's icon in its corner. That
+--     also needs the app signed with Communication Notifications:
+--     docs/PERSON_NOTIFICATIONS.md;
 --   * the member list opens player cards;
 --   * a vote for the man of the match waits until its three nominees have a
 --     card and a place. Whoever is missing one is told at once. After 15
@@ -37,7 +42,7 @@
 --     has to be in place before that version is out: without it the server
 --     turns away every emoji but the six.
 --
--- Applies the 6 migrations below, verbatim from supabase/migrations/, then
+-- Applies the 7 migrations below, verbatim from supabase/migrations/, then
 -- records them in schema_migrations.
 --
 -- NOT included, on purpose:
@@ -1402,6 +1407,72 @@ begin
     || ')$');
 end $$;
 
+-- ===== 20270101100000_pushes_say_who_is_behind_them =====
+-- A push about a person says who he is.
+--
+-- The app shows his picture on it, and the words begin with his name: send-push
+-- does both for any row that carries actor_id. Nine kinds carried it already
+-- (member_registered and the others about the roster and the group). The rest
+-- said «لاعب» or «المشرف», though somebody was behind every one of them:
+--
+--   * whoever made the call, for the twelve kinds named below: the player who
+--     says he has paid, the organizer who confirms it, whoever reacted;
+--   * the player who paid by card. Moyasar makes that call, not him;
+--   * the one nominee a vote is waiting for. The minute job makes that call.
+--
+-- It is filled in here, as the row is written, and not in the dozen functions
+-- that write one: none of them changes, the money ones least of all.
+--
+-- Nothing new is told to anyone. The app already shows the group who
+-- registered, who reacted and who cheered, and the organizer who owes. The
+-- kinds left out are left out on purpose: waitlist_promoted never says who gave
+-- up the seat, and match_award_result never says who won.
+--
+-- Any order with send-push. An older one has no words for these names and
+-- ignores them; a newer one without this file words those kinds without a name.
+
+create or replace function public.name_who_is_behind_push()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.actor_id is not null then return new; end if;
+
+  new.actor_id := case
+    when new.type in (
+      'registration_requested', 'registration_accepted', 'registration_reacted',
+      'payment_submitted', 'payment_declared', 'payment_confirmed', 'payment_rejected',
+      'payment_reminder', 'lineup_thought_reacted', 'lineup_thought_replied',
+      'match_award_nominated', 'match_award_cheered'
+    ) then auth.uid()
+    -- settle_payment stamps paid_at in this same transaction, so now() finds
+    -- the payment it has just settled and no other.
+    when new.type = 'payment_paid' then (
+      select p.user_id from public.payments p
+      where p.event_id = new.event_id and p.status = 'paid' and p.paid_at = now()
+      limit 1
+    )
+    when new.type = 'match_award_waiting' then (
+      select min(m.user_id::text)::uuid from public.match_award_missing(new.event_id) m
+      having count(*) = 1
+    )
+  end;
+
+  -- Nobody is told about himself: an organizer may be his own nominee.
+  if new.actor_id = new.user_id then new.actor_id := null; end if;
+  return new;
+end;
+$$;
+
+revoke all on function public.name_who_is_behind_push() from public, anon, authenticated;
+
+drop trigger if exists trg_name_who_is_behind_push on public.push_outbox;
+create trigger trg_name_who_is_behind_push
+  before insert on public.push_outbox
+  for each row execute function public.name_who_is_behind_push();
+
 -- ===== record what ran =====
 insert into supabase_migrations.schema_migrations (version, name) values
   ('20261231100000', 'workspace_member_cards'),
@@ -1409,7 +1480,8 @@ insert into supabase_migrations.schema_migrations (version, name) values
   ('20261231120000', 'member_pushes_removed'),
   ('20261231130000', 'match_award_waits_for_nominees'),
   ('20261231140000', 'pushes_reach_who_they_concern'),
-  ('20261231150000', 'match_award_any_emoji')
+  ('20261231150000', 'match_award_any_emoji'),
+  ('20270101100000', 'pushes_say_who_is_behind_them')
 on conflict (version) do nothing;
 
 commit;

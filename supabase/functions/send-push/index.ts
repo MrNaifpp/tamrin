@@ -4,6 +4,7 @@ import {
   apnsData,
   makeApnsJwt,
   PROVIDER_TOKEN_MAX_AGE_SECONDS,
+  pushPerson,
   sendApns,
   sharedProviderToken,
 } from "./apns.ts";
@@ -80,12 +81,12 @@ Deno.serve(async (req) => {
     eventEnded = !Number.isNaN(end) && end < Date.now();
   }
 
-  // 4b. Who acted, for copy that names them.
-  let actorName: string | null = null;
+  // 4b. Who is behind it, for the copy that names him and his picture on it.
+  let actor: { name: string | null; avatar_url: string | null } | null = null;
   if (row.actor_id) {
-    const { data: actor } = await admin
-      .from("users").select("name").eq("user_id", row.actor_id).single();
-    actorName = actor?.name ?? null;
+    const { data } = await admin
+      .from("users").select("name, avatar_url").eq("user_id", row.actor_id).single();
+    actor = data;
   }
 
   // 4c. The group, for the pushes about joining it. Only those rows carry a
@@ -107,7 +108,7 @@ Deno.serve(async (req) => {
 
   // 5. Copy.
   const copy = copyFor(row.type, eventName, {
-    actorName,
+    actorName: actor?.name ?? null,
     guestCount: row.guest_count ?? null,
     fillPct: row.fill_pct ?? null,
     workspaceName,
@@ -134,6 +135,7 @@ Deno.serve(async (req) => {
       title: copy.title,
       body: copy.body,
       data: apnsData(row),
+      person: pushPerson(copy, row.actor_id, actor),
     };
     const first = await sendApns({ host: APNS_HOST, ...payload });
     if (first.ok || !isWrongEnvironment(first)) return first;

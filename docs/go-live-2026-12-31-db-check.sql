@@ -2,11 +2,12 @@
 -- sandbox and in production alike.
 -- Every row should say ok = true.
 
-select 'migrations recorded (6)' as item,
+select 'migrations recorded (7)' as item,
        count(*)::text as value,
-       count(*) = 6 as ok
+       count(*) = 7 as ok
 from supabase_migrations.schema_migrations
-where version in ('20261231100000','20261231110000','20261231120000','20261231130000','20261231140000','20261231150000')
+where version in ('20261231100000','20261231110000','20261231120000','20261231130000','20261231140000','20261231150000',
+                  '20270101100000')
 union all
 select 'jobs behind the removed pushes (0)',
        count(*)::text,
@@ -125,6 +126,12 @@ from information_schema.columns
 where table_schema = 'public'
   and ((table_name = 'match_award_polls' and column_name in ('nominated_at','owner_alerted_at'))
     or (table_name = 'push_outbox' and column_name = 'details'))
+union all
+select 'a push about a person says who he is',
+       case when count(*) = 1 then 'yes' else 'no' end,
+       count(*) = 1 and not bool_or(has_function_privilege('authenticated', tgfoid, 'execute'))
+from pg_trigger
+where tgname = 'trg_name_who_is_behind_push' and tgrelid = 'public.push_outbox'::regclass and tgenabled <> 'D'
 union all
 -- The rule is read back out of the table and tried on four values, since two
 -- rules on one column would both have to agree.

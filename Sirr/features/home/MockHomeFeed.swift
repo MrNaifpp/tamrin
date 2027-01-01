@@ -3311,6 +3311,7 @@ final class HomeStore {
                 myRequestByEvent[occurrence.id] = .pending
                 memberResponseByEvent[occurrence.id] = nil
                 updateOccurrence(occurrence.id) { $0.memberResponse = nil }
+                previewRequestPush(for: occurrence)
                 return .requested
             }
             // No payment method is chosen at registration any more: a paid
@@ -3320,10 +3321,10 @@ final class HomeStore {
                 : .registered
             appendMe(to: occurrence, as: localStatus)
             // A full exercise seats nobody: the place is on the reserve list,
-            // and the organizer hears of it. See HomeStore+PushPreview.swift.
+            // and the organizer hears of either. See HomeStore+PushPreview.swift.
             previewReservePush(for: occurrence)
             appendGuests(cleanGuests, to: occurrence.id, as: localStatus, capacity: occurrence.capacity)
-            previewFullPush(for: occurrence)
+            previewSeatPush(for: occurrence, guests: cleanGuests.count)
             memberResponseByEvent[occurrence.id] = nil
             updateOccurrence(occurrence.id) { $0.memberResponse = nil }
             return .success

@@ -15,3 +15,6 @@ TAMRIN_LIVE_ACTIVITY_BUNDLE_IDENTIFIER =
 // Optional free Personal Team support, Debug only. Uncomment both together.
 // TAMRIN_DEBUG_ENTITLEMENTS = Sirr/PersonalTeam.entitlements
 // TAMRIN_DEBUG_SWIFT_FLAGS = TAMRIN_PERSONAL_TEAM
+// The simulator asks nobody for a right, so the trial there can have them all.
+// A person's picture on a push about him needs one.
+// TAMRIN_DEBUG_ENTITLEMENTS[sdk=iphonesimulator*] = Sirr/Sirr.entitlements

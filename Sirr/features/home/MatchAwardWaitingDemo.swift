@@ -118,6 +118,7 @@ extension MatchAwardModel {
         let missing = award.players.filter { $0.isMissingSomething && $0.id != HomeDebugMemberFixture.matchAwardSelfID }
         HomeDebugMemberFixture.PushPreview.matchAwardWaiting.show(
             eventID: award.eventId, eventName: award.title,
+            person: missing.first.map { .init(id: $0.id.uuidString.lowercased(), name: $0.name, picture: $0.avatarURL.flatMap(URL.init)) },
             missing: missing.map { .init(name: $0.name, card: $0.needsCard == true, place: $0.needsPlace == true) },
             isMissingMyself: award.todo != nil)
         demoSettle(award)

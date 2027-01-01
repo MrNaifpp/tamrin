@@ -1,5 +1,6 @@
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { apnsData, PROVIDER_TOKEN_MAX_AGE_SECONDS, sharedProviderToken } from "./apns.ts";
+import { apnsData, apnsPayload, PROVIDER_TOKEN_MAX_AGE_SECONDS, pushPerson, sharedProviderToken } from "./apns.ts";
+import { copyFor } from "./copy.ts";
 
 const NOW = 1_800_000_000;
 
@@ -72,4 +73,44 @@ Deno.test("a push about joining a group names the group, with or without an even
     apnsData({ event_id: null, workspace_id: "w-1" }),
     { event_id: null, workspace_id: "w-1" },
   );
+});
+
+// The notification service reads `person` (PersonNotification.swift), and runs
+// at all only because of `mutable-content`.
+Deno.test("a push somebody is behind carries him and wakes the service", () => {
+  const actor = { name: " فهد ", avatar_url: "https://x.test/fahad.jpg?v=3" };
+  const copy = copyFor("member_registered", "تمرين الخميس", { actorName: actor.name })!;
+  assertEquals(apnsPayload({ ...copy, data: { event_id: "e-1" }, person: pushPerson(copy, "u-1", actor) }), {
+    aps: {
+      alert: { title: "فهد", body: "سجّل في تمرين الخميس ⚽" },
+      sound: "default",
+      "mutable-content": 1,
+    },
+    event_id: "e-1",
+    person: { id: "u-1", name: "فهد", picture: "https://x.test/fahad.jpg?v=3" },
+  });
+});
+
+Deno.test("the app's own push keeps the payload it always had", () => {
+  const copy = copyFor("event_full", "تمرين الخميس")!;
+  const wanted = {
+    aps: { alert: { title: "اكتمل العدد 🎉", body: "امتلأت مقاعد تمرين الخميس" }, sound: "default" },
+    event_id: "e-1",
+  };
+  assertEquals(apnsPayload({ ...copy, data: { event_id: "e-1" } }), wanted);
+  // Even if its row names somebody: iOS would put his name over that title.
+  assertEquals(
+    apnsPayload({ ...copy, data: { event_id: "e-1" }, person: pushPerson(copy, "u-1", { name: "فهد", avatar_url: null }) }),
+    wanted,
+  );
+});
+
+Deno.test("nobody is sent who cannot be named, and a missing picture is no reason not to send him", () => {
+  const copy = { title: "فهد" };
+  assertEquals(pushPerson(copy, "u-1", { name: "فهد", avatar_url: null }), { id: "u-1", name: "فهد", picture: null });
+  assertEquals(pushPerson(copy, "u-1", { name: "فهد", avatar_url: "" }), { id: "u-1", name: "فهد", picture: null });
+  assertEquals(pushPerson(copy, null, { name: "فهد" }), null);
+  assertEquals(pushPerson(copy, "u-1", null), null);
+  assertEquals(pushPerson(copy, "u-1", { name: "  " }), null);
+  assertEquals(pushPerson(copy, "u-1", { name: "خالد" }), null);
 });

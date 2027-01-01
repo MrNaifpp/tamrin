@@ -50,6 +50,8 @@ extension HomeDebugMemberFixture {
          PlayerRatingScores(pace: 90, passing: 82, shooting: 84, stamina: 81, defending: 71, awareness: 83))
     ]
 
+    static var cardPlayerNames: [String] { cardPlayers.map(\.name) }
+
     /// The card players as members of the group I run, where they are
     /// registered for only one of its sessions: their cards have to open from
     /// the member list of every other one too.
@@ -102,16 +104,30 @@ extension HomeDebugMemberFixture {
     /// catalog has none, so each portrait is written to Caches once and
     /// referenced from there.
     private static func cardImageURL(asset: String) -> String? {
+        demoPicture("\(asset).png") { UIImage(named: asset)?.pngData() }?.absoluteString
+    }
+
+    /// A card player's profile picture: the one a real profile takes from its
+    /// card (`CardPhoto`), his face in the middle. Nil for everybody else.
+    static func cardPlayerPhoto(named name: String) async -> URL? {
+        guard let asset = cardPlayers.first(where: { $0.name == name })?.asset else { return nil }
+        return await Task.detached(priority: .userInitiated) {
+            demoPicture("\(asset)-photo.jpg") { UIImage(named: asset).flatMap(PlayerPortraitLayout.profilePhoto) }
+        }.value
+    }
+
+    /// The file a demo picture is kept in, made the first time it is asked for.
+    nonisolated static func demoPicture(_ name: String, make: () -> Data?) -> URL? {
         guard let base = try? FileManager.default.url(
             for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
             .appendingPathComponent("DemoCards", isDirectory: true) else { return nil }
-        let file = base.appendingPathComponent(asset).appendingPathExtension("png")
+        let file = base.appendingPathComponent(name)
         if !FileManager.default.fileExists(atPath: file.path) {
-            guard let data = UIImage(named: asset)?.pngData() else { return nil }
+            guard let data = make() else { return nil }
             try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
             guard (try? data.write(to: file, options: .atomic)) != nil else { return nil }
         }
-        return file.absoluteString
+        return file
     }
 
     /// The lineup already split into two sides, with its thoughts and

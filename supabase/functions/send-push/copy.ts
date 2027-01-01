@@ -2,66 +2,39 @@
 //
 // No em dashes in any of it. Arabic joins clauses with «و» or ends them with a
 // full stop; the dash is an English habit that reads as a foreign mark here.
+//
+// There are two kinds of push. Somebody is behind the first: it arrives with
+// his picture on it, and iOS writes his name where the title goes. So his name
+// is the title, for every phone and browser, and `deedOf` words what he did,
+// to be read after it. The rest are the app speaking, and are all in here.
 export function copyFor(
   type: string,
   eventName: string,
   details: CopyDetails = {},
 ): { title: string; body: string } | null {
+  const deed = deedOf(type, eventName, details);
+  if (deed) {
+    // The nominee a vote is waiting for is named in the row itself.
+    const name = details.actorName?.trim() || details.award?.people?.[0]?.name?.trim();
+    return name
+      ? { title: name, body: deed.did }
+      : { title: deed.news, body: `${deed.who} ${deed.did}` };
+  }
+
   switch (type) {
     case "match_award_nominate":
       return { title: "من كان نجمها؟ 🏆", body: `انتهى ${eventName}. رشّح ثلاثة لاعبين لرجل المباراة وخلّ الفريق يختار.` };
     case "match_award_vote":
       return { title: "صوّت لرجل المباراة 🏆", body: `وصلت ترشيحات ${eventName}. اختر نجمك؛ صوتك سرّي والتصويت مفتوح ساعة واحدة.` };
-    // To a nominee with no card, or who never said where he is from
-    // (20261231130000). The vote is waiting for him, so the words say exactly
-    // what to fill in and how long he has.
-    case "match_award_nominated": {
-      const missing = details.award ?? {};
-      const todo = missing.needsCard && !missing.needsPlace
-        ? "ادخل وسوّ بطاقتك"
-        : missing.needsPlace && !missing.needsCard
-        ? "ادخل وحدّد منطقتك"
-        : "ادخل وعبّ الناقص: بطاقتك ومنطقتك";
-      return {
-        title: "أنت مرشّح لرجل المباراة 🏆",
-        body: `رشّحك المشرف في ${eventName}. ${todo}. معك ربع ساعة قبل ما ينزل التصويت.`,
-      };
-    }
-    // To the organizer when the quarter of an hour is up: who has not finished,
-    // so he can call them. The vote goes out five minutes later either way.
+    // To the organizer when the quarter of an hour is up and more than one
+    // nominee has not finished, or he is one himself: who they are, so he can
+    // call them. The vote goes out five minutes later either way.
     case "match_award_waiting":
       return waitingCopy(eventName, details.award ?? {});
     case "match_award_result":
       return { title: "رجل المباراة انكشف 🏆", body: `انتهى تصويت ${eventName}. افتح وشوف مين طلع.` };
     case "match_award_won":
       return { title: "أنت رجل المباراة 🏆", body: `اختارك الفريق نجم ${eventName}. افتح وشوف بطاقتك.` };
-    case "match_award_cheered":
-      return { title: "الفريق يهنّيك 👏", body: `وصلتك تهاني على رجل المباراة في ${eventName}.` };
-    case "payment_submitted":
-      return {
-        title: "طلب انضمام جديد 🎉",
-        body: `وصلك طلب دفع جديد لـ ${eventName}. راجعه وأكّده 👍`,
-      };
-    case "payment_declared":
-      return {
-        title: "قطة بانتظار تأكيدك 💸",
-        body: `لاعب يقول إنه حوّل قطة ${eventName}. راجعها وأكّدها 👍`,
-      };
-    case "payment_confirmed":
-      return {
-        title: "قطتك وصلت 💵",
-        body: `أكد المشرف قطتك لـ ${eventName} وأمورك طيبة`,
-      };
-    case "payment_rejected":
-      return {
-        title: "القطة ما وصلت",
-        body: `المشرف ما استلم قطتك لـ ${eventName}. مكانك محفوظ، افتح التمرين لدفع القطة مجددًا.`,
-      };
-    case "payment_paid":
-      return {
-        title: "وصلت قطة بالبطاقة 💳",
-        body: `لاعب دفع قطة ${eventName} بالبطاقة وتأكد مقعده تلقائيًا.`,
-      };
     case "refund_issued":
       return {
         title: "رجعت لك قطتك 💳",
@@ -72,27 +45,10 @@ export function copyFor(
         title: "باقي مكانك ⚽",
         body: `باقي ما سجّلت في ${eventName}، احجز مكانك قبل ما تكتمل المقاعد.`,
       };
-    case "payment_reminder":
-      return {
-        title: "تذكير بالقطة 💸",
-        body: details.eventEnded
-          ? `انتهى ${eventName} وباقي قطتك. افتح الموعد وسدّدها 🙏`
-          : `المشرف يذكّرك بقطة ${eventName}. سدّدها قبل الموعد 🙏`,
-      };
     case "event_opened":
       return {
         title: "انفتح التسجيل ⚽",
         body: `انفتح التسجيل لتمرين ${eventName}. احجز مكانك.`,
-      };
-    case "registration_requested":
-      return {
-        title: "طلب تسجيل جديد 🙋",
-        body: `وصلك طلب تسجيل في ${eventName}. افتح التمرين وراجع الطلبات.`,
-      };
-    case "registration_accepted":
-      return {
-        title: "قُبل طلبك ✅",
-        body: `أنت الآن في قائمة ${eventName}. نشوفك في الملعب 🏃‍♂️`,
       };
     // One sentence across the two lines, the name in it: it is what he reads
     // first, and all he needs to decide.
@@ -133,21 +89,6 @@ export function copyFor(
         title: "نزلت التشكيلة🔥",
         body: "ادخل التطبيق وشف فريقك ومركزك، واكتب خاطرتك عن التشكيلة",
       };
-    case "registration_reacted":
-      return {
-        title: "تفاعلوا مع تسجيلك 👏",
-        body: `وصلك تفاعل على تسجيلك في ${eventName}`,
-      };
-    case "lineup_thought_reacted":
-      return {
-        title: "تفاعلوا مع خاطرتك 🔥",
-        body: `وصلك تفاعل على خاطرتك في تشكيلة ${eventName}`,
-      };
-    case "lineup_thought_replied":
-      return {
-        title: "رد على خاطرتك 💬",
-        body: `وصلك رد على خاطرتك في تشكيلة ${eventName}`,
-      };
     case "waitlist_promoted":
       return {
         title: "لاعب اعتذر، أنت في القائمة✨",
@@ -158,90 +99,10 @@ export function copyFor(
         title: "لاعب اعتذر، أنت في القائمة✨",
         body: `انضممت إلى القائمة الرئيسية في ${eventName}. لا تنسَ تدفع القطة 💳`,
       };
-    // Named since 20261217100000, with the reserve player who took the seat
-    // when one did. Older rows carry no actor and keep the old wording.
-    case "member_declined": {
-      const name = details.actorName?.trim();
-      if (!name) {
-        return {
-          title: "اعتذر لاعب 🏳️",
-          body: `اعتذر أحد اللاعبين عن ${eventName}، افتح التمرين لمراجعة القائمة.`,
-        };
-      }
-      const sub = details.subjectName?.trim();
-      return {
-        title: "اعتذر لاعب 🏳️",
-        body: sub
-          ? `${name} اعتذر عن ${eventName}، ودخل مكانه ${sub} من الاحتياط.`
-          : `${name} اعتذر عن ${eventName}.`,
-      };
-    }
-    // To the owner, when somebody joins an open group through its link
-    // (20261217100000). Approval groups send workspace_join_requested instead.
-    case "member_joined_workspace":
-      return {
-        title: "عضو جديد 👋",
-        body: `${playerName(details)} انضم إلى ${groupName(details) || "مجموعتك"}.`,
-      };
-    // A reserve place is not a seat, so it is not a «تسجيل جديد»: the
-    // organizer watches the queue grow without mistaking it for a registration.
-    case "member_waitlisted":
-      return {
-        title: "احتياط جديد 🕒",
-        body: `${playerName(details)} سجّل احتياط في ${eventName}`,
-      };
-    // Named, unlike member_declined: nobody's seat moved, so the only thing
-    // worth knowing is who is no longer waiting.
-    case "waitlist_left":
-      return {
-        title: "اعتذار من الاحتياط",
-        body: `${playerName(details)} اعتذر عن ${eventName}، وكان في الاحتياط.`,
-      };
-    // Joining the group itself, where the organizer admits people by hand.
-    // These two name the group, not an exercise: the row's event is only where
-    // a tap should land.
-    case "workspace_join_requested": {
-      // Not «لاعب» alone: he is not one of the group's players yet.
-      const who = details.actorName?.trim() || "لاعب جديد";
-      const group = groupName(details);
-      return {
-        title: "طلب انضمام 🙋",
-        body: `${who} يبغى ينضم ${group ? `لـ ${group}` : "لمجموعتك"}. ادخل ورد عليه.`,
-      };
-    }
-    case "workspace_join_accepted":
-      return {
-        title: "حيّاك معنا 🎉",
-        body: `قُبل طلبك في ${groupName(details) || "المجموعة"}. سجّل في التمرين الجاي.`,
-      };
     case "event_cancelled":
       return {
         title: "تمرين هذا الأسبوع متخطّى",
         body: `أُلغي ${eventName}. افتح التمرين لمعرفة السبب والتفاصيل.`,
-      };
-    case "member_registered": {
-      const guests = details.guestCount ?? 0;
-      const verb = guests > 0 ? `سجّل ومعه ${guestPhrase(guests)}` : "سجّل";
-      return {
-        title: "تسجيل جديد ⚽",
-        body: registrationBody(details, verb, eventName),
-      };
-    }
-    case "member_added_guests":
-      return {
-        title: "تسجيل جديد ⚽",
-        body: registrationBody(
-          details,
-          `سجّل ${guestPhrase(details.guestCount ?? 1)}`,
-          eventName,
-        ),
-      };
-    // The organizer picked this player while creating the event. They are
-    // invited, not seated: registering is still theirs to do.
-    case "added_to_event":
-      return {
-        title: "دعوة جديدة ⚽",
-        body: `${details.actorName?.trim() || "المشرف"} أضافك إلى «${eventName}». سجّل مكانك 👍`,
       };
     // Seven kinds have no words on purpose, so none of them can go out:
     //   20261231120000  match_award_rerate, seat_refilled, seat_reopened and
@@ -254,8 +115,140 @@ export function copyFor(
   }
 }
 
-// What the queue row carries beyond its type, for copy that names who acted.
+// What he did, in words that follow his name. For somebody with no name on his
+// profile, `news` is the title and `who` stands in for it. Null for a push
+// nobody is behind, whoever its row happens to name.
+//
+// The emoji closes what he did; what comes after it is the rest of the news,
+// or what to do about it.
+type Deed = { news: string; who: string; did: string };
+
+function deedOf(type: string, eventName: string, details: CopyDetails): Deed | null {
+  const player = (news: string, did: string) => ({ news, who: "لاعب", did });
+  const organizer = (news: string, did: string) => ({ news, who: "المشرف", did });
+  const group = details.workspaceName?.trim();
+
+  switch (type) {
+    // ---- To the organizer, about a player ----
+    case "member_registered":
+    case "member_added_guests": {
+      const guests = details.guestCount ?? 0;
+      const who = type === "member_added_guests"
+        ? ` ${guestPhrase(guests || 1)}`
+        : guests > 0
+        ? ` ومعه ${guestPhrase(guests)}`
+        : "";
+      // The tap that crossed a milestone says so too, so one tap is one push.
+      const fill = FILL_NEWS[details.fillPct ?? 0];
+      return player("تسجيل جديد", `سجّل${who} في ${eventName} ⚽${fill ? ` ${fill}` : ""}`);
+    }
+    // With the reserve player who took the seat, when one did.
+    case "member_declined": {
+      const sub = details.subjectName?.trim();
+      return player("اعتذر لاعب", `اعتذر عن ${eventName} 🏳️${sub ? ` ودخل مكانه ${sub} من الاحتياط.` : ""}`);
+    }
+    // A reserve place is not a seat, so it is not a «تسجيل»: the organizer
+    // watches the queue grow without mistaking it for a registration.
+    case "member_waitlisted":
+      return player("احتياط جديد", `سجّل احتياط في ${eventName} 🕒`);
+    // Nobody's seat moved.
+    case "waitlist_left":
+      return player("اعتذار من الاحتياط", `اعتذر عن ${eventName}، وكان في الاحتياط.`);
+    case "registration_requested":
+      return player("طلب تسجيل جديد", `يبغى يسجّل في ${eventName} 🙋 ادخل ورد عليه.`);
+    case "payment_submitted":
+      return player("طلب انضمام جديد", `أرسل طلب دفع لـ ${eventName} 🎉 راجعه وأكّده 👍`);
+    case "payment_declared":
+      return player("قطة بانتظار تأكيدك", `يقول إنه حوّل قطة ${eventName} 💸 راجعها وأكّدها 👍`);
+    case "payment_paid":
+      return player("وصلت قطة بالبطاقة", `دفع قطة ${eventName} بالبطاقة 💳 وتأكد مقعده تلقائيًا.`);
+    // Joining the group itself. These name the group, not an exercise: the
+    // row's event is only where a tap should land. An open group sends the
+    // first (20261217100000), and one whose organizer admits people by hand
+    // sends the second, about somebody who is not one of its players yet.
+    case "member_joined_workspace":
+      return player("عضو جديد", `انضم إلى ${group || "مجموعتك"} 👋`);
+    case "workspace_join_requested":
+      return {
+        news: "طلب انضمام",
+        who: "لاعب جديد",
+        did: `يبغى ينضم ${group ? `لـ ${group}` : "لمجموعتك"} 🙋 ادخل ورد عليه.`,
+      };
+    // The one nominee the vote is waiting for. Two of them, or the organizer
+    // himself, are not one person's news: see waitingCopy.
+    case "match_award_waiting": {
+      const people = details.award?.people ?? [];
+      if (people.length !== 1 || details.award?.self) return null;
+      const { needsCard, needsPlace } = people[0];
+      const left = needsCard && !needsPlace
+        ? "باقي بطاقته"
+        : needsPlace && !needsCard
+        ? "باقي منطقته"
+        : "باقي بطاقته ومنطقته";
+      return player(
+        "مرشّح ما كمّل بياناته",
+        `ما كمّل بياناته ⏳ ${left}. كلّمه الآن، تصويت ${eventName} ينزل بعد ٥ دقائق حتى لو ما كمّل.`,
+      );
+    }
+
+    // ---- To a player, from the organizer ----
+    case "registration_accepted":
+      return organizer("قُبل طلبك", `وافق على تسجيلك في ${eventName} ✅ نشوفك في الملعب 🏃‍♂️`);
+    case "workspace_join_accepted":
+      return organizer(
+        "حيّاك معنا",
+        `وافق على انضمامك ${group ? `لـ ${group}` : "للمجموعة"} 🎉 سجّل في التمرين الجاي.`,
+      );
+    // Picked while the event was being created. He is invited, not seated:
+    // registering is still his to do.
+    case "added_to_event":
+      return organizer("دعوة جديدة", `أضافك إلى «${eventName}» ⚽ سجّل مكانك 👍`);
+    case "payment_confirmed":
+      return organizer("قطتك وصلت", `أكّد قطتك لـ ${eventName} 💵 وأمورك طيبة`);
+    case "payment_rejected":
+      return organizer(
+        "القطة ما وصلت",
+        `ما استلم قطتك لـ ${eventName}. مكانك محفوظ، افتح التمرين لدفع القطة مجددًا.`,
+      );
+    case "payment_reminder":
+      return organizer(
+        "تذكير بالقطة",
+        `يذكّرك بقطة ${eventName} 💸 ${details.eventEnded ? "افتح الموعد وسدّدها" : "سدّدها قبل الموعد"} 🙏`,
+      );
+    // To a nominee with no card, or who never said where he is from
+    // (20261231130000). The vote is waiting for him, so the words say exactly
+    // what to fill in and how long he has.
+    case "match_award_nominated": {
+      const { needsCard, needsPlace } = details.award ?? {};
+      const todo = needsCard && !needsPlace
+        ? "ادخل وسوّ بطاقتك"
+        : needsPlace && !needsCard
+        ? "ادخل وحدّد منطقتك"
+        : "ادخل وعبّ الناقص: بطاقتك ومنطقتك";
+      return organizer(
+        "أنت مرشّح لرجل المباراة",
+        `رشّحك لرجل المباراة في ${eventName} 🏆 ${todo}. معك ربع ساعة قبل ما ينزل التصويت.`,
+      );
+    }
+
+    // ---- To a player, from another ----
+    // One every ten minutes at most, so this is whoever was first.
+    case "registration_reacted":
+      return player("تفاعلوا مع تسجيلك", `تفاعل مع تسجيلك في ${eventName} 👏`);
+    case "lineup_thought_reacted":
+      return player("تفاعلوا مع خاطرتك", `تفاعل مع خاطرتك في تشكيلة ${eventName} 🔥`);
+    case "lineup_thought_replied":
+      return player("رد على خاطرتك", `رد على خاطرتك في تشكيلة ${eventName} 💬`);
+    case "match_award_cheered":
+      return player("الفريق يهنّيك", `يهنّيك على رجل المباراة في ${eventName} 👏`);
+    default:
+      return null;
+  }
+}
+
+// What the queue row carries beyond its type.
 export type CopyDetails = {
+  // Whoever is behind the push.
   actorName?: string | null;
   guestCount?: number | null;
   fillPct?: number | null;
@@ -279,10 +272,6 @@ export type AwardDetails = Missing & {
   self?: boolean;
 };
 
-// A profile with no name still reads as a sentence.
-const playerName = (details: CopyDetails) => details.actorName?.trim() || "لاعب";
-const groupName = (details: CopyDetails) => details.workspaceName?.trim() || "";
-
 // «فهد», «فهد وخالد», «فهد وخالد وسالم».
 const joined = (names: string[]) => names.join(" و");
 
@@ -300,21 +289,9 @@ function waitingCopy(eventName: string, award: AwardDetails): { title: string; b
         body: `ما كمّلت بياناتك، ولا ${joined(names)}. كمّلها وكلّم الباقي، تصويت ${eventName} ينزل بعد ٥ دقائق.`,
       };
   }
-  if (names.length !== 1) {
-    return {
-      title: "مرشّحين ما كمّلوا بياناتهم ⏳",
-      body: `${joined(names) || "بعض المرشّحين"} ما كمّلوا. كلّمهم الآن، تصويت ${eventName} ينزل بعد ٥ دقائق حتى لو ما كمّلوا.`,
-    };
-  }
-  const [{ needsCard, needsPlace }] = people;
-  const left = needsCard && !needsPlace
-    ? "باقي بطاقته"
-    : needsPlace && !needsCard
-    ? "باقي منطقته"
-    : "باقي بطاقته ومنطقته";
   return {
-    title: `${names[0]} ما كمّل بياناته ⏳`,
-    body: `${left}. كلّمه الآن، تصويت ${eventName} ينزل بعد ٥ دقائق حتى لو ما كمّل.`,
+    title: "مرشّحين ما كمّلوا بياناتهم ⏳",
+    body: `${joined(names) || "بعض المرشّحين"} ما كمّلوا. كلّمهم الآن، تصويت ${eventName} ينزل بعد ٥ دقائق حتى لو ما كمّلوا.`,
   };
 }
 
@@ -331,20 +308,9 @@ function guestPhrase(n: number): string {
   return `${arabicNumber(n)} ضيف`;
 }
 
-// Appended to the organizer's registration push when the tap crossed a
-// milestone, so one tap is one push.
-const FILL_SUFFIX: Record<number, string> = {
-  25: ". ربع المقاعد انحجزت",
-  50: ". نص المقاعد انحجزت 🔥",
-  75: ". باقي ربع المقاعد ⏳",
-  100: " واكتمل العدد 🎉",
+const FILL_NEWS: Record<number, string> = {
+  25: "ربع المقاعد انحجزت",
+  50: "نص المقاعد انحجزت 🔥",
+  75: "باقي ربع المقاعد ⏳",
+  100: "واكتمل العدد 🎉",
 };
-
-function registrationBody(
-  details: CopyDetails,
-  verb: string,
-  eventName: string,
-): string {
-  const suffix = details.fillPct ? FILL_SUFFIX[details.fillPct] ?? "" : "";
-  return `${playerName(details)} ${verb} في ${eventName}${suffix}`;
-}
