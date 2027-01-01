@@ -1148,7 +1148,7 @@ private struct PersistedLocationSheet: View {
                 }
         }
         .environment(\.layoutDirection, .tamrin)
-        .presentationDetents([.large])
+        .sheetDetents([.large])
         .presentationDragIndicator(.visible)
         .presentationBackground(TamrinTheme.sheet)
         .onAppear { query = plan.locationName }
@@ -1242,7 +1242,7 @@ private struct LocationSheet: View {
             }
         }
         .environment(\.layoutDirection, .tamrin)
-        .presentationDetents([.medium, .large], selection: $detent)
+        .sheetDetents([.medium, .large], selection: $detent)
         .presentationDragIndicator(.visible)
         .presentationBackground(TamrinTheme.sheet)
         // Both destinations raise the keyboard, so they take the whole sheet

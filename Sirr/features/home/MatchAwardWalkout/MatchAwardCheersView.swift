@@ -309,6 +309,6 @@ struct MatchAwardCheersList: View {
             }
         }
         .environment(\.layoutDirection, .tamrin)
-        .presentationDetents([.medium, .large])
+        .sheetDetents([.medium, .large])
     }
 }

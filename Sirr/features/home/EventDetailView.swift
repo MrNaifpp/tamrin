@@ -764,7 +764,7 @@ struct EventDetailView: View {
                     RegistrationSettingsOnboardingSheet {
                         showRegistrationSettingsOnboarding = false
                     }
-                    .presentationDetents([.medium])
+                    .sheetDetents([.medium])
                     .presentationDragIndicator(.visible)
                 }
         }

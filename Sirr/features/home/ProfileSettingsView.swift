@@ -85,7 +85,7 @@ struct ProfileSettingsView: View {
                     ScrollView { form }
                         .scrollBounceBehavior(.basedOnSize)
                 }
-                .presentationDetents([.height(initialSheetHeight)])
+                .sheetDetents([.height(initialSheetHeight)])
                 .onHostWindowChange { hostWindow = $0 }
                 .presentationBackground(TamrinTheme.sheet)
                 .presentationDragIndicator(.visible)

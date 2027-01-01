@@ -115,7 +115,7 @@ struct PlayerRatingSheet: View {
         }
         .environment(\.layoutDirection, .tamrin)
         .onHostWindowChange { hostWindow = $0 }
-        .presentationDetents([.medium, Self.resultDetent], selection: $detent)
+        .sheetDetents([.medium, Self.resultDetent], selection: $detent)
         .onChange(of: draft.attribute == nil, initial: true) { _, isResult in
             withAnimation(.smooth(duration: 0.35)) {
                 detent = isResult ? Self.resultDetent : .medium

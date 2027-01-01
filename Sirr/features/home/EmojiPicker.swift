@@ -100,7 +100,7 @@ struct EmojiPickerSheet: View {
             }
         }
         .environment(\.layoutDirection, .tamrin)
-        .presentationDetents([.medium, .large])
+        .sheetDetents([.medium, .large])
         // Browsing scrolls them where they are; the grabber makes it taller.
         .presentationContentInteraction(.scrolls)
         .presentationBackground(TamrinTheme.sheet)

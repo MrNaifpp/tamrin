@@ -164,7 +164,7 @@ struct RegistrationReactionsSheet: View {
             }
         }
         .environment(\.layoutDirection, .tamrin)
-        .presentationDetents([.medium, .large])
+        .sheetDetents([.medium, .large])
         .presentationBackground(TamrinTheme.sheet)
         .presentationDragIndicator(.visible)
     }
