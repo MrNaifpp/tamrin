@@ -21,12 +21,18 @@ final class MatchAwardModel {
     var isSaving = false
     var error: String?
     var confirmation: String?
+    /// What he has typed to the winner and not sent. Kept here: the field goes
+    /// while the reveal plays again, and what he wrote must not go with it.
+    var cheerDraft = ""
     private(set) var isDemo = false
     @ObservationIgnored private var revision = 0
 
     init(eventID: UUID) { self.eventID = eventID }
 
     func load() async {
+        #if DEBUG
+        if isDemo { demoTick() }
+        #endif
         guard !isDemo, !isLoading, !isSaving else { return }
         let requestRevision = revision
         isLoading = true
@@ -48,19 +54,16 @@ final class MatchAwardModel {
         error = nil
         defer { isSaving = false }
         do {
-            if isDemo, var updated = award {
-                updated.players = ids.compactMap { id in updated.players.first { $0.id == id } }
-                updated.status = .open
-                updated.canNominate = false
-                updated.canVote = true
-                updated.closesAt = Date.now.addingTimeInterval(3600)
-                updated.votedCount = 0
-                updated.voterCount = 16
-                award = updated
+            if isDemo {
+                #if DEBUG
+                demoNominate(ids)
+                #endif
             } else {
                 award = try await MatchAwardService.shared.nominate(eventID, players: ids)
             }
-            confirmation = String(localized: "نُشر الترشيح وفُتح التصويت")
+            // The page itself says what came of it: the vote, or the three it
+            // waits for.
+            confirmation = nil
             Haptics.success()
         } catch {
             isSaving = false
@@ -104,17 +107,25 @@ final class MatchAwardModel {
         }
     }
 
-    /// Nil emoji and empty note take the cheer down.
-    func cheer(emoji: String?, note: String?) async {
-        guard !isSaving, award?.canCheer == true else { return }
+    /// Nil emoji and empty note take the cheer down. Answers with what went
+    /// wrong, or nil: a note that did not go out must not close its sheet as
+    /// if it had.
+    @discardableResult
+    func cheer(emoji: String?, note: String?) async -> String? {
+        let failure = String(localized: "تعذّر إرسال التهنئة. حاول مجددًا.")
+        guard !isSaving, award?.canCheer == true else { return failure }
         let trimmed = note?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let note: String? = trimmed.isEmpty ? nil : String(trimmed.prefix(MatchAwardCheer.maximumLength))
         revision += 1
         isSaving = true
         error = nil
         defer { isSaving = false }
+        let before = award
         do {
             if isDemo, var updated = award {
+                #if DEBUG
+                try Self.failDemoCheer()
+                #endif
                 var cheers = updated.cheers ?? []
                 cheers.removeAll { $0.userId == Self.demoSelfID }
                 if emoji != nil || note != nil {
@@ -127,15 +138,32 @@ final class MatchAwardModel {
                 updated.cheers = cheers
                 award = updated
             } else {
+                // On the page at once. The server's answer brings the rest.
+                if var shown = award {
+                    shown.myCheer = emoji == nil && note == nil ? nil : .init(emoji: emoji, note: note)
+                    award = shown
+                }
                 award = try await MatchAwardService.shared.cheer(eventID, emoji: emoji, note: note)
             }
             Haptics.selection()
+            return nil
         } catch {
             isSaving = false
+            award = before
+            // He left before the answer came. What the server made of it is
+            // read again, and there is nobody to tell.
+            if Task.isCancelled {
+                Task { await load() }
+                return nil
+            }
             await load()
-            self.error = String(localized: "تعذّر إرسال التهنئة. حاول مجددًا.")
+            self.error = failure
+            return failure
         }
     }
+
+    /// Whose cheer in the list is mine.
+    var myID: UUID? { isDemo ? Self.demoSelfID : MatchAwardService.shared.currentUserID }
 
     private static let demoSelfID = UUID(uuidString: "D4B00000-0000-4000-8000-0000000000FF")!
 
@@ -168,7 +196,21 @@ final class MatchAwardModel {
         confirmation = nil
         error = nil
         HomeDebugMemberFixture.matchAwardBonuses = [:]
+        demoNamedAt = nil
+        // A real match is named once. This one can be named again, and its
+        // next result is a surprise again.
+        MatchAwardNominee.forget(eventID)
+        MatchAwardReveal.forget(eventID)
         award = HomeDebugMemberFixture.matchAwardInitialState()
+    }
+
+    /// One of the demo's old sessions, or nil for any other.
+    static func oldResult(_ eventID: UUID) -> MatchAwardModel? {
+        guard HomeDebugMemberFixture.isEnabled, let award = HomeDebugMemberFixture.oldAward(eventID) else { return nil }
+        let model = MatchAwardModel(eventID: eventID)
+        model.isDemo = true
+        model.award = award
+        return model
     }
 
     static func demo() -> MatchAwardModel {
@@ -238,7 +280,18 @@ final class MatchAwardModel {
         award = updated
     }
 
-    private static func demoCheers(excluding winnerID: UUID?) -> [MatchAwardCheer] {
+    /// `-demoCheerFails 2`: the first two cheers do not get through.
+    private static var cheerFailuresLeft = UserDefaults.standard.integer(forKey: "demoCheerFails")
+
+    private static func failDemoCheer() throws {
+        guard cheerFailuresLeft > 0 else { return }
+        cheerFailuresLeft -= 1
+        throw URLError(.notConnectedToInternet)
+    }
+
+    static func demoCheers(excluding winnerID: UUID?, before end: Date = .now) -> [MatchAwardCheer] {
+        // The page before anyone has said a word to him.
+        if ProcessInfo.processInfo.arguments.contains("-demoNoCheers") { return [] }
         let lines: [(String, String?, String?)] = [
             ("خالد مسلمي", "🐐", "استاهلها والله"),
             ("عماد العسيري", "🔥", nil),
@@ -250,7 +303,7 @@ final class MatchAwardModel {
             MatchAwardCheer(userId: HomeDebugMemberFixture.ownerPlayerID(at: 400 + index), name: line.0,
                             avatarURL: HomeDebugMemberFixture.DemoFaces.photo(at: index + 3),
                             emoji: line.1, note: line.2,
-                            updatedAt: .now.addingTimeInterval(Double(-60 * (index + 1))))
+                            updatedAt: end.addingTimeInterval(Double(-60 * (index + 1))))
         }
     }
     #endif

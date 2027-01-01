@@ -67,17 +67,48 @@ export async function sharedProviderToken(opts: {
 }
 
 // What rides beside `aps`. A tap opens `event_id`. `workspace_id` goes only
-// with the pushes about a group rather than an exercise (joining it, and since
-// 20261216120000 rating_momentum and rating_reminder): a group with no
-// exercise sends no event, and the open app (PushAppDelegate) needs something
-// to tell that push from a notification it has no reason to refresh for. Every
-// other push keeps the payload it always had.
+// with the pushes about joining a group, which are not about an exercise: a
+// group with no exercise sends no event, and the open app (PushAppDelegate)
+// needs something to tell that push from a notification it has no reason to
+// refresh for. Every other push keeps the payload it always had.
 export function apnsData(
   row: { event_id?: string | null; workspace_id?: string | null },
 ): Record<string, unknown> {
   return row.workspace_id
     ? { event_id: row.event_id, workspace_id: row.workspace_id }
     : { event_id: row.event_id };
+}
+
+// Whoever a push is about, for the app to show his picture on it.
+export type PushPerson = { id: string; name: string; picture: string | null };
+
+// Nobody, unless the words are already his (deedOf in copy.ts). iOS writes his
+// name where the title goes, so on any other push it would cover the title.
+export function pushPerson(
+  copy: { title: string },
+  actorId: string | null | undefined,
+  actor: { name?: string | null; avatar_url?: string | null } | null,
+): PushPerson | null {
+  const name = actor?.name?.trim();
+  return actorId && name && copy.title === name
+    ? { id: actorId, name, picture: actor?.avatar_url || null }
+    : null;
+}
+
+// What goes to the phone. `mutable-content` wakes the app's notification
+// service (TamrinNotificationService), which reads `person` and puts his
+// picture on the push. An app from before it ignores both and shows the same
+// words under its own icon.
+export function apnsPayload(push: {
+  title: string;
+  body: string;
+  data: Record<string, unknown>;
+  person?: PushPerson | null;
+}): Record<string, unknown> {
+  const aps = { alert: { title: push.title, body: push.body }, sound: "default" };
+  return push.person
+    ? { aps: { ...aps, "mutable-content": 1 }, ...push.data, person: push.person }
+    : { aps, ...push.data };
 }
 
 export async function sendApns(opts: {
@@ -88,6 +119,7 @@ export async function sendApns(opts: {
   title: string;
   body: string;
   data: Record<string, unknown>;
+  person?: PushPerson | null;
 }): Promise<{ ok: boolean; status: number; text: string }> {
   const res = await fetch(`${opts.host}/3/device/${opts.deviceToken}`, {
     method: "POST",
@@ -98,10 +130,7 @@ export async function sendApns(opts: {
       "apns-priority": "10",
       "content-type": "application/json",
     },
-    body: JSON.stringify({
-      aps: { alert: { title: opts.title, body: opts.body }, sound: "default" },
-      ...opts.data,
-    }),
+    body: JSON.stringify(apnsPayload(opts)),
   });
   const text = await res.text();
   return { ok: res.ok, status: res.status, text };

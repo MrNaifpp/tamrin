@@ -26,6 +26,8 @@ struct EventPosterCard: View {
     let art: String?
     let exerciseTitle: String?
     let scheduleCount: Int
+    /// People waiting for this admin to let them into the group.
+    let joinRequestCount: Int
     let action: () -> Void
 
     init(
@@ -40,6 +42,7 @@ struct EventPosterCard: View {
         art: String? = nil,
         scheduleCount: Int = 1,
         exerciseTitle: String? = nil,
+        joinRequestCount: Int = 0,
         action: @escaping () -> Void
     ) {
         self.occurrence = occurrence
@@ -53,6 +56,7 @@ struct EventPosterCard: View {
         self.art = art
         self.scheduleCount = scheduleCount
         self.exerciseTitle = exerciseTitle
+        self.joinRequestCount = joinRequestCount
         self.action = action
     }
 
@@ -73,7 +77,7 @@ struct EventPosterCard: View {
         // the card plain lets ScrollView own the pan without a competing scale.
         .buttonStyle(.plain)
         .accessibilityLabel("\(exerciseTitle ?? occurrence.title)، \(occurrence.startAt.arabicDay)، الساعة \(occurrence.startAt.arabicTime)")
-        .accessibilityValue("\(registeredCount) من \(occurrence.capacity) مسجلين")
+        .accessibilityValue(spokenStatus)
         .accessibilityHint(scheduleCount > 1 ? String(localized: "يفتح مواعيد التمرين") : String(localized: "يفتح تفاصيل الموعد"))
         .clipShape(.rect(cornerRadius: 36, style: .continuous))
         // The reference uses a wide, barely-there elevation shadow. Cast it
@@ -98,7 +102,24 @@ struct EventPosterCard: View {
                     .padding(.trailing, 20)
             }
         }
+        // The free corner, so the card says it before it is opened.
+        .overlay(alignment: .topLeading) {
+            if joinRequestCount > 0 {
+                JoinRequestsTag(count: joinRequestCount, artName: artName)
+                    .padding(.top, 20)
+                    .padding(.leading, 20)
+                    .allowsHitTesting(false)
+                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
+            }
+        }
+        .animation(.smooth(duration: 0.3), value: joinRequestCount)
         .contentShape(.rect(cornerRadius: 36, style: .continuous))
+    }
+
+    private var spokenStatus: Text {
+        let seats = Text("\(registeredCount) من \(occurrence.capacity) مسجلين")
+        guard joinRequestCount > 0 else { return seats }
+        return Text("\(seats)، \(joinRequestCount.counted(.joinRequest))")
     }
 
     private var posterContent: some View {
@@ -198,7 +219,11 @@ struct EventPosterCard: View {
 
 }
 
-struct EventSupervisorTagView: View {
+/// A tag on a card's artwork: a symbol, a word or two, and the system's glass.
+/// Every tag up there is this one, so two on the same card are a pair.
+struct EventPosterTag: View {
+    let symbol: String
+    let title: String
     /// The artwork under the tag. Nil where there is none — the empty card —
     /// which reads as dark, the same as it always did.
     var artName: String?
@@ -210,10 +235,12 @@ struct EventSupervisorTagView: View {
 
     var body: some View {
         HStack(spacing: 7) {
-            Image(systemName: "crown.fill")
+            Image(systemName: symbol)
                 .font(.system(size: 13, weight: .semibold))
-            Text("مشرف")
+            Text(title)
                 .font(TamrinFont.font(size: 14, weight: .bold))
+                .contentTransition(.numericText())
+                .lineLimit(1)
         }
         // One colour for both. The crown used to be lime against white text,
         // which read as two things pushed together rather than one badge — and
@@ -227,7 +254,15 @@ struct EventSupervisorTagView: View {
         // adapt: pale artwork gets the light glass with dark type, and the tag
         // stops dissolving into a bright sky.
         .environment(\.colorScheme, isOnLightArt ? .light : .dark)
-        .accessibilityLabel("أنت مشرف هذا التمرين")
+    }
+}
+
+struct EventSupervisorTagView: View {
+    var artName: String?
+
+    var body: some View {
+        EventPosterTag(symbol: "crown.fill", title: String(localized: "مشرف"), artName: artName)
+            .accessibilityLabel("أنت مشرف هذا التمرين")
     }
 }
 

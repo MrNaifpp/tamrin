@@ -177,7 +177,7 @@ private struct PlayerCardAnnouncementPages: View {
         if step == page.rawValue {
             switch page {
             case .award:
-                AnnouncementAwardArt(height: min(band.height - 36, 400))
+                AnnouncementAwardArt(band: band, height: min(band.height - 36, 400))
             case .vote:
                 AnnouncementVoteArt(band: band)
             case .card:
@@ -313,67 +313,88 @@ private struct AnnouncementPlayer {
     ]
 }
 
-private func eased(_ t: Double, _ from: Double, _ to: Double) -> Double {
-    let x = min(max((t - from) / (to - from), 0), 1)
-    return 1 - pow(1 - x, 3)
-}
-
 // MARK: - The winner
 
-/// The walkout in one breath: the light gathers, and the green card arrives
-/// into it and rests the way the landed one does. The light, the glow off its
-/// edges and the pose are the walkout's own pieces (`MatchAwardCardStage`),
-/// so the two can never look different.
+/// The end of the walkout on its own: the light comes down onto the winner's
+/// card. The light, the card and its pose are the walkout's own
+/// (`AwardRevealStage`), so the two can never look different.
 private struct AnnouncementAwardArt: View {
+    let band: CGSize
     let height: CGFloat
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.displayScale) private var displayScale
+    @State private var art: AwardRevealArt?
     @State private var start = Date()
+    @State private var tilt = PhoneTilt()
 
-    /// When the face starts to arrive, and how long it takes.
-    private static let arrives = 0.75
-    private static let arrival = 0.7
+    /// The wait in the dark is the walkout's to build up to. Here it is cut
+    /// short: the light is already on its way when the page opens.
+    private static let lead = 0.75
+    /// How far over the band the light starts. It comes from behind the words
+    /// there, so it comes up from nothing.
+    private static let overhang: CGFloat = 96
+
+    private var geometry: AwardLightGeometry {
+        let width = height * PlayerCardView.aspectRatio
+        return AwardLightGeometry(
+            size: CGSize(width: band.width, height: band.height + Self.overhang),
+            source: CGPoint(x: band.width / 2, y: 0), sourceHalf: 66,
+            card: CGRect(x: (band.width - width) / 2, y: Self.overhang + (band.height - height) / 2, width: width, height: height),
+            corner: width * PlayerCardView.cornerRadius / PlayerCardView.designSize.width,
+            fadeIn: Self.overhang + 10, fadeOut: 110)
+    }
 
     var body: some View {
-        let width = height * MatchAwardCardView.aspectRatio
-        let corner = width * MatchAwardCardView.cornerRatio
-        let player = AnnouncementPlayer.winner
-        TimelineView(.animation(paused: reduceMotion)) { timeline in
-            let t = reduceMotion ? 60 : timeline.date.timeIntervalSince(start)
-            let charge = eased(t, 0, Self.arrives)
-            let arrival = eased(t, Self.arrives, Self.arrives + Self.arrival)
-            // Seconds since it landed. The pose and the glow's breath run on
-            // it; before that it is negative and both stay at rest.
-            let landed = t - Self.arrives - Self.arrival
-            // The edges flare as the face comes in, then settle.
-            let glow = arrival < 0.35 ? 1.4 * arrival / 0.35 : 1.4 - 0.4 * (arrival - 0.35) / 0.65
-
-            ZStack {
-                AwardCardGatheringLight(charge: charge * (1 - 0.8 * arrival), width: width)
-
-                MatchAwardCardView(name: player.name, position: player.position, overall: player.overall,
-                                   scores: player.scores, portrait: player.portrait,
-                                   portraitRect: AnnouncementPlayer.slot)
-                    .frame(width: width, height: height)
-                    .background {
-                        AwardCardShadow(corner: corner).opacity(arrival)
-                        AwardCardHalation(corner: corner, level: glow,
-                                          breathing: reduceMotion ? nil : max(0, landed))
-                    }
-                    .modifier(AwardCardArrival(progress: arrival))
-                    .modifier(AwardCardDrift(time: landed, isStill: reduceMotion))
+        ZStack {
+            if let art {
+                TimelineView(.animation(minimumInterval: 1 / 60, paused: reduceMotion)) { timeline in
+                    AwardRevealStage(art: art,
+                                     time: reduceMotion ? AwardReveal.rest : Self.lead + timeline.date.timeIntervalSince(start),
+                                     isStill: reduceMotion, tilt: tilt, dimsPage: false)
+                }
             }
         }
-        // The pose has a side: the screen-left edge falls away in Arabic
-        // and in English alike.
-        .environment(\.layoutDirection, .leftToRight)
-        .task {
-            // The one beat worth feeling: the card landing.
-            guard !reduceMotion else { return }
-            try? await Task.sleep(for: .seconds(Self.arrives + 0.2))
-            guard !Task.isCancelled else { return }
-            Haptics.impact(.medium)
+        .frame(width: band.width, height: band.height, alignment: .bottom)
+        // The pager cuts a page at its foot, and the glow under the card
+        // reaches past it. It runs out in the strip below the card instead.
+        // At the top nothing is cut: the glow climbs higher than the light's
+        // own scene, and ends by itself behind the words.
+        .mask(alignment: .bottom) {
+            VStack(spacing: 0) {
+                Color.black
+                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 17)
+            }
+            .padding(.top, -(Self.overhang + 80))
         }
+        .task(id: geometry) {
+            let player = AnnouncementPlayer.winner
+            let made = await AwardRevealArt.make(geometry, scale: displayScale) { finish, lettering in
+                PlayerCardView(name: player.name, position: player.position, overall: player.overall,
+                               scores: player.scores, portrait: player.portrait, finish: finish,
+                               portraitRect: AnnouncementPlayer.slot, lettering: lettering)
+            }
+            guard !Task.isCancelled, let made else { return }
+            let isFirst = art == nil
+            art = made
+            guard !reduceMotion else { return }
+            if isFirst {
+                start = .now
+                // The one beat worth feeling: the light reaching him.
+                try? await Task.sleep(for: .seconds(AwardReveal.lit - Self.lead))
+                guard !Task.isCancelled else { return }
+                Haptics.impact(.medium)
+            }
+            // It turns with the phone once it has landed, and again when he
+            // comes back to this page from the next.
+            let left = AwardReveal.landed - Self.lead - Date().timeIntervalSince(start)
+            if left > 0 { try? await Task.sleep(for: .seconds(left)) }
+            guard !Task.isCancelled else { return }
+            tilt.start()
+        }
+        .onDisappear { tilt.stop() }
+        .turnsPhoneInSimulator(tilt)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(String(localized: "بطاقة رجل المباراة"))
     }

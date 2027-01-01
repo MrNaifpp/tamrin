@@ -170,6 +170,9 @@ struct FeedTeamMember: Identifiable {
     /// Their position, so the member list can open a sheet that knows how to
     /// weight a rating.
     var position: String = ""
+    /// The card they published. Theirs, not a session's: it opens from the
+    /// member list whether or not they are registered for anything.
+    var playerCardURL: String? = nil
 }
 
 extension FeedTeamMember {
@@ -372,6 +375,9 @@ struct FeedOccurrence: Identifiable {
     func isPast(relativeTo date: Date = .now) -> Bool {
         effectiveEndAt < date
     }
+    /// When a share nobody paid stops being owed: a day after the start, by
+    /// `waive_expired_event_debts()` on the server. Change them together.
+    var shareLapsesAt: Date { startAt.addingTimeInterval(24 * 60 * 60) }
     func isRegistrationOpen(at date: Date = .now) -> Bool {
         registrationOpensAt.map { $0 <= date } ?? true
     }
@@ -394,7 +400,7 @@ final class HomeStore {
     /// history out of `occurrencesByTeam` prevents Home bootstrap from doing
     /// roster work for every exercise a workspace has ever held.
     var pastOccurrencesByTeam: [UUID: [FeedOccurrence]] = [:]
-    @ObservationIgnored var scheduleArtworkDecks: [UUID: ScheduleArtworkDeck] = [:]
+    @ObservationIgnored var sessionArt = SessionArt()
     var plansByTeam: [UUID: [FeedPlan]] = [:]
     var membersByTeam: [UUID: [FeedTeamMember]] = [:]
     /// Joining by the admin's approval (HomeStore+JoinRequests.swift). Keyed
@@ -415,6 +421,13 @@ final class HomeStore {
     /// position also lives in `playerPosition`; see `HomeStore+Sports`.
     var mySports: [MySport] = []
     var avatarData: Data? = nil
+    // The picture my card gives my profile: see HomeStore+CardPhoto.swift.
+    /// The one it offers, once it has been made.
+    var cardPhoto: Data?
+    /// The picture on my profile is the card's, so it changes with it.
+    var wearsCardPhoto = false
+    /// I removed it, so it does not come back by itself.
+    var turnedDownCardPhoto = false
     var stcPayNumber: String? = nil
     var paymentMethodsByTeam: [UUID: [PaymentMethodRecord]] = [:]
 
@@ -447,7 +460,12 @@ final class HomeStore {
     private var ownerByTeam: [UUID: UUID] = [:]
     /// The stored profile photo, so every avatar in the app can show it
     /// without each screen re-fetching the profile row.
-    private(set) var avatarUrl: String?
+    var avatarUrl: String?
+    /// My row has been read this session, so a picture missing from it is
+    /// one I do not have.
+    @ObservationIgnored var hasReadProfile = false
+    @ObservationIgnored var hasPublishedCard = false
+    @ObservationIgnored var profileWrites: Task<Void, Never>?
     /// Mapped roster + my status per event id (source for the detail page).
     private var rosterCache: [UUID: [FeedMember]] = [:]
     /// «خواطر التشكيلة» per exercise, as the server last answered it.
@@ -486,7 +504,7 @@ final class HomeStore {
     private var exhaustedPastTeamIDs: Set<UUID> = []
 
     /// Preview/testing stores skip all network calls.
-    private let isPreview: Bool
+    let isPreview: Bool
 
     /// The member journey fixture is compiled only into Debug builds. These
     /// checks stay available in Release as constant-false helpers, keeping all
@@ -908,15 +926,27 @@ final class HomeStore {
         )
         let cards = HomeDebugMemberFixture.cardsOccurrence()
         let award = HomeDebugMemberFixture.matchAwardOccurrence()
-        occurrencesByTeam = [ownerTeamID: [cards, award]]
-        pastOccurrencesByTeam = [ownerTeamID: [award]]
+        let owed = HomeDebugMemberFixture.paymentReviewPastOccurrence()
+        let old = HomeDebugMemberFixture.oldAwardOccurrences()
+        occurrencesByTeam = [ownerTeamID: [cards, award, owed] + old]
+        pastOccurrencesByTeam = [ownerTeamID: [award, owed] + old]
         plansByTeam[ownerTeamID] = []
         paymentMethodsByTeam[ownerTeamID] = []
         rosterCache[cards.id] = HomeDebugMemberFixture.cardsRoster()
         myEventStatus[cards.id] = .registered
         let roster = HomeDebugMemberFixture.matchAwardRoster()
-        rosterCache[award.id] = roster
-        myEventStatus[award.id] = .registered
+        for session in [award] + old {
+            rosterCache[session.id] = roster
+            myEventStatus[session.id] = .registered
+        }
+        rosterCache[owed.id] = HomeDebugMemberFixture.paymentReviewPastRoster()
+        installFixtureSportGroup(
+            HomeDebugMemberFixture.padelTeam,
+            fixtureUserID: fixtureUserID,
+            occurrences: [(HomeDebugMemberFixture.joinRequestsTryout(),
+                           Array(HomeDebugMemberFixture.padelRoster().prefix(5)))]
+        )
+        installJoinRequestsFixture()
         if LineupStore.cached(eventID: award.id) == nil {
             LineupStore.save(LineupPlan(first: Array(roster.prefix(8).map(\.id)),
                                        second: Array(roster.suffix(8).map(\.id))),
@@ -945,9 +975,15 @@ final class HomeStore {
             playerPosition = "وسط"
         }
         let fixtureUserID = currentUserID ?? HomeDebugMemberFixture.memberFallbackID
+        HomeDebugMemberFixture.matchAwardSelf = (fixtureUserID, profileName, position(in: .football) ?? "وسط")
+        // `-demoNominee`: starts me over, and the store read my place before that.
+        MatchAwardModel.scenarioModel.demoPrepareNominee()
+        hometown = Self.cachedHometown
+        restoreDemoPhoto()
 
-        // `-demoFocus`: Home holds only what is being worked on now, the
-        // man of the match and the player cards, in the one group I run.
+        // `-demoFocus`: Home holds only what is being worked on now: the man
+        // of the match, the player cards and an ended session still owed for in
+        // the group I run, and the padel group with people asking to join.
         if HomeDebugMemberFixture.isFocused {
             installFocusedFixture(fixtureUserID: fixtureUserID)
             previewLaunchPushIfAsked()
@@ -1057,6 +1093,14 @@ final class HomeStore {
                                            second: Array(roster.suffix(8).map(\.id))),
                                  positions: LineupPositions(), eventID: awardExercise.id)
             }
+        }
+
+        for session in HomeDebugMemberFixture.oldAwardOccurrences()
+            where !(occurrencesByTeam[ownerTeamID] ?? []).contains(where: { $0.id == session.id }) {
+            occurrencesByTeam[ownerTeamID, default: []].append(session)
+            pastOccurrencesByTeam[ownerTeamID, default: []].append(session)
+            rosterCache[session.id] = HomeDebugMemberFixture.matchAwardRoster()
+            myEventStatus[session.id] = .registered
         }
 
         let cardsExercise = HomeDebugMemberFixture.cardsOccurrence()
@@ -1185,6 +1229,7 @@ final class HomeStore {
     }
     static func communityFixture() -> HomeStore {
         let store = HomeStore()
+        store.sessionArt = SessionArt(defaults: nil)
         store.currentUserID = HomeDebugMemberFixture.memberFallbackID
         store.profileName = "حساب التجربة"
         store.playerPosition = "وسط"
@@ -1232,8 +1277,13 @@ final class HomeStore {
         try check(Set(originalHomeIDs).count == originalHomeIDs.count, "Home has one representative per workspace")
         try check(store.scheduleOccurrences(for: teamID).count == 4, "all four future dates stay inside their workspace")
         try check(store.preferredScheduleOccurrence(for: teamID)?.id == first.id, "entry prefers the date already registered in")
-        try check(Set(store.scheduleOccurrences(for: teamID).map { store.scheduleArt(for: $0) }).count == 4,
-                  "each visible date has distinct artwork")
+        let wornPadel = store.scheduleOccurrences(for: teamID).map { store.scheduleArt(for: $0) }
+        try check(zip(wornPadel, wornPadel.dropFirst()).allSatisfy { $0 != $1 },
+                  "neighbouring dates never wear the same picture")
+        try check(Set(wornPadel).isSubset(of: SportArtLibrary.photos(forSport: "padel")),
+                  "a date wears only its own sport's pictures")
+        try checkSessionArt(check)
+        try checkCardPhoto(check)
         let selectionStore = communityFixture()
         let later = original[2]
         selectionStore.myEventStatus[first.id] = nil
@@ -1319,6 +1369,44 @@ final class HomeStore {
             }
         }
         return passed
+    }
+
+    /// Football dates in two groups, one of them weekly, through the store.
+    private static func checkSessionArt(_ check: (Bool, String) throws -> Void) throws {
+        let suite = "session-art-checks"
+        UserDefaults().removePersistentDomain(forName: suite)
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        let weekly = CommunityScheduleFixture.id(900), week = 7 * 86_400.0
+        func date(_ number: Int, day: Double, template: UUID? = nil) -> FeedOccurrence {
+            FeedOccurrence(id: CommunityScheduleFixture.id(910 + number), title: "كورة \(number)",
+                           startAt: .now.addingTimeInterval(day * 86_400), locationName: "ملعب", capacity: 14,
+                           price: 0, isCancelled: false, artIndex: 0, isRecurring: template != nil,
+                           templateId: template, publishedAt: .now)
+        }
+        func open(_ dates: [FeedOccurrence]) -> (HomeStore, [String]) {
+            let store = communityFixture()
+            store.sessionArt = SessionArt(defaults: UserDefaults(suiteName: suite))
+            store.occurrencesByTeam[CommunityScheduleFixture.id(4)] = dates
+            return (store, dates.map { store.scheduleArt(for: $0) })
+        }
+        let sunday = date(1, day: 1, template: weekly), monday = date(2, day: 2), tuesday = date(3, day: 3)
+        let (_, first) = open([sunday, monday, tuesday])
+        try check(Set(first).count == 3, "three football dates in one week wear three pictures")
+        RunLoop.main.run(until: .now.addingTimeInterval(0.05))
+        try check(open([sunday, monday, tuesday]).1 == first, "a date keeps its picture when the app opens again")
+        try check(open([tuesday]).1 == [first[2]], "a date keeps its picture when the ones before it are over")
+        try check(open([date(9, day: 0.5), sunday, monday, tuesday]).1.suffix(3) == first[...],
+                  "a new earlier date changes nobody's picture")
+        for number in 0..<20 {
+            var next = date(20 + number, day: 1, template: weekly)
+            next = FeedOccurrence(id: next.id, title: next.title, startAt: sunday.startAt.addingTimeInterval(week),
+                                  locationName: next.locationName, capacity: 14, price: 0, isCancelled: false,
+                                  artIndex: 0, isRecurring: true, templateId: weekly, publishedAt: .now)
+            guard open([next]).1 != [first[0]] else {
+                return try check(false, "next week's date of an exercise wears another picture")
+            }
+        }
+        try check(true, "next week's date of an exercise wears another picture")
     }
 
     private func installCommunityScheduleFixture() {
@@ -1436,6 +1524,8 @@ final class HomeStore {
         #endif
         await loadProfile()          // also captures currentUserID
         await loadWorkspaces(preferred: initialWorkspaceID)
+        // Not waited for: Home is ready without it.
+        Task { await fillEmptyPhoto() }
     }
 
     func loadProfile() async {
@@ -1450,8 +1540,9 @@ final class HomeStore {
             profileName = profile.name
             playerPosition = profile.position
             stcPayNumber = profile.stcPayNumber
-            avatarUrl = profile.avatarUrl
-            if let place = profile.hometown { hometown = place; Self.cachedHometown = place }
+            readPhoto(from: profile)
+            hasReadProfile = true
+            await reconcileHometown(server: profile.hometown, user: profile.userId)
         }
         if let sports = try? await RatingService.shared.mySports() { mySports = sports }
     }
@@ -1462,6 +1553,9 @@ final class HomeStore {
         guard !isPreview, !isDebugMemberFixtureTeam(selectedTeamID) else { return }
         if currentUserID == nil {
             await loadProfile()
+            Task { await fillEmptyPhoto() }
+        } else {
+            await uploadHometown()
         }
         await loadWorkspaces(preferred: selectedTeamID)
     }
@@ -1954,6 +2048,38 @@ final class HomeStore {
             // hide the detail screen or discard the already loaded roster.
             errorMessage = ServerErrorMessage.arabic(for: error)
         }
+    }
+
+    /// Who a request for the share reaches: accounts that still owe one here,
+    /// their own or a guest's they brought, less the organizer who asks. The
+    /// server sends by the same rule (`event_unpaid_payers`), so the number
+    /// shown is the number of players who hear it.
+    func unpaidPayers(for occurrence: FeedOccurrence) -> Set<UUID> {
+        guard occurrence.price > 0 else { return [] }
+        var payers = Set(
+            roster(for: occurrence)
+                .filter { $0.status == .awaitingPayment && !$0.isManual }
+                .compactMap(\.paymentOwnerId)
+        )
+        if let currentUserID { payers.remove(currentUserID) }
+        return payers
+    }
+
+    /// Whether anybody but me is seated here with an account behind him, which
+    /// is what tells «everyone paid» from «nobody is on the list».
+    func hasOtherPayers(for occurrence: FeedOccurrence) -> Bool {
+        roster(for: occurrence).contains {
+            guard $0.status != .waitlisted, !$0.isManual, let payer = $0.paymentOwnerId else { return false }
+            return payer != currentUserID
+        }
+    }
+
+    /// Why a request for the share has nobody to go to.
+    private func nobodyOwes(for occurrence: FeedOccurrence) -> String {
+        if occurrence.price <= 0 { return String(localized: "هذا الموعد مجاني، ما فيه قطة.") }
+        return hasOtherPayers(for: occurrence)
+            ? String(localized: "كل المسجلين دفعوا قطتهم.")
+            : String(localized: "ما فيه لاعبين مسجلين لتذكيرهم.")
     }
 
     func paymentWasRequested(for occurrence: FeedOccurrence) -> Bool {
@@ -2869,6 +2995,9 @@ final class HomeStore {
                 return .failure(String(localized: "هذا اللاعب ما عنده حساب في التطبيق، فما يوصله تذكير."))
             case .isSelf:
                 return .failure(String(localized: "هذا مقعدك أنت."))
+            case .alreadyPaid:
+                await reloadRoster(occurrence.id)
+                return .failure(String(localized: "دفع قطته، ما يحتاج تذكير."))
             case .notFound:
                 await reloadRoster(occurrence.id)
                 return .failure(String(localized: "هذا اللاعب ما عاد مسجل في الموعد."))
@@ -2897,7 +3026,13 @@ final class HomeStore {
         }
 
         if isPreview || isDebugMemberFixtureEvent(occurrence.id) {
-            return .sent(message: String(localized: "أُرسل التذكير إلى الأعضاء"))
+            guard kind == .payment else {
+                return .sent(message: String(localized: "أُرسل التذكير إلى الأعضاء"))
+            }
+            let owing = unpaidPayers(for: occurrence).count
+            guard owing > 0 else { return .failure(nobodyOwes(for: occurrence)) }
+            updateOccurrence(occurrence.id) { $0.paymentReminderSentAt = .now }
+            return .sent(message: String(localized: "أُرسل التذكير إلى \(owing.counted(.player))"))
         }
 
         do {
@@ -2906,20 +3041,28 @@ final class HomeStore {
                 kind: kind
             )
             switch result {
-            case .sent(let recipients, _):
+            case .sent(let recipients, let nextAllowedAt):
                 if kind == .payment {
-                    updateOccurrence(occurrence.id) { $0.paymentReminderSentAt = .now }
+                    updateOccurrence(occurrence.id) {
+                        $0.paymentReminderSentAt = nextAllowedAt.addingTimeInterval(-3600)
+                    }
                 }
                 return .sent(message: String(localized: "أُرسل التذكير إلى \(recipients.counted(.player))"))
             case .tooSoon(let nextAllowedAt):
+                // Sent from another device: the page counts down from it too.
+                if kind == .payment {
+                    updateOccurrence(occurrence.id) {
+                        $0.paymentReminderSentAt = nextAllowedAt.addingTimeInterval(-3600)
+                    }
+                }
                 let minutes = max(Int(nextAllowedAt.timeIntervalSinceNow / 60), 1)
                 return .failure(String(localized: "أرسلت تذكيرًا قبل قليل. تقدر ترسل غيره بعد \(minutes) دقيقة."))
             case .noRecipients:
-                return .failure(
-                    kind == .register
-                        ? String(localized: "كل الأعضاء مسجلين في الموعد.")
-                        : String(localized: "ما فيه لاعبين مسجلين لتذكيرهم.")
-                )
+                if kind == .register { return .failure(String(localized: "كل الأعضاء مسجلين في الموعد.")) }
+                // Someone paid since the roster was read, or the sheet would
+                // not have offered to ask him.
+                await reloadRoster(occurrence.id)
+                return .failure(nobodyOwes(for: occurrence))
             case .notPublished:
                 return .failure(String(localized: "انشر الموعد أولًا، بعدها تقدر تذكّر الأعضاء."))
             case .cancelled:
@@ -3005,8 +3148,10 @@ final class HomeStore {
     ///
     /// `playerRating(for:)` takes a roster row, and I am not on my own roster
     /// when I am looking at my profile. This asks the same service for the same
-    /// summary, addressed by account.
-    func myPlayerRating() async throws -> PlayerRatingSummary {
+    /// summary, addressed by account. Without a sport it is the selected
+    /// group's.
+    func myPlayerRating(in sport: RatingSport? = nil) async throws -> PlayerRatingSummary {
+        let sport = sport ?? currentRatingSport
         guard let currentUserID else {
             throw NSError(
                 domain: "HomeStore.Rating",
@@ -3017,16 +3162,16 @@ final class HomeStore {
 
         #if DEBUG
         if HomeDebugMemberFixture.isEnabled {
-            return debugRatingSummary(for: currentUserID, position: position(in: currentRatingSport) ?? "",
-                                      sport: currentRatingSport)
+            return debugRatingSummary(for: currentUserID, position: position(in: sport) ?? "", sport: sport)
         }
         #endif
 
-        return try await RatingService.shared.getPlayerRating(
-            workspaceId: selectedTeamID,
-            userId: currentUserID,
-            sport: currentRatingSport
-        )
+        guard let group = ratingGroupID(for: sport) else {
+            // Nobody rates me in a sport none of my groups plays.
+            return PlayerRatingSummary(position: position(in: sport) ?? "", hasRated: false, ratingsCount: 0,
+                                       mine: nil, average: nil, averageOverall: nil, myOverall: nil)
+        }
+        return try await RatingService.shared.getPlayerRating(workspaceId: group, userId: currentUserID, sport: sport)
     }
 
     func submitPlayerRating(
@@ -3166,6 +3311,7 @@ final class HomeStore {
                 myRequestByEvent[occurrence.id] = .pending
                 memberResponseByEvent[occurrence.id] = nil
                 updateOccurrence(occurrence.id) { $0.memberResponse = nil }
+                previewRequestPush(for: occurrence)
                 return .requested
             }
             // No payment method is chosen at registration any more: a paid
@@ -3175,9 +3321,10 @@ final class HomeStore {
                 : .registered
             appendMe(to: occurrence, as: localStatus)
             // A full exercise seats nobody: the place is on the reserve list,
-            // and the organizer hears of it. See HomeStore+PushPreview.swift.
+            // and the organizer hears of either. See HomeStore+PushPreview.swift.
             previewReservePush(for: occurrence)
             appendGuests(cleanGuests, to: occurrence.id, as: localStatus, capacity: occurrence.capacity)
+            previewSeatPush(for: occurrence, guests: cleanGuests.count)
             memberResponseByEvent[occurrence.id] = nil
             updateOccurrence(occurrence.id) { $0.memberResponse = nil }
             return .success
@@ -3785,7 +3932,14 @@ final class HomeStore {
         for teamID in occurrencesByTeam.keys {
             guard let index = occurrencesByTeam[teamID]?.firstIndex(where: { $0.id == eventID }) else { continue }
             mutate(&occurrencesByTeam[teamID]![index])
-            return
+            break
+        }
+        // A finished session lives here, and one that has just finished lives
+        // in both until the next load.
+        for teamID in pastOccurrencesByTeam.keys {
+            guard let index = pastOccurrencesByTeam[teamID]?.firstIndex(where: { $0.id == eventID }) else { continue }
+            mutate(&pastOccurrencesByTeam[teamID]![index])
+            break
         }
     }
 
@@ -3901,7 +4055,10 @@ final class HomeStore {
     enum AvatarEdit {
         case unchanged
         case replaced(Data)
-        case removed
+        /// The picture my card was made from.
+        case card(Data)
+        /// `cardToo` when that leaves out the one my card offers as well.
+        case removed(cardToo: Bool)
     }
 
     /// Optimistically applies the profile edit, then persists name / position /
@@ -3911,12 +4068,30 @@ final class HomeStore {
         self.playerPosition = playerPosition
         switch avatar {
         case .unchanged: break
-        case .replaced(let data): avatarData = data
-        case .removed: avatarData = nil
+        case .replaced(let data): (avatarData, wearsCardPhoto) = (data, false)
+        case .card(let data): (avatarData, wearsCardPhoto) = (data, true)
+        case .removed: (avatarData, avatarUrl, wearsCardPhoto) = (nil, nil, false)
         }
         guard !isPreview else { return }
-        Task {
-            var newUrl: String? = avatarUrl
+        if let currentUserID {
+            switch avatar {
+            case .card: rememberTurnedDown(false, user: currentUserID)
+            case .removed(cardToo: true): rememberTurnedDown(true, user: currentUserID)
+            default: break
+            }
+        }
+        #if DEBUG
+        if currentUserID == HomeDebugMemberFixture.memberFallbackID {
+            HomeDebugMemberFixture.keptPhoto = wearsCardPhoto ? nil : avatarData
+            if case .removed(cardToo: false) = avatar { Task { await fillEmptyPhoto() } }
+            return
+        }
+        #endif
+        writeProfile { [self] in
+            // Nil leaves the picture on file alone: this phone may not know of
+            // one he has put up from another.
+            var newUrl: String?
+            var removes = false
             switch avatar {
             case .unchanged:
                 break
@@ -3924,34 +4099,32 @@ final class HomeStore {
                 if let uid = currentUserID,
                    let uploaded = await AuthService.shared.uploadAvatar(userId: uid, imageData: data) {
                     newUrl = uploaded
-                    avatarUrl = uploaded
+                    // Unless he has changed it again since.
+                    if avatarData == data { avatarUrl = uploaded }
                 }
-            case .removed:
-                newUrl = nil
-                avatarUrl = nil
+            case .card(let data):
+                await AuthService.shared.setTurnedDownCardPhoto(false)
+                if let uid = currentUserID,
+                   let uploaded = await AuthService.shared.uploadAvatar(userId: uid, imageData: data, fromCard: true) {
+                    newUrl = uploaded
+                    if avatarData == data { avatarUrl = uploaded }
+                }
+            case .removed(let cardToo):
+                // Before the row: a profile with no picture and no word of
+                // this is one the card fills.
+                if cardToo { await AuthService.shared.setTurnedDownCardPhoto(true) }
+                removes = true
             }
-            try? await AuthService.shared.updateProfile(name: name, position: playerPosition, avatarUrl: newUrl)
+            try? await AuthService.shared.updateProfile(name: name, position: playerPosition, avatarUrl: newUrl,
+                                                        removesAvatar: removes)
             // The row is what every roster reads, so it goes first: if the file
             // outlives this call nobody can reach it, whereas a file deleted
             // ahead of a failed update would leave rosters on a dead URL.
             if case .removed = avatar, let uid = currentUserID {
                 await AuthService.shared.deleteAvatar(userId: uid)
             }
+            if case .removed(cardToo: false) = avatar { Task { await fillEmptyPhoto() } }
         }
-    }
-
-    func saveHometown(_ place: Hometown?) {
-        guard place != hometown else { return }
-        hometown = place
-        Self.cachedHometown = place
-        guard !isPreview else { return }
-        Task { try? await AuthService.shared.updateHometown(place) }
-    }
-
-    private static let hometownKey = "profile.hometown"
-    static var cachedHometown: Hometown? {
-        get { UserDefaults.standard.data(forKey: hometownKey).flatMap { try? JSONDecoder().decode(Hometown.self, from: $0) } }
-        set { UserDefaults.standard.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: hometownKey) }
     }
 
     // MARK: Mappers
@@ -3971,7 +4144,25 @@ final class HomeStore {
     private func mapMember(_ m: WorkspaceMemberRecord) -> FeedTeamMember {
         FeedTeamMember(id: m.userId, displayName: m.displayName ?? String(localized: "عضو"),
                        role: m.isOwner ? .admin : .member, isPending: false,
-                       avatarUrl: m.avatarUrl, position: m.position ?? "")
+                       avatarUrl: m.avatarUrl, position: m.position ?? "", playerCardURL: m.playerCardUrl)
+    }
+
+    /// A member as the player sheet takes him, opened from a group's list
+    /// rather than from a session's roster.
+    func player(for member: FeedTeamMember) -> FeedMember {
+        FeedMember(
+            id: member.id,
+            name: member.displayName,
+            status: .registered,
+            userId: member.id,
+            avatarUrl: member.avatarUrl,
+            // A server from before the member list carried cards leaves this
+            // empty; a session he registered for may still have brought it.
+            playerCardURL: member.playerCardURL
+                ?? rosterCache.values.lazy.joined().first { $0.userId == member.id && $0.playerCardURL != nil }?
+                    .playerCardURL,
+            position: member.position
+        )
     }
 
     private func mapOccurrence(_ ev: EventRecord) -> FeedOccurrence {

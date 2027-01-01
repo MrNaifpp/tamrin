@@ -264,10 +264,7 @@ struct LineupVerdictBar: View {
 
 struct LineupThoughtComposer: View {
     let existing: String?
-    var title = String(localized: "خاطرتك")
-    var placeholder = String(localized: "وش في بالك عن التشكيلة؟")
-    var deleteTitle = String(localized: "حذف خاطرتي")
-    var suggestions = [
+    private let suggestions = [
         String(localized: "فريقنا أقوى 😤"),
         String(localized: "جاهز 💪"),
         String(localized: "أبي أكون حارس 🧤"),
@@ -279,23 +276,14 @@ struct LineupThoughtComposer: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var text: String
-    @State private var isSaving = false
+    @State private var saving: Task<Void, Never>?
     @State private var errorMessage: String?
     @FocusState private var focused: Bool
 
+    private var isSaving: Bool { saving != nil }
+
     init(existing: String?, onSave: @escaping @MainActor (String?) async -> String?) {
         self.existing = existing
-        self.onSave = onSave
-        _text = State(initialValue: existing ?? "")
-    }
-
-    init(existing: String?, title: String, placeholder: String, deleteTitle: String,
-         suggestions: [String], onSave: @escaping @MainActor (String?) async -> String?) {
-        self.existing = existing
-        self.title = title
-        self.placeholder = placeholder
-        self.deleteTitle = deleteTitle
-        self.suggestions = suggestions
         self.onSave = onSave
         _text = State(initialValue: existing ?? "")
     }
@@ -306,7 +294,7 @@ struct LineupThoughtComposer: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 10) {
-                    TextField(placeholder, text: $text)
+                    TextField("وش في بالك عن التشكيلة؟", text: $text)
                         .font(TamrinFont.headline)
                         .focused($focused)
                         .submitLabel(.done)
@@ -325,8 +313,6 @@ struct LineupThoughtComposer: View {
                 .padding(.vertical, 15)
                 .background(TamrinTheme.card, in: .capsule)
 
-                // Only where the caller offers some: a cheer is his own words.
-                if !suggestions.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(suggestions, id: \.self) { suggestion in
@@ -345,13 +331,12 @@ struct LineupThoughtComposer: View {
                     }
                 }
                 .scrollClipDisabled()
-                }
 
                 if existing != nil {
                     Button(role: .destructive) {
                         save(nil)
                     } label: {
-                        Label(deleteTitle, systemImage: "trash")
+                        Label("حذف خاطرتي", systemImage: "trash")
                             .font(TamrinFont.font(size: 15, weight: .medium))
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
@@ -374,34 +359,40 @@ struct LineupThoughtComposer: View {
             .sheetContentHeight()
             .frame(maxHeight: .infinity, alignment: .top)
             .background(TamrinTheme.sheet)
-            .sheetTitle(title)
+            .sheetTitle(String(localized: "خاطرتك"))
             .toolbar {
+                // Open while it sends as well. A slow answer used to lock
+                // both ways out, and the app looked dead until it was quit.
                 ToolbarItem(placement: .cancellationAction) {
                     Button("إلغاء", role: .cancel) { dismiss() }
-                        .disabled(isSaving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("نشر") { save(trimmed) }
-                        .fontWeight(.semibold)
-                        .disabled(isSaving || trimmed.isEmpty || trimmed == existing)
+                    if isSaving {
+                        ProgressView()
+                    } else {
+                        Button("نشر") { save(trimmed) }
+                            .fontWeight(.semibold)
+                            .disabled(trimmed.isEmpty || trimmed == existing)
+                    }
                 }
             }
             .animation(.smooth(duration: 0.25), value: errorMessage)
         }
         .environment(\.layoutDirection, .tamrin)
         .fittedSheet(minHeight: 200, includesNavigationBar: true)
-        .interactiveDismissDisabled(isSaving)
         .onAppear { focused = true }
+        // Leaving calls off what has not been sent yet.
+        .onDisappear { saving?.cancel() }
     }
 
     private func save(_ value: String?) {
         guard !isSaving else { return }
         if let value, value.isEmpty { return }
-        isSaving = true
         errorMessage = nil
-        Task {
+        saving = Task {
             let failure = await onSave(value)
-            isSaving = false
+            guard !Task.isCancelled else { return }
+            saving = nil
             if let failure {
                 Haptics.error()
                 errorMessage = failure
@@ -461,7 +452,7 @@ struct LineupThoughtSheet: View {
             }
         }
         .environment(\.layoutDirection, .tamrin)
-        .presentationDetents([.medium, .large])
+        .sheetDetents([.medium, .large])
         .presentationBackground(TamrinTheme.sheet)
         .presentationDragIndicator(.visible)
     }

@@ -494,7 +494,7 @@ begin
   where event_id = v_recurring_event_id and type = 'event_cancelled';
   if v_count <> 2 then raise exception 'FAIL: weekly cancellation pushes %', v_count; end if;
 
-  -- Cancelled events stay in the upcoming feed and never receive reminders.
+  -- Cancelled events stay in the upcoming feed and take nobody.
   perform pg_temp.set_auth('20000000-0000-0000-0000-000000000003');
   v_feed := public.get_workspace_events(v_workspace_id);
   select item->>'is_cancelled' into v_value
@@ -509,11 +509,6 @@ begin
     v_failed := true;
   end;
   if not v_failed then raise exception 'FAIL: joined a cancelled event'; end if;
-
-  perform public.enqueue_event_reminders();
-  select count(*) into v_count from public.push_outbox
-  where event_id = v_event_id and type = 'event_reminder';
-  if v_count <> 0 then raise exception 'FAIL: cancelled event enqueued a reminder'; end if;
 
   -- Legacy delete_event can no longer be spoofed with the creator id.
   perform pg_temp.set_auth('20000000-0000-0000-0000-000000000002');

@@ -67,12 +67,12 @@ final class LineupService {
         return try EventService.makePostgresDecoder().decode(LineupRecord.self, from: response.data)
     }
 
-    @discardableResult
-    func publish(eventID: UUID) async throws -> LineupRecord {
-        let response = try await client
+    /// Returning at all is the answer: the players have it. What comes back is
+    /// not read, so a field this build cannot parse never says it failed.
+    func publish(eventID: UUID) async throws {
+        try await client
             .rpc("publish_event_lineup", params: ["p_event_id": AnyJSON.string(eventID.uuidString)])
             .execute()
-        return try EventService.makePostgresDecoder().decode(LineupRecord.self, from: response.data)
     }
 }
 

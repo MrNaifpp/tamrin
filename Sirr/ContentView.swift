@@ -213,6 +213,7 @@ struct ContentView: View {
                 appState.deepLinkJoinCode = nil
                 pendingEventId = nil
                 pendingJoinCode = nil
+                MatchAwardNominee.shared.signedOut()
                 Task { await WorkoutLiveActivityManager.shared.synchronize(next: nil) }
                 return
             }
@@ -242,6 +243,11 @@ struct ContentView: View {
             ForceUpdateSheet(storeURL: URL(string: config.updateUrl))
         }
         .task { await updateGate.refresh() }
+        // The nominee's flow has a window of its own over all of this. The
+        // splash and a forced update are the two things it must not cover.
+        .onChange(of: isLaunching || updateGate.required != nil, initial: true) { _, held in
+            MatchAwardNominee.shared.isHeldBack = held
+        }
         .onChange(of: scenePhase) { _, phase in
             // Re-check on foreground too. Without this, a session left open
             // for days never sees the floor move.

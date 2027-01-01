@@ -90,7 +90,7 @@ struct NotificationReminderSheet: View {
         }
         .environment(\.layoutDirection, .tamrin)
         .environment(\.colorScheme, .dark)
-        .presentationDetents([.height(500)])
+        .sheetDetents([.height(500)])
         .presentationDragIndicator(.hidden)
         .presentationBackground {
             LinearGradient(

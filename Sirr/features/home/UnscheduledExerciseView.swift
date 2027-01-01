@@ -137,7 +137,7 @@ struct UnscheduledExerciseView: View {
                 .labelStyle(.iconOnly)
                 // A group with no session yet can still have people asking
                 // to join it, and this is the only door to them.
-                .attentionDot(feed.hasPendingJoinRequests(for: team.id))
+                .attentionDot(hostsChromeInVerticalBar && feed.hasPendingJoinRequests(for: team.id))
                 .frame(width: TamrinControlMetrics.glassIconContent,
                        height: TamrinControlMetrics.glassIconContent)
         }
@@ -171,6 +171,7 @@ struct UnscheduledExerciseView: View {
                         Text("لا يوجد موعد")
                             .font(TamrinFont.font(size: 15, weight: .medium))
                             .foregroundStyle(.white.opacity(0.82))
+                        JoinRequestsBanner(feed: feed, teamID: team.id) { showsDetails = true }
                         if feed.isOwner(ofTeamID: team.id) {
                             CreateSessionButton(title: String(localized: "إنشاء موعد"), isPrimary: true, action: onCreate)
                         }
@@ -180,6 +181,7 @@ struct UnscheduledExerciseView: View {
                     .padding(.leading, safeArea.leading)
                     .padding(.trailing, safeArea.trailing)
                 }
+                .accessibilityHidden(showsDetails)
                 if showsDetails {
                     Color.black.opacity(0.25).background(.ultraThinMaterial)
                     ExerciseDetailsOverlayPage(feed: feed, occurrence: nil, teamID: team.id,
@@ -203,6 +205,7 @@ struct UnscheduledExerciseView: View {
             if !showsDetails && !hasVerticalBar {
                 detailsButton
                     .buttonStyle(.glass).buttonBorderShape(.circle)
+                    .attentionDotOnGlass(feed.hasPendingJoinRequests(for: team.id))
                     .padding(.horizontal, 20).padding(.top, 6)
             }
         }

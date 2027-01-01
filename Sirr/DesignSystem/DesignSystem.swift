@@ -309,9 +309,56 @@ private struct FittedSheetDetent: ViewModifier {
             // Covers the safe-area strip too, which a `.background` on the
             // content itself cannot reach.
             .presentationBackground(background)
-            .presentationDetents(detents)
+            .sheetDetents(detents)
             .presentationDragIndicator(dragIndicator)
             .presentationContentInteraction(.scrolls)
+    }
+}
+
+extension View {
+    /// The heights a sheet may stand at. Every sheet in the app gives its
+    /// heights here, never to `presentationDetents`, so that VoiceOver reads
+    /// the sheet and stays in it.
+    ///
+    /// Left alone, the system goes by height: only a sheet that covers most of
+    /// the screen counts as modal. A page shown by `fullScreenCover` always
+    /// does, so over one VoiceOver kept to that page, and never found a shorter
+    /// sheet or a way to close it. Every sheet of ours takes over from the page
+    /// behind it, so each one is marked modal, whatever its height.
+    func sheetDetents(_ detents: Set<PresentationDetent>) -> some View {
+        modalToVoiceOver().presentationDetents(detents)
+    }
+
+    /// The same, for a sheet that moves itself between its heights.
+    func sheetDetents(
+        _ detents: Set<PresentationDetent>,
+        selection: Binding<PresentationDetent>
+    ) -> some View {
+        modalToVoiceOver().presentationDetents(detents, selection: selection)
+    }
+
+    private func modalToVoiceOver() -> some View {
+        background(SheetModality().frame(width: 0, height: 0).accessibilityHidden(true))
+    }
+}
+
+/// Marks the sheet it is in as modal to VoiceOver. SwiftUI has no word for it:
+/// `.isModal` is a trait of an element among its neighbours, and never reaches
+/// the page the sheet stands on.
+private struct SheetModality: UIViewRepresentable {
+    func makeUIView(context: Context) -> Marker { Marker() }
+    func updateUIView(_ view: Marker, context: Context) {}
+
+    final class Marker: UIView {
+        // As the sheet starts to rise, before VoiceOver looks for its first
+        // element.
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { return }
+            var responder = next
+            while let current = responder, !(current is UIViewController) { responder = current.next }
+            (responder as? UIViewController)?.sheetPresentationController?.accessibilityViewIsModal = true
+        }
     }
 }
 
@@ -766,7 +813,7 @@ extension Date {
 }
 
 extension Double {
-    var cleanAmount: String { formatted(.number.precision(.fractionLength(0...2))) }
+    var cleanAmount: String { formatted(.number.locale(.tamrin).precision(.fractionLength(0...2))) }
 }
 
 // MARK: - Over the page

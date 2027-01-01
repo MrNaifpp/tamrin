@@ -58,6 +58,8 @@ struct WorkspaceMemberRecord: Codable, Identifiable, Hashable {
     /// Their profile position, misspelled in the schema since the baseline.
     let position: String?
     let isOwner: Bool
+    /// The card they published. Nil on a server that predates it.
+    var playerCardUrl: String? = nil
 
     var id: UUID { userId }
 
@@ -67,6 +69,7 @@ struct WorkspaceMemberRecord: Codable, Identifiable, Hashable {
         case avatarUrl = "avatar_url"
         case position = "postion"
         case isOwner = "is_owner"
+        case playerCardUrl = "player_card_url"
     }
 }
 

@@ -29,13 +29,15 @@ echo "checking $ENTITLEMENTS"
 for key in \
   "com.apple.developer.associated-domains" \
   "aps-environment" \
-  "com.apple.developer.applesignin"
+  "com.apple.developer.applesignin" \
+  "com.apple.developer.usernotifications.communication"
 do
   if grep -q "$key" "$ENTITLEMENTS"; then
     pass "$key"
   else
     fail "$key is missing from $ENTITLEMENTS
-        Universal Links, push and Sign in with Apple are all off without these.
+        Universal Links, push and Sign in with Apple are all off without these,
+        and a person's picture is missing from the pushes about him.
         Restore them:  git checkout main -- $ENTITLEMENTS"
   fi
 done

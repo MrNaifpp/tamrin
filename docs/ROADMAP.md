@@ -44,7 +44,7 @@ Today the waitlist is passive and free events have no commitment signal. Organiz
 - [ ] Free events get the same join/leave commitment flow as paid ones: a member is جاي / معتذر / لم يرد, visible on the event card as "12/16 مؤكدين".
 - [ ] When a confirmed participant leaves (or a pending payment is rejected/cancelled), the first waitlisted user gets a push with a **hold window** (e.g. 3 hours) to claim the seat; after expiry the hold passes to the next waiter automatically (pg_cron sweep).
 - [ ] Seat-hold logic is serialized with the existing `select … for update` pattern — a concurrent join cannot steal a held seat.
-- [ ] The reminder push (existing twice-daily cron) is split: confirmed players get "لا تنسَ"; non-responders get "أكّد حضورك" with the count of remaining seats.
+- [ ] The reminder push (existing twice-daily cron) is split: confirmed players get "لا تنسَ"; non-responders get "أكّد حضورك" with the count of remaining seats. *(That cron and its push were removed on 2026-12-31, `20261231140000_pushes_reach_who_they_concern.sql`: decide first whether members should be reminded at all.)*
 - [ ] Organizer sees three lists on the detail page: مؤكدين / قائمة الانتظار / لم يردوا.
 
 ### F3. Event thread (comments + organizer announcements)

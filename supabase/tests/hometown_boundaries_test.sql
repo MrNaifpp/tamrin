@@ -100,6 +100,21 @@ begin
   perform pg_temp.check(w #> '{hometown,boundary}' = border, 'the winner carries his border');
   select x into w from jsonb_array_elements(a -> 'players') x where x ->> 'id' = seat2::text;
   perform pg_temp.check(w #> '{hometown,boundary}' = 'null'::jsonb, 'the runner-up does not');
+
+  -- 20261224100000: a player nominated without a place gets the one he saves
+  -- afterwards, even once the result is out; a second edit doesn't move it.
+  update public.match_award_candidates set hometown_name = null, hometown_lat = null,
+    hometown_lng = null, hometown_boundary = null, region_id = null
+    where event_id = ev and participant_id = seat;
+  update public.users set hometown_name = 'ذي عين', hometown_boundary = border where user_id = winner;
+  a := public.get_match_award(ev);
+  select x into w from jsonb_array_elements(a -> 'players') x where x ->> 'id' = seat::text;
+  perform pg_temp.check(w #>> '{hometown,name}' = 'ذي عين', 'a late place reaches the walkout');
+  perform pg_temp.check(w #> '{hometown,boundary}' = border, 'and its border with it');
+  perform pg_temp.check(w ->> 'regionId' = 'sa-11', 'and its region');
+  update public.users set hometown_name = 'الرس' where user_id = winner;
+  perform pg_temp.check((select hometown_name = 'ذي عين' from public.match_award_candidates
+    where event_id = ev and participant_id = seat), 'a later edit does not move it');
 end $$;
 
 rollback;

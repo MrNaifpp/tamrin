@@ -1,14 +1,16 @@
--- Reserve joins and withdrawals to the organizer, and «باقي مكان» to the group
--- when a full exercise opens again. Local stack only:
+-- Reserve joins and withdrawals to the organizer, and silence to the group:
+-- «باقي مكان» (seat_reopened) went away with 20261231120000, so every way a
+-- full exercise can open again is checked to send nobody else a push. Local
+-- stack only:
 --   psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
 --     -v ON_ERROR_STOP=1 -f supabase/tests/reserve_and_reopened_seat_pushes_test.sql
 
 begin;
 
 -- trg_announce_event_fill is deferred to commit and this suite never commits.
--- `set constraints all immediate` after a seating tap is what sets
--- events.fill_notified_pct, which seat_reopened reads; `set constraints all
--- deferred` puts the mode back, as registration_pushes_test explains.
+-- `set constraints all immediate` after a tap is what sets
+-- events.fill_notified_pct; `set constraints all deferred` puts the mode
+-- back, as registration_pushes_test explains.
 -- trg_announce_waitlist_join is an ordinary row trigger and needs neither.
 
 create or replace function pg_temp.set_auth(uid uuid) returns void
@@ -36,6 +38,14 @@ returns int
 language sql as $$
   select count(*)::int from public.push_outbox
   where event_id = p_event_id and type = p_type;
+$$;
+
+-- Everything queued for one event, whatever it is called: a withdrawal that
+-- told the group under a new name would show here.
+create or replace function pg_temp.rows(p_event_id uuid)
+returns int
+language sql as $$
+  select count(*)::int from public.push_outbox where event_id = p_event_id;
 $$;
 
 insert into auth.users (id, email) values
@@ -182,12 +192,12 @@ begin
   end if;
 
   -- ===================================================================
-  -- B. «باقي مكان» after «اكتمل العدد»
+  -- B. A seat given up is the organizer's business alone
   -- ===================================================================
 
-  -- 6. A seat the reserve list takes is not a place left. D queues, A gives
-  --    his seat up, D is promoted into it: the owner hears of the
-  --    withdrawal, D hears he is in, the group hears nothing.
+  -- 6. The reserve list takes the seat. D queues, A gives his seat up, D is
+  --    promoted into it: the owner hears of the withdrawal, D hears he is
+  --    in, the group hears nothing.
   perform pg_temp.set_auth(D);
   v_result := public.register_event_seat(p_event_id => v_small);
   if v_result->>'status' <> 'waitlisted' then
@@ -208,46 +218,37 @@ begin
   if pg_temp.pushes(v_small, D, 'waitlist_promoted') <> 1 then
     raise exception 'FAIL: the waiter was not promoted into the freed seat';
   end if;
-  if pg_temp.kind(v_small, 'seat_reopened') <> 0 then
-    raise exception 'FAIL: a seat the reserve list took was announced as free';
+  if pg_temp.kind(v_small, 'seat_reopened') <> 0
+     or pg_temp.kind(v_small, 'seat_refilled') <> 0 then
+    raise exception 'FAIL: a seat the reserve list took was announced to the group';
   end if;
 
-  -- 7. Full, announced, nobody waiting: D gives the seat up and the whole
-  --    group hears, seated or not, except D himself and the owner.
+  -- 7. Full, announced, nobody waiting: D gives the seat up. One row, the
+  --    owner's. Nobody else is told, with a seat or without.
+  v_count := pg_temp.rows(v_small);
   perform pg_temp.set_auth(D);
   v_result := public.decline_event(v_small, null, null);
   set constraints all immediate;
   set constraints all deferred;
 
-  if pg_temp.pushes(v_small, A, 'seat_reopened') <> 1
-     or pg_temp.pushes(v_small, B, 'seat_reopened') <> 1
-     or pg_temp.pushes(v_small, C, 'seat_reopened') <> 1 then
-    raise exception 'FAIL: the group was not told a seat reopened';
+  if pg_temp.pushes(v_small, O, 'member_declined') <> 2 then
+    raise exception 'FAIL: the owner was not told D gave his seat up';
   end if;
-  if pg_temp.pushes(v_small, D, 'seat_reopened') <> 0 then
-    raise exception 'FAIL: the player who left was told his own seat is free';
-  end if;
-  if pg_temp.pushes(v_small, O, 'seat_reopened') <> 0
-     or pg_temp.pushes(v_small, O, 'member_declined') <> 2 then
-    raise exception 'FAIL: the owner should hear member_declined, not seat_reopened';
-  end if;
-  select count(*) into v_count from public.push_outbox
-  where event_id = v_small and type = 'seat_reopened' and actor_id is not null;
-  if v_count <> 0 then
-    raise exception 'FAIL: seat_reopened carried a name';
+  if pg_temp.rows(v_small) <> v_count + 1 then
+    raise exception 'FAIL: a seat left free queued % rows, not the owner''s alone',
+      pg_temp.rows(v_small) - v_count;
   end if;
 
   -- Since 20261217100000 a seat left free re-arms «اكتمل العدد» at commit
-  -- (the set constraints above): the mark drops to 75 after seat_reopened
-  -- has read it.
+  -- (the set constraints above): the mark drops to 75.
   select fill_notified_pct into v_mark from public.events where id = v_small;
   if v_mark <> 75 then
     raise exception 'FAIL: a freed seat left the fill mark at %', v_mark;
   end if;
 
   -- -------------------------------------------------------------------
-  -- 8. Four seats, filled by the owner, A, B and C. Only the withdrawal
-  --    that ends "full" speaks; a second one while a seat is open does not.
+  -- 8. Four seats, filled by the owner, A, B and C. Two of them leave, one
+  --    after the other: one row each, to the owner.
   -- -------------------------------------------------------------------
   perform pg_temp.set_auth(O);
   v_four := (public.create_event(
@@ -277,24 +278,25 @@ begin
     raise exception 'FAIL: setup, the four-seat exercise was never announced full';
   end if;
 
+  v_count := pg_temp.rows(v_four);
   perform pg_temp.set_auth(A);
   v_result := public.decline_event(v_four, null, null);
-  if pg_temp.pushes(v_four, B, 'seat_reopened') <> 1
-     or pg_temp.pushes(v_four, C, 'seat_reopened') <> 1
-     or pg_temp.pushes(v_four, D, 'seat_reopened') <> 1
-     or pg_temp.kind(v_four, 'seat_reopened') <> 3 then
-    raise exception 'FAIL: first withdrawal from a full exercise queued % seat_reopened',
-      pg_temp.kind(v_four, 'seat_reopened');
+  if pg_temp.rows(v_four) <> v_count + 1
+     or pg_temp.pushes(v_four, O, 'member_declined') <> 1 then
+    raise exception 'FAIL: the first withdrawal from a full exercise queued % rows',
+      pg_temp.rows(v_four) - v_count;
   end if;
 
   perform pg_temp.set_auth(B);
   v_result := public.decline_event(v_four, null, null);
-  if pg_temp.kind(v_four, 'seat_reopened') <> 3 then
-    raise exception 'FAIL: a withdrawal while a seat was already open pushed again';
+  if pg_temp.rows(v_four) <> v_count + 2
+     or pg_temp.pushes(v_four, O, 'member_declined') <> 2 then
+    raise exception 'FAIL: the second withdrawal queued % rows',
+      pg_temp.rows(v_four) - v_count - 1;
   end if;
 
-  -- 9. It fills again and empties again: the same words go out again, and
-  --    since 20261217100000 so does «اكتمل العدد».
+  -- 9. It fills again and empties again: «اكتمل العدد» goes out again (since
+  --    20261217100000), the empty seat still doesn't.
   v_count := pg_temp.kind(v_four, 'event_full');
   perform pg_temp.set_auth(A);
   v_result := public.register_event_seat(p_event_id => v_four);
@@ -310,19 +312,18 @@ begin
     raise exception 'FAIL: refilling did not announce «اكتمل العدد» again';
   end if;
 
+  v_count := pg_temp.rows(v_four);
   perform pg_temp.set_auth(C);
   v_result := public.decline_event(v_four, null, null);
-  if pg_temp.pushes(v_four, A, 'seat_reopened') <> 1
-     or pg_temp.pushes(v_four, B, 'seat_reopened') <> 2
-     or pg_temp.pushes(v_four, C, 'seat_reopened') <> 1
-     or pg_temp.pushes(v_four, D, 'seat_reopened') <> 2 then
-    raise exception 'FAIL: reopening a second time queued % seat_reopened in all',
-      pg_temp.kind(v_four, 'seat_reopened');
+  if pg_temp.rows(v_four) <> v_count + 1
+     or pg_temp.pushes(v_four, O, 'member_declined') <> 3 then
+    raise exception 'FAIL: reopening a second time queued % rows',
+      pg_temp.rows(v_four) - v_count;
   end if;
 
   -- -------------------------------------------------------------------
-  -- 10. Never announced full: full only because the owner cut the cap, so
-  --     the group was never told and has nothing to be untold.
+  -- 10. Never announced full: full only because the owner cut the cap. The
+  --     group hears nothing here either.
   -- -------------------------------------------------------------------
   perform pg_temp.set_auth(O);
   v_quiet := (public.create_event(
@@ -367,8 +368,7 @@ begin
   end if;
 
   -- -------------------------------------------------------------------
-  -- 12. Registration locked by the owner: the seat is free and nobody can
-  --     take it, so nobody is sent after it.
+  -- 12. Registration locked by the owner: still nobody but him.
   -- -------------------------------------------------------------------
   perform pg_temp.set_auth(O);
   v_locked := (public.create_event(
@@ -394,7 +394,7 @@ begin
 
   -- -------------------------------------------------------------------
   -- 13. Already kicked off: a late withdrawal frees the seat and tells the
-  --     owner, but sends nobody running.
+  --     owner alone.
   -- -------------------------------------------------------------------
   perform pg_temp.set_auth(O);
   v_started := (public.create_event(
@@ -475,6 +475,21 @@ begin
   insert into public.event_waitlist (event_id, user_id) values (v_manual, C);
   if pg_temp.kind(v_manual, 'member_waitlisted') <> 0 then
     raise exception 'FAIL: a system insert was announced as a reserve join';
+  end if;
+
+  -- ===================================================================
+  -- D. The pushes are gone, not only quiet
+  -- ===================================================================
+
+  -- 16. Nothing above queued one of them for anybody, and the function that
+  --     told the group is no longer there to be called.
+  if exists (select 1 from public.push_outbox
+             where event_id in (v_small, v_four, v_quiet, v_locked, v_started, v_manual)
+               and type in ('seat_reopened', 'seat_refilled', 'seat_available')) then
+    raise exception 'FAIL: a removed push was queued';
+  end if;
+  if to_regprocedure('public.announce_seat_reopened(uuid,uuid,int)') is not null then
+    raise exception 'FAIL: announce_seat_reopened is still there';
   end if;
 
   raise notice 'PASS: reserve_and_reopened_seat_pushes';

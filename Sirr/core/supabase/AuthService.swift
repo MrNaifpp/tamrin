@@ -22,6 +22,8 @@ struct UserRecord: Codable {
     var hometownLatitude: Double?
     var hometownLongitude: Double?
     var hometownBoundary: HometownBoundary?
+    /// His published card, when he has one.
+    var playerCardUrl: String?
 
     /// Where he says he is from, when he has said it.
     var hometown: Hometown? {
@@ -48,6 +50,7 @@ struct UserRecord: Codable {
         case hometownLatitude = "hometown_lat"
         case hometownLongitude = "hometown_lng"
         case hometownBoundary = "hometown_boundary"
+        case playerCardUrl = "player_card_url"
     }
 }
 
@@ -87,12 +90,38 @@ private struct UpdateHometownPayload: Encodable {
 private struct UpdateUserPayload: Encodable {
     let name: String
     let position: String
+    /// Nil leaves the picture on file alone. `removesAvatar` empties it.
     let avatarUrl: String?
+    var removesAvatar = false
 
     enum CodingKeys: String, CodingKey {
         case name
         case position = "postion"
         case avatarUrl = "avatar_url"
+    }
+
+    // A nil is left out of the update, so removing has to be written as null.
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(name, forKey: .name)
+        try c.encode(position, forKey: .position)
+        if removesAvatar { try c.encodeNil(forKey: .avatarUrl) }
+        else { try c.encodeIfPresent(avatarUrl, forKey: .avatarUrl) }
+    }
+}
+
+/// Payload for the picture alone, when nothing else about him changed. Nil
+/// empties it.
+private struct UpdateAvatarPayload: Encodable {
+    let avatarUrl: String?
+
+    enum CodingKeys: String, CodingKey {
+        case avatarUrl = "avatar_url"
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(avatarUrl, forKey: .avatarUrl)
     }
 }
 
@@ -271,10 +300,11 @@ final class AuthService {
     }
 
     /// Update the current user's row (name, position, avatar_url).
-    func updateProfile(name: String, position: String, avatarUrl: String?) async throws {
+    /// A nil `avatarUrl` leaves the picture as it is; `removesAvatar` clears it.
+    func updateProfile(name: String, position: String, avatarUrl: String?, removesAvatar: Bool = false) async throws {
         let session = try await client.auth.session
         let userId = session.user.id
-        let payload = UpdateUserPayload(name: name, position: position, avatarUrl: avatarUrl)
+        let payload = UpdateUserPayload(name: name, position: position, avatarUrl: avatarUrl, removesAvatar: removesAvatar)
         do {
             try await client
                 .from("users")
@@ -291,6 +321,43 @@ final class AuthService {
             }
             throw error
         }
+    }
+
+    /// Points the current user's row at a picture already uploaded.
+    func updateAvatar(_ url: String) async throws {
+        let userId = try await client.auth.session.user.id
+        do {
+            try await client.from("users").update(UpdateAvatarPayload(avatarUrl: url)).eq("user_id", value: userId).execute()
+        } catch {
+            authLogger.error("API updateAvatar failed: \(String(describing: error), privacy: .public)")
+            throw error
+        }
+    }
+
+    /// Whether the picture at this address is gone. Only the server saying so
+    /// counts: offline, or any other refusal, is no reason to drop it.
+    func isAvatarMissing(_ address: String) async -> Bool {
+        guard let url = URL(string: address), let (body, response) = try? await URLSession.shared.data(from: url),
+              (response as? HTTPURLResponse)?.statusCode != 200 else { return false }
+        struct Refusal: Decodable { let message: String }
+        return (try? JSONDecoder().decode(Refusal.self, from: body))?.message == "Object not found"
+    }
+
+    /// Empties the current user's picture column if it still holds this address.
+    func clearAvatar(_ address: String) async throws {
+        let userId = try await client.auth.session.user.id
+        try await client.from("users").update(UpdateAvatarPayload(avatarUrl: nil))
+            .eq("user_id", value: userId).eq("avatar_url", value: address).execute()
+    }
+
+    /// He removed the picture his card gave his profile. Kept with the account
+    /// and not only on the phone, so his next one does not put it back.
+    var turnedDownCardPhoto: Bool { client.auth.currentUser?.userMetadata["card_photo_off"]?.boolValue ?? false }
+
+    func setTurnedDownCardPhoto(_ value: Bool) async {
+        guard value != turnedDownCardPhoto else { return }
+        do { try await client.auth.update(user: UserAttributes(data: ["card_photo_off": .bool(value)])) }
+        catch { authLogger.error("API setTurnedDownCardPhoto failed: \(String(describing: error), privacy: .public)") }
     }
 
     /// Saves where the current user is from, or clears it.
@@ -323,7 +390,9 @@ final class AuthService {
     /// URL never changes either, the stored one carries a version stamp — the
     /// caches downstream (AsyncImage, URLCache) key on it, and would otherwise
     /// keep serving the picture the user just replaced.
-    func uploadAvatar(userId: UUID, imageData: Data) async -> String? {
+    ///
+    /// `fromCard` marks the URL of a picture his card gave him (`CardPhoto`).
+    func uploadAvatar(userId: UUID, imageData: Data, fromCard: Bool = false) async -> String? {
         let bucketName = "tamrin-stg"
         let path = "\(userId.uuidString).jpg"
         do {
@@ -346,7 +415,7 @@ final class AuthService {
                 )
             let url = try? client.storage.from(bucketName).getPublicURL(path: path).absoluteString
             authLogger.info("API uploadAvatar succeeded (url: \(url ?? "nil", privacy: .public))")
-            return url.map { "\($0)?v=\(Int(Date().timeIntervalSince1970))" }
+            return url.map { "\($0)?v=\(Int(Date().timeIntervalSince1970))" + (fromCard ? "&\(CardPhoto.mark)" : "") }
         } catch {
             // Public, and the whole error rather than its localized summary: a
             // storage refusal (missing bucket, RLS) says nothing useful in
@@ -418,6 +487,7 @@ final class AuthService {
     /// members share does not go with it. The local session is then dropped so
     /// the app returns to the login flow.
     func deleteAccount() async throws {
+        let userID = try? await getCurrentUserID()
         do {
             try await client.rpc("delete_account").execute()
             authLogger.info("API deleteAccount succeeded")
@@ -428,6 +498,15 @@ final class AuthService {
             }
             authLogger.error("API deleteAccount failed: \(error.localizedDescription)")
             throw error
+        }
+
+        // The portraits made for his card outlive the card's saving, so they
+        // go with the account, here and on the server. So does the profile
+        // picture: the card may have put it up without his asking.
+        if let userID {
+            await deleteAvatar(userId: userID)
+            await PlayerPortraitService.shared.discardAllResults(userId: userID)
+            PlayerCardAlbum.erase(for: userID)
         }
 
         // Sign-in is already blocked server-side, so this is about clearing the

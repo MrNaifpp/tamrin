@@ -220,7 +220,7 @@ struct PlayerDetailsSheet: View {
         .accessibilityHidden(editingCard)
         .interactiveDismissDisabled(editingCard)
         .environment(\.layoutDirection, .tamrin)
-        .presentationDetents(editingCard ? [.large] : [.medium, .large], selection: $detent)
+        .sheetDetents(editingCard ? [.large] : [.medium, .large], selection: $detent)
         .presentationDragIndicator(editingCard ? .hidden : .visible)
         // The card's own ground is a pale grey that fades to white at its
         // edges, so on a white sheet it had no outline at all. Two steps

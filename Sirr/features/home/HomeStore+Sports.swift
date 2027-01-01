@@ -12,6 +12,13 @@ extension HomeStore {
         RatingSport(sport: currentTeam?.sport) ?? .football
     }
 
+    /// The group whose ratings speak for me in a sport: the selected one when
+    /// it plays it, or else the first of mine that does.
+    func ratingGroupID(for sport: RatingSport) -> UUID? {
+        if sport == currentRatingSport { return selectedTeamID }
+        return teams.first { RatingSport(sport: $0.sport) == sport }?.id
+    }
+
     /// The sports my profile shows, football first.
     var profileSports: [RatingSport] {
         let fromGroups = Set(teams.compactMap { RatingSport(sport: $0.sport) })

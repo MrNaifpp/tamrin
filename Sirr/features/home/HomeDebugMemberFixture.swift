@@ -11,10 +11,13 @@ enum HomeDebugMemberFixture {
     /// enables the fixture when opened directly from the iPhone home screen.
     /// Neither path exists in a Release build because this whole file is DEBUG-only.
     static let isEnabled = CommunityScheduleFixture.isEnabled || ProcessInfo.processInfo.arguments.contains("-demoMemberFixture")
-    /// `-demoFocus` (with the fixture on): Home shows only the man of the
-    /// match and the player cards. See `installFocusedFixture`.
-    static let isFocused = isEnabled && ProcessInfo.processInfo.arguments.contains("-demoFocus")
-        || Bundle.main.bundleIdentifier?.hasSuffix(".tamrin.local") == true
+    /// `-demoFocus` (with the fixture on): Home shows only what is being
+    /// worked on now. See `installFocusedFixture`. The `.local` copy always
+    /// does, unless `-demoAll` asks for every group, the ones I only play in
+    /// included.
+    static let isFocused = !ProcessInfo.processInfo.arguments.contains("-demoAll")
+        && (isEnabled && ProcessInfo.processInfo.arguments.contains("-demoFocus")
+            || Bundle.main.bundleIdentifier?.hasSuffix(".tamrin.local") == true)
     /// Starts the member already registered after the organizer requested the
     /// contribution, so the persistent T-40 entry point can be checked on a
     /// simulator without touching Supabase data.
@@ -50,11 +53,6 @@ enum HomeDebugMemberFixture {
     // comes from its group's sport — so nothing on Home ever showed a
     // volleyball court or a padel cage, however many photos sat in those
     // folders. One group per remaining sport that has artwork fixes that.
-    //
-    // The event ids are not arbitrary. `SportArtLibrary` picks a photo by
-    // walking the id's bytes, so these were chosen to land on different photos
-    // within each sport: two volleyball exercises that wear the same picture
-    // would defeat the point of adding the second one.
     static let volleyTeamID = UUID(uuidString: "D3B00000-0000-4000-8000-000000000004")!
     static let volleyOpenEventID = UUID(uuidString: "E3B00000-0000-4000-8000-000000000013")!
     static let volleyLeagueEventID = UUID(uuidString: "E3B00000-0000-4000-8000-000000000011")!
@@ -133,8 +131,10 @@ enum HomeDebugMemberFixture {
 
     static let basketTeam = FeedTeam(
         id: basketTeamID,
-        name: "سلة الأربعاء",
-        symbol: "figure.basketball",
+        name: "كورة الأربعاء",
+        // Its tryout is about player cards, which only football and
+        // volleyball have, so the group plays football here.
+        symbol: "figure.soccer",
         color: .red,
         avatarData: nil,
         memberCount: 12,
@@ -147,6 +147,7 @@ enum HomeDebugMemberFixture {
         // SF Symbols has no padel figure; `Sport` stands pickleball in for it,
         // and `Sport.key` maps that symbol to the `padel` art folder.
         symbol: "figure.pickleball",
+        sport: "padel",
         color: .yellow,
         avatarData: nil,
         memberCount: 8,
@@ -245,8 +246,9 @@ enum HomeDebugMemberFixture {
         FeedOccurrence(
             id: paymentReviewPastEventID,
             title: "تأكيد القطة",
-            startAt: referenceDate.addingTimeInterval(-24 * 60 * 60),
-            endAt: referenceDate.addingTimeInterval(-22 * 60 * 60),
+            // Inside the day a share stays owed, so «طلب القطة» can be tried.
+            startAt: referenceDate.addingTimeInterval(-6 * 60 * 60),
+            endAt: referenceDate.addingTimeInterval(-4 * 60 * 60),
             locationName: "ملعب الرواد",
             capacity: 16,
             price: 45,
@@ -258,13 +260,18 @@ enum HomeDebugMemberFixture {
         )
     }
 
-    /// Six independent reported payments and ten confirmed seats.
+    /// Every state a share can be in: six say they paid and wait for me, four
+    /// have not paid, and six are confirmed. «طلب القطة» reaches the four.
+    /// Launch with `-demoEveryonePaid YES` and nobody owes anything.
     static func paymentReviewPastRoster(referenceDate: Date = .now) -> [FeedMember] {
         let joinedBeforeExercise = referenceDate.addingTimeInterval(-48 * 60 * 60)
         var pending = Array(ownerRoster(referenceDate: joinedBeforeExercise)
             .filter { $0.userId != nil }.prefix(6))
         for index in pending.indices { pending[index].status = .paymentPending }
-        return pending + roster(referenceDate: joinedBeforeExercise)
+        var others = roster(referenceDate: joinedBeforeExercise)
+        let owing = UserDefaults.standard.bool(forKey: "demoEveryonePaid") ? 0 : 4
+        for index in others.indices.prefix(owing) { others[index].status = .awaitingPayment }
+        return pending + others
     }
 
     /// Two volleyball exercises rather than one: the pair is what shows that
@@ -389,7 +396,7 @@ enum HomeDebugMemberFixture {
     static func basketPastOccurrence(referenceDate: Date = .now) -> FeedOccurrence {
         playedOccurrence(
             id: basketPastEventID,
-            title: "سلة، الجولة الثانية",
+            title: "كورة، الجولة الثانية",
             locationName: "صالة الروابي",
             daysAgo: 10,
             price: 20,
@@ -786,6 +793,9 @@ enum HomeDebugMemberFixture {
                 isPending: false
             )
         })
+        // «لؤي الزهراني» is already in the seed: one of him is enough.
+        let seeded = Set(result.map(\.displayName))
+        result.append(contentsOf: cardTeamMembers.filter { !seeded.contains($0.displayName) })
         return result
     }
 
@@ -874,7 +884,9 @@ enum HomeDebugMemberFixture {
         if sport == .volleyball {
             // The volleyball group's players, rated on volleyball's six by the
             // same spiral. The first has nobody's rating yet.
-            guard let index = volleyPlayerIndex(player), index != 0 else { return [] }
+            // I am rated too, so my card has volleyball numbers of its own.
+            guard let index = player == memberFallbackID ? 4 : volleyPlayerIndex(player), index != 0
+            else { return [] }
             return (0..<2).map { rater in
                 var scores = PlayerRatingScores.neutral
                 for (offset, attribute) in sport.attributes.enumerated() {

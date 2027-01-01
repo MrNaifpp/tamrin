@@ -45,6 +45,7 @@ struct EventDetailView: View {
     @State private var showManualAdd = false
     @State private var scheduleClock = Date.now
     @State private var showMemberReminder = false
+    @State private var showPaymentRequest = false
     @State private var reminderToast: String?
     @State private var memberAwaitingRemoval: FeedMember?
     @State private var memberInDetails: FeedMember?
@@ -54,6 +55,8 @@ struct EventDetailView: View {
     @State private var isOpeningRegistration = false
     @State private var requestInFlight: UUID?
     @State private var withdrawingRequest = false
+    /// The man of the match of a finished session.
+    @State private var award: MatchAwardEntry
     /// Captures the group behind this occurrence while its translucent details
     /// page is open. The optional itself drives the horizontal transition.
     @State private var exerciseDetailsTeamID: UUID?
@@ -109,6 +112,7 @@ struct EventDetailView: View {
         self.feed = feed
         self.initialOccurrence = occurrence
         self.initialArtName = artName
+        _award = State(initialValue: MatchAwardEntry(eventID: occurrence.id))
         self.onOverduePaymentCompleted = onOverduePaymentCompleted
         self.initiallyShowsRegistration = initiallyShowsRegistration
         self.schedulePresentation = schedulePresentation
@@ -127,6 +131,7 @@ struct EventDetailView: View {
         self.feed = feed
         self.initialOccurrence = occurrence
         self.initialArtName = artName
+        _award = State(initialValue: MatchAwardEntry(eventID: occurrence.id))
         self.onOverduePaymentCompleted = onOverduePaymentCompleted
         self.initiallyShowsRegistration = initiallyShowsRegistration
         self.schedulePresentation = schedulePresentation
@@ -201,13 +206,12 @@ struct EventDetailView: View {
             submitRating: ratingSubmitter(for: member),
             ratingSport: feed.currentRatingSport,
             registeredByLine: rosterSubtitle(for: member),
-            // A free exercise has nothing to chase, a guest or a manually
-            // seated player has no account to notify, and nobody needs to
-            // be reminded of their own share.
+            // Only someone who still owes. A free exercise has nothing to
+            // chase, whoever paid is not asked again, a guest or a manually
+            // seated player has no account to notify, and nobody needs to be
+            // reminded of their own share.
             onRemind: feed.isCurrentTeamOwner
-                && occurrence.price > 0
-                && member.userId != nil
-                && member.userId != feed.currentUserID
+                && member.userId.map { feed.unpaidPayers(for: occurrence).contains($0) } == true
                 ? { await feed.remindPayment(member, on: occurrence) }
                 : nil,
             // The organizer may remove anyone. A member may remove a guest
@@ -384,19 +388,27 @@ struct EventDetailView: View {
         .accessibilityLabel(schedulePresentation?.isExpanded == true ? String(localized: "العودة للمواعيد") : String(localized: "إغلاق"))
     }
 
+    private func openExerciseDetails() {
+        guard let teamID = feed.teamID(for: occurrence) else {
+            Haptics.error()
+            return
+        }
+        feed.focusTeam(for: occurrence)
+        schedulePresentation?.expand()
+        Haptics.impact(.light)
+        withAnimation(reduceMotion ? .easeOut(duration: 0.18) : .smooth(duration: 0.36)) {
+            exerciseDetailsTeamID = teamID
+        }
+    }
+
+    /// Straight under the title in every layout of this page: it is the first
+    /// thing the organizer should answer.
+    private var joinRequestsBanner: some View {
+        JoinRequestsBanner(feed: feed, teamID: feed.teamID(for: occurrence), action: openExerciseDetails)
+    }
+
     private var exerciseDetailsButton: some View {
-        Button {
-            guard let teamID = feed.teamID(for: occurrence) else {
-                Haptics.error()
-                return
-            }
-            feed.focusTeam(for: occurrence)
-            schedulePresentation?.expand()
-            Haptics.impact(.light)
-            withAnimation(reduceMotion ? .easeOut(duration: 0.18) : .smooth(duration: 0.36)) {
-                exerciseDetailsTeamID = teamID
-            }
-        } label: {
+        Button(action: openExerciseDetails) {
             // A page of listed details, which is literally what opens:
             // the day and time, the pitch, the money, who is in it.
             //
@@ -409,8 +421,9 @@ struct EventDetailView: View {
                 .labelStyle(.iconOnly)
                 .font(.system(size: 18, weight: .semibold))
                 // The admin's cue that someone asked to join the group. On
-                // the glyph, so it goes with the button into the Duo toolbar.
-                .attentionDot(feed.hasPendingJoinRequests(behind: occurrence))
+                // the glyph only in the Duo toolbar; the floating button
+                // wears it on its rim, where it is drawn.
+                .attentionDot(hostsChromeInVerticalBar && feed.hasPendingJoinRequests(behind: occurrence))
                 .frame(
                     width: TamrinControlMetrics.roundButton,
                     height: TamrinControlMetrics.roundButton
@@ -445,6 +458,7 @@ struct EventDetailView: View {
             if !hostsChromeInVerticalBar {
                 exerciseDetailsButton
                     .buttonStyle(ExerciseChromeButtonStyle())
+                    .attentionDotOnGlass(feed.hasPendingJoinRequests(behind: occurrence))
                     .padding(.horizontal, 20)
                     .padding(.top, 6 + (schedulePresentation?.topInset ?? 0))
             }
@@ -460,6 +474,8 @@ struct EventDetailView: View {
             }
         }
         .watchesJoinRequests(feed: feed, teamID: feed.teamID(for: occurrence))
+        .watchesMatchAward(award, endedAt: isHistorical && !occurrence.isCancelled
+                           ? occurrence.effectiveEndAt : nil)
         .overlay(alignment: .top) {
             if let reminderToast {
                 Label(reminderToast, systemImage: "checkmark.circle.fill")
@@ -480,6 +496,9 @@ struct EventDetailView: View {
         .opacity(!lineupBackdropVisible || reduceMotion ? 1 : 0)
         .brightness(!lineupBackdropVisible || reduceMotion ? 0 : -0.08)
         .allowsHitTesting(lineupCardPresentation == nil && exerciseDetailsTeamID == nil)
+        // Out of VoiceOver's reach as well, or it reads this page and the one
+        // drawn over it as a single page.
+        .accessibilityHidden(lineupCardPresentation != nil || exerciseDetailsTeamID != nil)
         .overlay {
             if let side = lineupCardPresentation {
                 LineupTeamPage(
@@ -580,8 +599,15 @@ struct EventDetailView: View {
         .onChange(of: exerciseDetailsTeamID != nil || lineupCardPresentation != nil) { _, hidden in
             schedulePresentation?.setChromeHidden(hidden)
         }
-        .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { now in
-            scheduleClock = now
+        // A task and not a timer publisher: one made here is made again with
+        // every redraw, which restarts its thirty seconds, so a page that
+        // redraws more often than that never saw the time move.
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(30))
+                guard !Task.isCancelled else { return }
+                scheduleClock = .now
+            }
         }
         .sheet(isPresented: $showWithdrawConfirm) {
             MemberDeclineSheet(refundNotice: refundNoticeForWithdrawal) { reasonCode, reasonText in
@@ -744,7 +770,7 @@ struct EventDetailView: View {
                     RegistrationSettingsOnboardingSheet {
                         showRegistrationSettingsOnboarding = false
                     }
-                    .presentationDetents([.medium])
+                    .sheetDetents([.medium])
                     .presentationDragIndicator(.visible)
                 }
         }
@@ -786,6 +812,21 @@ struct EventDetailView: View {
                         code: 1,
                         userInfo: [NSLocalizedDescriptionKey: message]
                     )
+                }
+            }
+        }
+        .sheet(isPresented: $showPaymentRequest) {
+            PaymentRequestSheet(
+                recipients: feed.unpaidPayers(for: occurrence).count,
+                everyonePaid: feed.hasOtherPayers(for: occurrence),
+                share: occurrence.price
+            ) {
+                switch await feed.remindMembers(.payment, on: occurrence) {
+                case .sent(let message):
+                    showReminderToast(message)
+                    return nil
+                case .failure(let message):
+                    return message
                 }
             }
         }
@@ -851,6 +892,7 @@ struct EventDetailView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     heroTitle
                         .padding(.bottom, 6)
+                    joinRequestsBanner
 
                     // Both sides at full size, next to each other: the inner
                     // screen has room for the whole answer at once.
@@ -974,6 +1016,7 @@ struct EventDetailView: View {
     private func pinnedHero(size: CGSize, leadingInset: CGFloat, top: CGFloat, bottom: CGFloat) -> some View {
         let content = VStack(alignment: .leading, spacing: 14) {
             heroTitle.padding(.bottom, 6)
+            joinRequestsBanner
             statusAction
             actionTilesRow
         }
@@ -1007,8 +1050,10 @@ struct EventDetailView: View {
     @ViewBuilder
     private var pinnedDetails: some View {
         if isHistorical, !occurrence.isCancelled {
-            MatchAwardEntryView(eventID: occurrence.id, artName: artName,
-                                endedAt: occurrence.effectiveEndAt) { EmptyView() }
+            MatchAwardEntryView(entry: award, artName: artName,
+                                endedAt: occurrence.effectiveEndAt,
+                                workspaceID: feed.teamID(for: occurrence),
+                                roster: roster)
         }
         if hasDirections { directionsButton }
         if pendingOpening == nil || feed.isCurrentTeamOwner {
@@ -1050,13 +1095,16 @@ struct EventDetailView: View {
         if !usesTwoColumns {
             heroTitle
                 .padding(.bottom, 6)
+            joinRequestsBanner
         }
 
         // First thing on a finished match, while there is something to do:
         // nominating, voting and the result are what people come back for.
         if isHistorical, !occurrence.isCancelled {
-            MatchAwardEntryView(eventID: occurrence.id, artName: artName,
-                                endedAt: occurrence.effectiveEndAt) { EmptyView() }
+            MatchAwardEntryView(entry: award, artName: artName,
+                                endedAt: occurrence.effectiveEndAt,
+                                workspaceID: feed.teamID(for: occurrence),
+                                roster: roster)
         }
 
         statusAction
@@ -1114,6 +1162,9 @@ struct EventDetailView: View {
             HStack(spacing: 10) {
                 if !declinedResponses.isEmpty { declinedResponsesButton }
                 if canRemindMembers { remindMembersButton }
+                if canRequestPayment {
+                    PaymentRequestTile(lastSentAt: occurrence.paymentReminderSentAt) { showPaymentRequest = true }
+                }
                 if canShareJoinLink { shareButton }
                 if canEditSettings { settingsButton }
             }
@@ -1847,15 +1898,23 @@ struct EventDetailView: View {
             Text("التشكيلة")
                 .font(TamrinFont.font(size: 15, weight: .medium))
                 .foregroundStyle(.white.opacity(0.75))
-            // Only the organizer can see a draft, so only he is told it is one.
-            if displayedLineup != nil, feed.isOwner(of: occurrence),
-               !LineupStore.isPublished(eventID: occurrence.id) {
-                Label("مسودة، ما يشوفها غيرك", systemImage: "eye.slash")
-                    .font(TamrinFont.font(size: 12, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.7))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(.white.opacity(0.12), in: .capsule)
+            // Who can see it, told to the organizer alone: he is the only one
+            // who ever sees a draft, and the only one who wonders whether his
+            // players have it.
+            if displayedLineup != nil, feed.isOwner(of: occurrence) {
+                // One look for both states: only the word and the eye change.
+                let isPublished = LineupStore.isPublished(eventID: occurrence.id)
+                Label(
+                    isPublished ? String(localized: "منشورة") : String(localized: "مسودة، ما يشوفها غيرك"),
+                    systemImage: isPublished ? "eye" : "eye.slash"
+                )
+                .font(TamrinFont.font(size: 12, weight: .medium))
+                .foregroundStyle(.white.opacity(0.7))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(.white.opacity(0.12), in: .capsule)
+                .contentTransition(.opacity)
+                .animation(.smooth(duration: 0.3), value: isPublished)
             }
         }
         .padding(.top, 8)
@@ -2308,30 +2367,7 @@ struct EventDetailView: View {
                 Label { Text("خرائط قوقل") } icon: { Image("MapAppGoogleMaps") }
             }
         } label: {
-            // A full-width row rather than a tile, and read like a list row
-            // rather than a centred button: the venue sits on the leading edge
-            // with its mark, and a chevron on the far side says it opens
-            // something. `chevron.forward` so it follows the language's
-            // direction instead of always pointing right.
-            HStack(spacing: 8) {
-                Image(systemName: "arrow.triangle.turn.up.right.diamond.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                Text(directionsTitle)
-                    .font(TamrinFont.font(size: 15, weight: .medium))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-
-                Spacer(minLength: 8)
-
-                Image(systemName: "chevron.forward")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.55))
-            }
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity, minHeight: 56)
-            .padding(.horizontal, 16)
-            .tamrinGlassCard()
-            .contentShape(.rect)
+            EventActionRow(symbol: "arrow.triangle.turn.up.right.diamond.fill", title: directionsTitle)
         }
         .accessibilityLabel(venueName.isEmpty ? String(localized: "الاتجاهات") : String(localized: "الاتجاهات إلى \(venueName)"))
         .accessibilityHint("يفتح قائمة تطبيقات الخرائط")
@@ -2368,6 +2404,18 @@ struct EventDetailView: View {
             && !isHistorical
     }
 
+    /// After the whistle only the money is left to remind anyone of, so the
+    /// tile sends that one thing and carries its name. It goes when the share
+    /// lapses: a request after that opens a page with nothing to pay on it.
+    private var canRequestPayment: Bool {
+        feed.isCurrentTeamOwner
+            && occurrence.isPublished
+            && !occurrence.isCancelled
+            && isHistorical
+            && occurrence.price > 0
+            && scheduleClock < occurrence.shareLapsesAt
+    }
+
     private var remindMembersButton: some View {
         Button {
             showMemberReminder = true
@@ -2397,7 +2445,7 @@ struct EventDetailView: View {
     }
 
     private var actionTileCount: Int {
-        [!declinedResponses.isEmpty, canRemindMembers, canShareJoinLink, canEditSettings]
+        [!declinedResponses.isEmpty, canRemindMembers, canRequestPayment, canShareJoinLink, canEditSettings]
             .filter { $0 }.count
     }
 
@@ -4269,6 +4317,42 @@ struct EventActionTile<Badge: View>: View {
 extension EventActionTile where Badge == EmptyView {
     init(symbol: String, title: String) {
         self.init(symbol: symbol, title: title) { EmptyView() }
+    }
+}
+
+/// A full-width row rather than a tile, and read like a list row rather than a
+/// centred button: what it leads to sits on the leading edge with its symbol,
+/// and a chevron on the far side says it opens something. `chevron.forward` so
+/// it follows the language's direction instead of always pointing right.
+struct EventActionRow: View {
+    let symbol: String
+    let title: String
+    /// Something behind it waits for an answer.
+    var needsAttention = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .semibold))
+            Text(title)
+                .font(TamrinFont.font(size: 15, weight: .medium))
+                .contentTransition(.numericText())
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+
+            Spacer(minLength: 8)
+
+            if needsAttention { AttentionDot() }
+
+            Image(systemName: "chevron.forward")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.55))
+        }
+        .foregroundStyle(.white)
+        .frame(maxWidth: .infinity, minHeight: 56)
+        .padding(.horizontal, 16)
+        .tamrinGlassCard()
+        .contentShape(.rect)
     }
 }
 

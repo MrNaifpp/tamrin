@@ -17,6 +17,8 @@ struct PlayerCardAssembly: View {
     let overall: Int
     let scores: PlayerRatingScores
     var change: PlayerRatingChange? = nil
+    /// The sport to letter the ratings for when the position can't say yet.
+    var sportHint: RatingSport? = nil
     /// Nil while the portrait is being made.
     var portrait: Image?
     /// Called once the card is whole, with the real portrait in it.
@@ -169,7 +171,7 @@ struct PlayerCardAssembly: View {
         var scores: PlayerRatingScores
     }
 
-    private var sport: RatingSport { PlayerPosition.exact(from: position)?.sport ?? .football }
+    private var sport: RatingSport { PlayerPosition.exact(from: position)?.sport ?? sportHint ?? .football }
 
     private var attributes: [PlayerAttribute] {
         // Right to left, the top row and then the bottom, the way it reads.

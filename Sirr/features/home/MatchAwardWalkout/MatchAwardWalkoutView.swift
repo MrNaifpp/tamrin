@@ -1,12 +1,15 @@
 import SwiftUI
+import UIKit
+
+/// How far the walkout has come. The page around it follows: its title leaves
+/// the light's way, and the cheers arrive with the landed card.
+enum WalkoutMoment {
+    case playing, light, revealed
+}
 
 /// The man-of-the-match walkout: the map eases onto the place the winner is
-/// from, then his position, then his rating. A dark card back rises while the
-/// light behind it gathers, and turns over into his card.
-///
-/// Nothing lights the scene from outside. The only light is what leaves the
-/// card's own edges (`AwardCardHalation`), so there is no lamp, beam or flash
-/// to look at: only him.
+/// from, then his position, then his rating. Then a light comes down out of
+/// the phone onto his own card, standing there in the dark (`AwardReveal`).
 ///
 /// Every layer is a pure function of the elapsed time, so replaying and
 /// Reduce Motion are just a different starting time. There is no way past it
@@ -15,61 +18,118 @@ import SwiftUI
 struct MatchAwardWalkoutView: View {
     let player: MatchAwardPlayer
     let stats: MatchAwardPlayerStats
-    let workspaceID: UUID?
-    let isDemo: Bool
+    /// The picture on his card, exactly as he placed it.
+    let portrait: UIImage?
+    var isDemo = false
     /// Starts on the final frame, for a result already watched.
+    var startsRevealed = false
+    /// A sheet stands over the page. The card holds still under it: nobody is
+    /// looking, and the phone has a keyboard to bring up.
+    var isCovered = false
+    var onMoment: (WalkoutMoment) -> Void = { _ in }
+
+    @Environment(\.displayScale) private var displayScale
+    @State private var window: HostWindowMetrics?
+    @State private var prepared: Prepared?
+
+    /// What the walkout plays from. Worked out once: finding the region a
+    /// place falls in walks every outline, and the card's pictures take a
+    /// moment to draw.
+    private struct Prepared {
+        let place: WalkoutPlace?
+        let line: WalkoutTimeline
+        var art: AwardRevealArt
+    }
+
+    var body: some View {
+        ZStack {
+            Color.clear.onHostWindowChange { window = $0 }
+            if let prepared {
+                WalkoutPlayback(player: player, stats: stats, place: prepared.place, line: prepared.line,
+                                art: prepared.art, startsRevealed: startsRevealed, isCovered: isCovered,
+                                onMoment: onMoment)
+            }
+        }
+        // Again when iPhone Duo folds or turns: the light has to meet the
+        // card where it stands now. The walkout goes on from where it was.
+        .task(id: geometry) { await prepare() }
+    }
+
+    private var geometry: AwardLightGeometry? { window.map { WalkoutLayout.geometry(in: $0) } }
+
+    private func prepare() async {
+        guard let geometry else { return }
+        let art = await AwardRevealArt.make(geometry, scale: displayScale) { finish, lettering in
+            MatchAwardCardFace(player: player, stats: stats, portrait: portrait, isDemo: isDemo,
+                               finish: finish, lettering: lettering)
+        }
+        guard let art, !Task.isCancelled else { return }
+        if prepared != nil {
+            prepared?.art = art
+        } else {
+            let place = WalkoutPlace(for: player)
+            prepared = Prepared(place: place, line: WalkoutTimeline(
+                hasMap: place != nil, hasRating: stats.isKnown,
+                hasPosition: !PlayerCardView.positionTitle(player.position).isEmpty), art: art)
+        }
+    }
+}
+
+// MARK: - Playing it
+
+private struct WalkoutPlayback: View {
+    let player: MatchAwardPlayer
+    let stats: MatchAwardPlayerStats
+    let place: WalkoutPlace?
+    let line: WalkoutTimeline
+    let art: AwardRevealArt
     let startsRevealed: Bool
-    let onRevealed: () -> Void
-    /// The reveal is starting over. Whatever arrived with the landed card
-    /// steps back until it lands again.
-    let onReplay: () -> Void
-    /// Where the map lands, and the timing that follows from having one.
-    /// Worked out once: finding the region a place falls in walks every
-    /// outline, and the scene asks sixty times a second.
-    private let place: WalkoutPlace?
-    private let line: WalkoutTimeline
+    let isCovered: Bool
+    let onMoment: (WalkoutMoment) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.hasVerticalBar) private var hasVerticalBar
+    @Environment(\.scenePhase) private var scenePhase
     @State private var start = Date.distantFuture
     @State private var run = 0
     /// The card is down and the reveal is over. Replay is offered only then.
     @State private var landed = false
-    /// The screen's safe area, read outside the full-bleed scene. On iPhone
-    /// Duo's cover screen one side holds the camera and the vertical bar, so
-    /// the words keep clear of it while the artwork still fills the screen.
-    @State private var safeArea = EdgeInsets()
-    private var sideClearance: CGFloat { max(safeArea.leading, safeArea.trailing) }
+    /// What he won and where he is from, under the card.
+    @State private var showsCredit = false
+    /// When the clock was stopped under a sheet.
+    @State private var heldAt: Date?
+    @State private var tilt = PhoneTilt()
+    /// The sides the screen keeps for itself. On iPhone Duo's cover screen
+    /// one of them holds the camera and the vertical bar, so the words keep
+    /// clear of it while the artwork still fills the screen.
+    @State private var sides = EdgeInsets()
+    private var sideClearance: CGFloat { max(sides.leading, sides.trailing) }
 
     /// Under Reduce Motion a replay would only jump back to the frame already
     /// on screen, so the button is not offered.
     private var showsReplay: Bool { landed && !reduceMotion }
 
-    init(player: MatchAwardPlayer, stats: MatchAwardPlayerStats, workspaceID: UUID? = nil,
-         isDemo: Bool = false, startsRevealed: Bool = false,
-         onRevealed: @escaping () -> Void = {}, onReplay: @escaping () -> Void = {}) {
-        self.player = player
-        self.stats = stats
-        self.workspaceID = workspaceID
-        self.isDemo = isDemo
-        self.startsRevealed = startsRevealed
-        self.onRevealed = onRevealed
-        self.onReplay = onReplay
-        let place = WalkoutPlace(for: player)
-        self.place = place
-        line = WalkoutTimeline(hasMap: place != nil, hasRating: stats.isKnown,
-                               hasPosition: !PlayerCardView.positionTitle(player.position).isEmpty,
-                               hasBoost: false)
-    }
+    /// The scene is one still picture: under Reduce Motion always, and once
+    /// the card is down whenever there is nobody to see it move.
+    private var isHeld: Bool { reduceMotion || (landed && (isCovered || scenePhase != .active)) }
+    /// The card is his to turn, once it is down and as long as he can see it.
+    private var turnsWithPhone: Bool { landed && !isHeld }
 
     var body: some View {
         ZStack {
             GeometryReader { proxy in
-                // Under Reduce Motion the scene is one still frame, so its
-                // clock is stopped rather than redrawing the same picture.
-                TimelineView(.animation(minimumInterval: 1 / 60, paused: reduceMotion)) { context in
-                    let t = reduceMotion ? line.rest : max(0, context.date.timeIntervalSince(start))
+                // Landed, only the light still moves, and that slowly: half
+                // the frames show the same movement. The card turns with the
+                // phone outside this clock, at its own pace.
+                TimelineView(.animation(minimumInterval: landed ? 1 / 30 : 1 / 60, paused: isHeld)) { context in
+                    let t = reduceMotion ? line.rest : max(0, (heldAt ?? context.date).timeIntervalSince(start))
                     scene(t: t, size: proxy.size)
+                }
+                if showsCredit {
+                    WalkoutCredit(place: player.placeLabel)
+                        .padding(.horizontal, 24 + sideClearance)
+                        .frame(width: proxy.size.width)
+                        .offset(y: art.geometry.card.maxY + WalkoutLayout.creditGap)
+                        .transition(.opacity.combined(with: .offset(y: 10)))
                 }
             }
             .ignoresSafeArea()
@@ -79,24 +139,22 @@ struct MatchAwardWalkoutView: View {
             .accessibilityLabel(summary)
             .accessibilityAddTraits(.isHeader)
         }
-        .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { safeArea = $0 }
-        .overlay(alignment: .topTrailing) {
-            if showsReplay, !hasVerticalBar {
-                replayButton
-                    .font(TamrinFont.font(size: 14, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.7))
-                    .buttonStyle(.glass)
-                    .padding(.trailing, 20)
-                    .padding(.top, 8)
-                    .environment(\.layoutDirection, .tamrin)
-                    .transition(.opacity)
-            }
+        // The sides only. The cheers and the keyboard move the bottom, and
+        // redrawing the scene for that is work under someone's typing.
+        .onGeometryChange(for: EdgeInsets.self) {
+            EdgeInsets(top: 0, leading: $0.safeAreaInsets.leading, bottom: 0, trailing: $0.safeAreaInsets.trailing)
+        } action: { sides = $0 }
+        .onChange(of: isHeld) { _, held in hold(held) }
+        .onChange(of: turnsWithPhone, initial: true) { _, turns in
+            if turns { tilt.start() } else { tilt.stop() }
         }
-        // On iPhone Duo's cover screen the floating control would sit under
-        // the camera, so it moves to the flow's toolbar and the system places
-        // it in its vertical bar.
+        .onDisappear { tilt.stop() }
+        .turnsPhoneInSimulator(tilt)
+        // In the page's own bar, across from the way out. The system then
+        // keeps it on their line and at their size, and on iPhone Duo's cover
+        // screen moves it with them, clear of the camera.
         .toolbar {
-            if showsReplay, hasVerticalBar {
+            if showsReplay {
                 ToolbarItem(placement: .primaryAction) { replayButton }
             }
         }
@@ -110,16 +168,30 @@ struct MatchAwardWalkoutView: View {
         return String(localized: "رجل المباراة: \(player.name)")
     }
 
-    // MARK: - Playback
+    // MARK: Playback
+
+    /// The light picks its breath up where it left it.
+    private func hold(_ held: Bool) {
+        if held {
+            heldAt = .now
+        } else if let heldAt {
+            start += Date.now.timeIntervalSince(heldAt)
+            self.heldAt = nil
+        }
+    }
 
     private func play() async {
         if startsRevealed && run == 0 || reduceMotion {
             start = Date.now.addingTimeInterval(-line.rest)
             landed = true
-            onRevealed()
+            showsCredit = true
+            onMoment(.revealed)
             return
         }
         landed = false
+        showsCredit = false
+        tilt.face()
+        onMoment(.playing)
         #if DEBUG
         // `-walkoutFrom 8` opens that many seconds in. With nothing to skip
         // it, this is how a later stage is reached while it is being tuned.
@@ -128,8 +200,8 @@ struct MatchAwardWalkoutView: View {
         let lead = 0.0
         #endif
         start = Date.now.addingTimeInterval(-lead)
-        // Haptics follow the picture: a thud per beat, a heartbeat under the
-        // rising card, and the turn itself.
+        // Haptics follow the picture: a thud per beat, a heartbeat for each
+        // step the light climbs, and the moment it reaches him.
         var beats: [(Double, () -> Void)] = []
         if line.hasMap {
             beats.append((line.markRing, { Haptics.impact(.soft, intensity: 0.7) }))
@@ -140,22 +212,19 @@ struct MatchAwardWalkoutView: View {
         if line.hasRating {
             beats.append((line.ratingStart + 0.15, { Haptics.impact(.heavy) }))
         }
-        if line.hasBoost {
-            beats.append((line.boostStart + 0.05, { Haptics.impact(.rigid, intensity: 0.7) }))
+        for (index, beat) in AwardReveal.beats.enumerated() {
+            let k = Double(index + 1) / Double(AwardReveal.beats.count)
+            beats.append((line.light + beat, { Haptics.drumRollPulse(intensity: 0.45 + 0.55 * k) }))
         }
-        var beat = line.lightIn + 0.3
-        var gap = 0.5
-        while beat < line.cardStart - 0.1 {
-            let k = (beat - line.lightIn) / (line.cardStart - line.lightIn)
-            beats.append((beat, { Haptics.drumRollPulse(intensity: 0.5 + 0.5 * k) }))
-            beat += gap
-            gap = max(0.12, gap * 0.78)
-        }
-        beats.append((line.cardStart, { Haptics.impact(.heavy) }))
-        beats.append((line.cardStart + 0.3, { Haptics.success() }))
+        beats.append((line.light + AwardReveal.lit, { Haptics.impact(.heavy) }))
+        beats.append((line.light + AwardReveal.landed - 0.35, { Haptics.success() }))
         // A beat the start has already passed is dropped, never fired late:
-        // a handful of overdue thuds at once is a buzz, not a rhythm.
-        for (time, beat) in beats.sorted(by: { $0.0 < $1.0 }) where time >= lead {
+        // a handful of overdue thuds at once is a buzz, not a rhythm. What
+        // the page has to know is not a beat, and is told either way.
+        beats = beats.filter { $0.0 >= lead }
+        beats.append((line.light - 0.15, { onMoment(.light) }))
+        beats.append((line.light + AwardReveal.landed, { withAnimation(.smooth(duration: 0.6)) { showsCredit = true } }))
+        for (time, beat) in beats.sorted(by: { $0.0 < $1.0 }) {
             let wait = time - Date.now.timeIntervalSince(start)
             if wait > 0 {
                 do { try await Task.sleep(for: .seconds(wait)) } catch { return }
@@ -166,30 +235,32 @@ struct MatchAwardWalkoutView: View {
         if settle > 0 { try? await Task.sleep(for: .seconds(settle)) }
         guard !Task.isCancelled else { return }
         withAnimation(.smooth) { landed = true }
-        onRevealed()
+        onMoment(.revealed)
     }
 
     private func replay() {
-        withAnimation(.smooth) { landed = false }
-        onReplay()
+        withAnimation(.smooth) {
+            landed = false
+            showsCredit = false
+        }
         run += 1
     }
 
     private var replayButton: some View {
         Button("إعادة", systemImage: "arrow.counterclockwise") { replay() }
             .labelStyle(.iconOnly)
+            .tint(.white)
             .accessibilityLabel("إعادة العرض")
     }
 
-    // MARK: - The scene
+    // MARK: The scene
 
     @ViewBuilder
     private func scene(t: Double, size: CGSize) -> some View {
-        let layout = WalkoutLayout(size: size)
         ZStack {
             if let place, t < line.mapEnd {
                 WalkoutMapStage(place: place, t: t, line: line, size: size,
-                                sideClearance: sideClearance, leadingInset: safeArea.leading)
+                                sideClearance: sideClearance, leadingInset: sides.leading)
             }
             // Each beat is drawn only while it is on. Once the card has
             // landed, the card is all that is left to draw.
@@ -201,7 +272,9 @@ struct MatchAwardWalkoutView: View {
             if line.hasRating, t >= line.ratingStart, t < line.ratingEnd {
                 rating(t: t, size: size)
             }
-            if t >= line.lightIn { card(t: t, size: size, layout: layout) }
+            if t >= line.light {
+                AwardRevealStage(art: art, time: t - line.light, isStill: reduceMotion, tilt: tilt)
+            }
         }
         .frame(width: size.width, height: size.height)
     }
@@ -246,68 +319,37 @@ struct MatchAwardWalkoutView: View {
             .opacity(Ease.out(enter) * (1 - exit))
             .allowsHitTesting(false)
     }
+}
 
-    // MARK: The card
+/// What he won, and where he is from. It stands under the card, out of the
+/// light, and outside the scene's clock: words set again every frame are what
+/// used to hold the phone up.
+private struct WalkoutCredit: View {
+    let place: String?
 
-    private func card(t: Double, size: CGSize, layout: WalkoutLayout) -> some View {
-        // The light gathers while the heartbeat quickens, then the face
-        // arrives into it.
-        let arrival = Ease.out(between(t, line.cardStart, line.cardStart + WalkoutTimeline.arrival))
-        let land = between(t, line.cardStart, line.cardEnd)
-        let pop = land < 0.55 ? lerp(1, 1.05, Ease.out(land / 0.55)) : lerp(1.05, 1, Ease.smooth((land - 0.55) / 0.45))
-        let titleIn = Ease.out(between(t, line.cardEnd - 0.2, line.settled))
-        // Seconds since it landed. The pose and the glow's breath run on it.
-        let rested = t - line.cardEnd
-        let w = layout.cardWidth, h = layout.cardHeight
-        let corner = w * MatchAwardCardView.cornerRatio
-
-        return ZStack {
-            VStack(spacing: 6) {
-                Text("رجل المباراة")
-                    .font(TamrinFont.font(size: 13, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.55))
-                if let name = player.placeLabel {
-                    Text(name)
-                        .font(TamrinFont.font(size: 13, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.35))
-                }
-            }
-            .opacity(titleIn)
-            .offset(y: lerp(8, 0, titleIn))
-            .position(x: size.width / 2, y: layout.titleY)
-            .environment(\.layoutDirection, .tamrin)
-
-            AwardCardGatheringLight(charge: line.charge(at: t) * (1 - 0.8 * arrival), width: w)
-                .position(x: size.width / 2, y: layout.cardCenterY)
-
-            if t >= line.cardStart {
-                MatchAwardPlayerCard(player: player, workspaceID: workspaceID, isDemo: isDemo, style: .award)
-                    .frame(width: w, height: h)
-                    // Behind the card and inside its pose, so the shadow and
-                    // the glow keep to its outline.
-                    .background {
-                        AwardCardShadow(corner: corner).opacity(arrival)
-                        AwardCardHalation(corner: corner, level: line.glow(at: t),
-                                          breathing: reduceMotion ? nil : max(0, rested))
-                    }
-                    .modifier(AwardCardArrival(progress: arrival))
-                    .modifier(AwardCardDrift(time: rested, isStill: reduceMotion))
-                    .scaleEffect(pop)
-                    .position(x: size.width / 2, y: layout.cardCenterY)
+    var body: some View {
+        HStack(spacing: 10) {
+            Text("رجل المباراة")
+                .font(TamrinFont.font(size: 20, weight: .bold))
+                .foregroundStyle(.white)
+            if let place {
+                // Written the way the nominees' places are.
+                Label(place, systemImage: "mappin")
+                    .labelStyle(.titleAndIcon)
+                    .font(TamrinFont.font(size: 14, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.6))
             }
         }
-        .frame(width: size.width, height: size.height)
-        // The pose has a side. Pinned, so it is the screen-left edge that
-        // falls away in Arabic and in English alike.
-        .environment(\.layoutDirection, .leftToRight)
-        .allowsHitTesting(false)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .environment(\.layoutDirection, .tamrin)
     }
 }
 
 // MARK: - Timeline
 
-/// When everything happens, in seconds from the start. About eleven of them
-/// with a map: nothing warms up before the card, so the card is never far.
+/// When everything happens, in seconds from the start: about fourteen of them
+/// with a map. The card's own part is `AwardReveal`, counted from `light`.
 struct WalkoutTimeline {
     let hasMap: Bool
     /// False when nobody has rated him, and the rating beat is left out.
@@ -315,9 +357,6 @@ struct WalkoutTimeline {
     /// False when no position is on file for him, as for a guest. That beat
     /// is left out too: an empty word would hold a bare stage for its length.
     var hasPosition = true
-    /// True when this award lifted a rated card. The rating beat holds a
-    /// moment longer while the number climbs from the old overall to the new.
-    var hasBoost = false
 
     // The map: the whole country with his place lit on it, held long
     // enough to be found; then the dive, slow at first and quicker all the
@@ -339,25 +378,16 @@ struct WalkoutTimeline {
     var positionEnd: Double { hasPosition ? base + 1.5 : base }
     var ratingStart: Double { positionEnd }
     var ratingEnterEnd: Double { ratingStart + 0.6 }
-    var ratingExitStart: Double { ratingStart + (hasBoost ? 2.1 : 1.3) }
+    var ratingExitStart: Double { ratingStart + 1.3 }
     var ratingEnd: Double { hasRating ? ratingExitStart + 0.4 : ratingStart }
-    /// The award's lift, once the number has rolled to his old overall.
-    var boostStart: Double { ratingStart + 0.9 }
-    var boostEnd: Double { boostStart + 0.6 }
-    /// The light gathers right after the last word, and the card arrives
-    /// into it.
-    var lightIn: Double { ratingEnd + 0.1 }
-    var cardStart: Double { lightIn + 1.3 }
-    var cardEnd: Double { cardStart + 0.95 }
+    /// The light comes on right after the last word.
+    var light: Double { ratingEnd + 0.1 }
     /// The reveal is over: the cheers come in and replay is offered.
-    var settled: Double { cardStart + 1.3 }
-    var end: Double { settled + 0.2 }
-    /// Everything has stopped arriving, the card's pose included. The frame
-    /// a watched result opens on, and the one Reduce Motion shows.
-    var rest: Double { max(end, cardEnd + AwardCardDrift.Pose().settle) }
-
-    /// How long the card takes to arrive.
-    static let arrival = 0.7
+    var settled: Double { light + AwardReveal.settled }
+    /// Everything has stopped arriving, the card's pose and the light
+    /// included. The frame a watched result opens on, and the one Reduce
+    /// Motion shows.
+    var rest: Double { light + AwardReveal.rest }
 
     // What the map stage reads, each 0…1 and already eased.
     func mapAppear(_ t: Double) -> Double { between(t, mapIn, mapIn + 0.25) }
@@ -368,36 +398,40 @@ struct WalkoutTimeline {
     /// Linear, because the ring fades on the same count it grows on.
     func markRingProgress(_ t: Double) -> Double { between(t, markRing, markRing + 0.9) }
     func labelAppear(_ t: Double) -> Double { Ease.out(between(t, labelIn, labelIn + 0.5)) }
-
-    /// 0…1 as the card gets closer: how much light has gathered.
-    func charge(at t: Double) -> Double { pow(between(t, lightIn, cardStart), 1.6) }
-
-    /// How much light the card's edges give off (`AwardCardHalation.level`).
-    /// It swells past its resting level as the face arrives, which is the
-    /// beat a white flash used to mark, and is at rest once it has landed.
-    func glow(at t: Double) -> Double {
-        let swell = 1.45, swellAt = 0.22
-        let since = t - cardStart
-        guard since >= 0 else { return 0 }
-        if since < swellAt { return lerp(0, swell, Ease.out(since / swellAt)) }
-        return lerp(swell, 1, Ease.smooth((since - swellAt) / (cardEnd - cardStart - swellAt)))
-    }
 }
 
 // MARK: - Layout
 
-/// Full-screen geometry: the card sits in the upper middle and the bottom is
-/// kept clear for the cheers that arrive once it has landed.
-private struct WalkoutLayout {
-    let size: CGSize
-    private var top: CGFloat { 150 }
-    private var bottomReserve: CGFloat { 190 }
-    var cardHeight: CGFloat {
-        min(size.height - top - bottomReserve, size.width * 0.78 / MatchAwardCardView.aspectRatio)
+/// Full-screen geometry: the light needs room to open between the top of the
+/// phone and the card, and the bottom is kept clear for what the card is, and
+/// for the cheers that arrive once it has landed.
+private enum WalkoutLayout {
+    /// The clear space between the card and the words under it.
+    static let creditGap: CGFloat = 14
+    /// What stands under the card, from the bottom of the screen's safe area
+    /// up: the last cheer, the field to write one in, then what he won in one
+    /// line.
+    private static let footer: CGFloat = 190
+    /// The phone on its side: the last cheer stands beside the field, and the
+    /// light starts just over the card.
+    private static let shortFooter: CGFloat = 122, shortTop: CGFloat = 56
+    /// The card's width out of the screen's. What is left on each side is the
+    /// light's, and the room it needs to turn.
+    private static let across: CGFloat = 0.84
+
+    static func geometry(in window: HostWindowMetrics) -> AwardLightGeometry {
+        let size = window.size
+        let isShort = size.height < 500
+        let top = isShort ? window.safeArea.top + shortTop : max(150, window.safeArea.top + 108)
+        let bottom = window.safeArea.bottom + (isShort ? shortFooter : footer)
+        let height = max(isShort ? 160 : 200, min(size.height - top - bottom, size.width * across / PlayerCardView.aspectRatio))
+        let width = height * PlayerCardView.aspectRatio
+        // Room to spare goes under the card's middle and over it alike.
+        let y = top + max(0, size.height - top - bottom - height) / 2
+        return .screen(size, safeTop: window.safeArea.top,
+                       card: CGRect(x: (size.width - width) / 2, y: y, width: width, height: height),
+                       corner: width * PlayerCardView.cornerRadius / PlayerCardView.designSize.width)
     }
-    var cardWidth: CGFloat { cardHeight * MatchAwardCardView.aspectRatio }
-    var cardCenterY: CGFloat { top + (size.height - top - bottomReserve) / 2 }
-    var titleY: CGFloat { cardCenterY - cardHeight / 2 - 34 }
 }
 
 // MARK: - Math

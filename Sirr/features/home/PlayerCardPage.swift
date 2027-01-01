@@ -4,11 +4,21 @@ import PhotosUI
 /// The player card flow. His photo goes to
 /// the player-portrait Edge Function, which spends one of his three tries and
 /// has OpenAI make a studio portrait. The page follows the job, cuts the player
-/// out on the phone, lets him frame it, saves it locally and publishes it for
+/// out on the phone, lets him place it, saves it locally and publishes it for
 /// teammates. A portrait that finished while the app was closed is picked up
 /// the next time the page opens.
+///
+/// Every portrait made for him is kept (`PlayerCardAlbum`). With one or more
+/// of them the page opens on `PlayerCardStudio`, where he picks between them
+/// and places them, before the first save and at any time after it.
 struct PlayerCardPage: View {
     @Bindable var feed: HomeStore
+    /// The sport whose card this is. Nil is the selected group's. The portrait
+    /// is the same in all of them; the position and the numbers are not.
+    var sport: RatingSport? = nil
+    /// Set where the card is one step of a longer flow. The page then does not
+    /// stop to share the card, and moves on only once the server has it.
+    var step: FlowStep? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.hasVerticalBar) private var hasVerticalBar
@@ -18,28 +28,31 @@ struct PlayerCardPage: View {
     @State private var cardFinished = false
     @State private var summary: PlayerRatingSummary?
     @State private var photoItem: PhotosPickerItem?
+    @State private var album = PlayerCardAlbum()
+    /// The card's portrait as saved, placed and at full size.
     @State private var portrait: UIImage?
-    @State private var sourcePortrait: UIImage?
-    @State private var placement = PlayerPortraitLayout.Placement(rect: CGRect(x: 0, y: 0, width: 1, height: 1))
-    @State private var initialPlacement: PlayerPortraitLayout.Placement?
-    @State private var framingMessage = ""
     @State private var showsPhotoPicker = false
-    @State private var showsFraming = false
     @State private var isImporting = false
     @State private var errorMessage: String?
     @State private var attemptsLeft: Int?
-    @State private var job: PlayerPortraitJob?
     @State private var isPublishing = false
     @State private var startedAt = Date()
     @State private var share: PlayerCardSharePayload?
     @State private var confirmsExit = false
+    /// The portrait being made is the first he has ever had. Settled as the
+    /// work starts: it joins the album before the page has moved on to it.
+    @State private var isFirstPortrait = true
+    /// Something here did not work, so a flow that keeps him in lets him out.
+    @State private var hadTrouble = false
     private enum Stage { case photo, processing, result, saved }
 
     private var name: String { feed.profileName.isEmpty ? String(localized: "لاعب") : feed.profileName }
+    private var cardSport: RatingSport { sport ?? feed.currentRatingSport }
     private var position: String {
         let value = summary?.position ?? ""
-        return value.isEmpty ? feed.playerPosition : value
+        return value.isEmpty ? feed.position(in: cardSport) ?? "" : value
     }
+    private var service: any PlayerPortraitProviding { PlayerPortraits.service(for: feed.currentUserID) }
     private var overall: Int { summary?.averageOverall ?? LineupStrength.neutral }
     private var scores: PlayerRatingScores { summary?.average ?? .neutral }
 
@@ -54,11 +67,11 @@ struct PlayerCardPage: View {
                     case .saved: savedPreview
                     }
                 }.id(stage).transition(.opacity.combined(with: .scale(scale: 0.96)))
-                if let errorMessage {
+                if let errorMessage, stage != .result {
                     Text(errorMessage).font(TamrinFont.footnote)
                         .foregroundStyle(.orange).multilineTextAlignment(.center)
                 }
-            }.padding(.horizontal, 24).padding(.vertical, stage == .result || stage == .saved ? 16 : 28).frame(maxWidth: .infinity)
+            }.padding(.horizontal, 24).padding(.vertical, stage == .result ? 8 : stage == .saved ? 16 : 28).frame(maxWidth: .infinity)
         }
         .safeAreaInset(edge: .top) { topBar }
         // On iPhone Duo's cover screen the top bar's buttons would sit under
@@ -69,15 +82,19 @@ struct PlayerCardPage: View {
                 if showsBackButton {
                     ToolbarItem(placement: .navigation) { backButton }
                 }
-                ToolbarItem(placement: .cancellationAction) { closeButton }
+                if let step {
+                    if showsWayOut { ToolbarItem(placement: .cancellationAction) { Button("بعدين", action: step.leave) } }
+                } else {
+                    ToolbarItem(placement: .cancellationAction) { closeButton }
+                }
             }
         }
         .safeAreaInset(edge: .bottom) {
-            if stage != .processing && !(stage == .photo && attemptsLeft == 0) {
+            if stage != .processing && !(isOutOfTries && step == nil) {
                 VStack(spacing: 8) {
                     bottomAction
                     if stage == .photo, let attemptsLeft, attemptsLeft > 0 {
-                        Text(String(localized: "المحاولات المتبقية: \(attemptsLeft)"))
+                        Text(String(localized: "المحاولات المتبقية: \(attemptsLeft.tamrinNumber)"))
                             .font(TamrinFont.footnote).foregroundStyle(.secondary)
                     }
                 }
@@ -88,13 +105,18 @@ struct PlayerCardPage: View {
         .environment(\.locale, .tamrin)
         .environment(\.colorScheme, .dark)
         .interactiveDismissDisabled(stage == .processing)
-        .task { summary = try? await feed.myPlayerRating() }
+        .task { summary = try? await feed.myPlayerRating(in: cardSport) }
+        .onAppear {
+            openAlbum()
+            if step == nil { MatchAwardNominee.shared.cardPageOpened() }
+        }
+        .onDisappear { if step == nil { MatchAwardNominee.shared.cardPageClosed() } }
+        .onChange(of: errorMessage) { _, message in if message != nil { hadTrouble = true } }
         .task { await resumeUnsavedPortrait() }
         .photosPicker(isPresented: $showsPhotoPicker, selection: $photoItem, matching: .images)
         .task(id: photoItem) {
             guard let photoItem else { return }
             isImporting = true
-            showsFraming = false
             startedAt = Date()
             move(to: .processing)
             defer { if self.photoItem == photoItem { isImporting = false } }
@@ -108,17 +130,17 @@ struct PlayerCardPage: View {
                 jpeg = encoded
             } catch is CancellationError { return }
             catch {
-                move(to: .photo)
+                moveBack()
                 errorMessage = String(localized: "تعذّر فتح الصورة. جرّب صورة أخرى أصغر من 25 ميجابايت.")
                 self.photoItem = nil
                 return
             }
             do {
                 try Task.checkCancellation()
-                switch try await PlayerPortraitService.shared.start(jpeg: jpeg) {
+                switch try await service.start(jpeg: jpeg) {
                 case .noAttempts:
                     attemptsLeft = 0
-                    move(to: .photo)
+                    moveBack()
                     self.photoItem = nil
                 case let .started(jobID, left):
                     attemptsLeft = left
@@ -126,22 +148,29 @@ struct PlayerCardPage: View {
                 }
             } catch is CancellationError { }
             catch {
-                move(to: .photo)
+                moveBack()
                 errorMessage = String(localized: "تعذّر إرسال الصورة. تأكد من الاتصال وحاول مرة ثانية.")
                 self.photoItem = nil
             }
         }
         .sheet(item: $share) { PlayerCardShareSheet(payload: $0) }
-        .confirmationDialog("إغلاق إنشاء البطاقة؟", isPresented: $confirmsExit, titleVisibility: .visible) {
+        .confirmationDialog("إغلاق دون حفظ؟", isPresented: $confirmsExit, titleVisibility: .visible) {
             Button("إغلاق دون حفظ", role: .destructive) { dismiss() }
             Button("متابعة", role: .cancel) { }
+        } message: {
+            // Closing used to cost him the portrait. It no longer does, and
+            // he should know before he saves one only to keep it.
+            Text("صورك محفوظة وتلقاها هنا متى ما رجعت. بطاقتك ما تتغير إلا إذا حفظت.")
         }
     }
 
     private var topBar: some View {
         ZStack {
-            Text(stage == .saved ? String(localized: "معاينة بطاقتك") : stage == .result ? String(localized: "بطاقتك جاهزة") : String(localized: "أنشئ بطاقتك"))
-                .font(TamrinFont.font(size: 17, weight: .bold))
+            VStack(spacing: 7) {
+                Text(title)
+                    .font(TamrinFont.font(size: 17, weight: .bold))
+                if let step { FlowDots(step: step) }
+            }
             if !hasVerticalBar {
                 HStack {
                     if showsBackButton {
@@ -149,25 +178,57 @@ struct PlayerCardPage: View {
                             .buttonStyle(.glass).buttonBorderShape(.circle)
                     }
                     Spacer()
-                    closeButton
-                        .buttonStyle(.glass).buttonBorderShape(.circle)
+                    if let step {
+                        if showsWayOut { FlowLaterButton(action: step.leave).transition(.opacity) }
+                    } else {
+                        closeButton
+                            .buttonStyle(.glass).buttonBorderShape(.circle)
+                    }
                 }
             }
-        }.padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 12)
+        }
+        // In a flow the corners are often empty; the bar keeps its height, so
+        // no step stands higher than another.
+        .frame(minHeight: step == nil ? nil : 44)
+        .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 12)
+        .animation(.smooth(duration: 0.3), value: showsWayOut)
     }
 
-    private var showsBackButton: Bool { stage == .result }
+    /// A flow keeps him until the card is done, unless nobody waits for it any
+    /// more or it cannot be done now.
+    private var showsWayOut: Bool { step.map { $0.isOptional || hadTrouble || isOutOfTries } ?? true }
+
+    /// Nothing made and nothing left to make one with.
+    private var isOutOfTries: Bool { stage == .photo && attemptsLeft == 0 }
+
+    private var title: String {
+        switch stage {
+        case .photo: album.shots.isEmpty ? String(localized: "أنشئ بطاقتك") : String(localized: "صورة جديدة")
+        case .processing: isFirstPortrait ? String(localized: "أنشئ بطاقتك") : String(localized: "صورة جديدة")
+        // In a flow it is not saved until the server has it, so a save that
+        // did not get through leaves the page saying what it said.
+        case .result: album.savedID == nil || step != nil ? String(localized: "بطاقتك جاهزة") : String(localized: "تعديل البطاقة")
+        case .saved: String(localized: "معاينة بطاقتك")
+        }
+    }
+
+    /// Back always means the studio: from the saved card to place it again,
+    /// and from the photo step when he has portraits to go back to.
+    private var showsBackButton: Bool {
+        !album.shots.isEmpty && (stage == .saved || stage == .photo)
+    }
 
     private var backButton: some View {
         Button {
-            chooseAnotherPhoto()
+            move(to: .result)
         } label: { Image(systemName: "chevron.backward").frame(width: 28, height: 28) }
-        .accessibilityLabel(String(localized: "العودة لاختيار صورة أخرى"))
+        .accessibilityLabel(String(localized: "العودة لتعديل البطاقة"))
+        .accessibilityIdentifier("player-card-back")
     }
 
     private var closeButton: some View {
         Button {
-            if sourcePortrait != nil && stage != .saved { confirmsExit = true } else { dismiss() }
+            if stage == .result && album.hasChanges { confirmsExit = true } else { dismiss() }
         } label: { Image(systemName: "xmark").frame(width: 28, height: 28) }
         .accessibilityLabel("إغلاق")
     }
@@ -177,7 +238,7 @@ struct PlayerCardPage: View {
             // Attempts left sit under the button; only the dead end, where
             // the button is gone, keeps a banner here.
             if attemptsLeft == 0 {
-                Text(String(localized: "استخدمت كل محاولاتك. بطاقتك الحالية هي النهائية."))
+                Text(String(localized: "استخدمت كل محاولاتك."))
                     .font(TamrinFont.font(size: 15, weight: .medium))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
@@ -222,7 +283,7 @@ struct PlayerCardPage: View {
         VStack(spacing: 24) {
             PlayerCardAssembly(size: CGSize(width: 220, height: 220 / PlayerCardView.aspectRatio),
                                name: name, position: position, overall: overall, scores: scores,
-                               change: summary?.change,
+                               change: summary?.change, sportHint: cardSport,
                                portrait: revealsPortrait ? portrait.map { Image(uiImage: $0) } : nil,
                                onFinished: { cardFinished = true })
             #if DEBUG
@@ -233,9 +294,10 @@ struct PlayerCardPage: View {
                 let elapsed = context.date.timeIntervalSince(startedAt)
                 VStack(spacing: 12) {
                     Text(elapsed < 45 ? String(localized: "نصمّم صورتك بإضاءة الاستوديو…") : String(localized: "اللمسات الأخيرة…"))
-                    Text("\(max(0, Int(elapsed))) ثانية · عادةً أقل من ١٠ ثواني")
+                    Text("\(max(0, Int(elapsed))) ثانية · عادةً أقل من 10 ثواني")
                         .monospacedDigit().font(TamrinFont.footnote)
-                    Text("تقدر تقفل الصفحة، وبتلقى صورتك هنا لما تفتحها.")
+                    Text(step == nil ? String(localized: "تقدر تقفل الصفحة، وبتلقى صورتك هنا لما تفتحها.")
+                         : String(localized: "تقدر تطلع من التطبيق، وبتلقى صورتك هنا لما ترجع."))
                         .font(TamrinFont.footnote)
                 }.foregroundStyle(.secondary)
             }
@@ -264,40 +326,40 @@ struct PlayerCardPage: View {
     }
 
     private var result: some View {
-        VStack(spacing: 20) {
-            card.frame(width: 260, height: 260 / PlayerCardView.aspectRatio)
-            if summary?.averageOverall == nil {
-                Text("الأرقام مبدئية إلى أن يتوفر تقييم زملائك.")
-                    .font(TamrinFont.footnote).foregroundStyle(.secondary)
-            }
-            if sourcePortrait != nil {
-                DisclosureGroup("تعديل موضع الصورة", isExpanded: $showsFraming) {
-                    VStack(spacing: 12) {
-                        Text(framingMessage).font(TamrinFont.footnote).foregroundStyle(.secondary)
-                        framingSlider(String(localized: "حجم اللاعب"), value: $placement.zoom, range: 0.5...2)
-                        framingSlider(String(localized: "يمين ويسار"), value: $placement.horizontal, range: -0.4...0.4)
-                        framingSlider(String(localized: "أعلى وأسفل"), value: $placement.vertical, range: -0.4...0.4)
-                        Button("إعادة ضبط الموضع") {
-                            if let initialPlacement { placement = initialPlacement }
-                        }.font(TamrinFont.footnote)
-                    }.padding(.top, 12)
-                }
-                .font(TamrinFont.body)
-                .tint(.white)
-                .onChange(of: placement) { _, _ in updateFraming() }
-            }
+        PlayerCardStudio(album: album, attemptsLeft: attemptsLeft ?? 0,
+                         message: errorMessage,
+                         makeAnother: { move(to: .photo) }) {
+            studioCard
         }
+        // The page's own padding is 8 above and below.
+        .containerRelativeFrame(.vertical) { height, _ in max(height - 16, 430) }
+    }
+
+    /// The card with the portrait still free on it: moved by its frame and
+    /// not drawn again for every click, so it glides from one to the next.
+    private var studioCard: some View {
+        PlayerCardView(name: name, position: position, overall: overall, scores: scores,
+                       portrait: album.image.map { Image(uiImage: $0) }, change: summary?.change,
+                       portraitRect: album.selected?.placement.adjustedRect, sportHint: cardSport,
+                       portraitLayer: { [id = album.selectedID] in AnyView($0.id(id).transition(.opacity)) })
+            .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: album.framing)
+            // Its blurred layers reach past the card and would cover the field.
+            .contentShape(.accessibility, .rect(cornerRadius: PlayerCardView.cornerRadius))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(String(localized: "بطاقتك"))
     }
 
     private var bottomAction: some View {
         TamrinActionButton(
-            title: stage == .photo ? String(localized: "اختر صورة") : stage == .result ? (isPublishing ? String(localized: "نحفظ…") : String(localized: "حفظ")) : String(localized: "تم"),
+            title: isOutOfTries ? String(localized: "متابعة") : stage == .photo ? String(localized: "اختر صورة") : stage == .result ? (isPublishing ? String(localized: "نحفظ…") : String(localized: "حفظ")) : String(localized: "تم"),
             isLoading: isPublishing,
             tint: .white,
             labelColor: .black
         ) {
             switch stage {
-            case .photo: requestPhoto()
+            case .photo:
+                // Only a flow shows the button here with no tries left.
+                if isOutOfTries, let step { Task { await step.finished() } } else { requestPhoto() }
             case .result: finish()
             case .saved: dismiss()
             case .processing: break
@@ -309,13 +371,56 @@ struct PlayerCardPage: View {
         showsPhotoPicker = true
     }
 
-    /// Picks up a card job that is still running, or finished but unsaved,
-    /// so a closed app or a dropped connection never wastes a try.
+    /// The portraits on this phone, read before the page is first seen, so a
+    /// saved card opens on itself and not on the photo tips.
+    private func openAlbum() {
+        guard let id = feed.currentUserID, album.shots.isEmpty, stage == .photo else { return }
+        _ = service // The demo server clears its portraits as it starts.
+        album.open(for: id)
+        if !album.shots.isEmpty { stage = .result }
+    }
+
+    /// Picks up a card job that is still running, or finished but never seen,
+    /// so a closed app or a dropped connection never wastes a try. Then brings
+    /// in whatever else he has that this phone does not.
     private func resumeUnsavedPortrait() async {
         guard let id = feed.currentUserID else { return }
-        await PlayerPortraitService.shared.expireStaleJobs()
-        attemptsLeft = try? await PlayerPortraitService.shared.attemptsLeft()
-        guard let pending = try? await PlayerPortraitService.shared.latestUnsavedJob(userId: id) else { return }
+        await adoptSavedCard(id)
+        await service.expireStaleJobs()
+        attemptsLeft = try? await service.attemptsLeft()
+        if let pending = try? await service.latestUnsavedJob(userId: id), !album.contains(pending.id) {
+            await pickUp(pending)
+        }
+        await restorePortraits(id)
+    }
+
+    /// A card saved before the portraits were kept: the finished card is all
+    /// that is left of it, and it can still be moved.
+    private func adoptSavedCard(_ id: UUID) async {
+        guard album.shots.isEmpty, let card = PlayerCardLibrary.shared.portrait(for: id),
+              let draft = await PlayerCardShotDraft.canvas(card), stage == .photo else { return }
+        try? album.add(draft, id: UUID(), madeAt: .distantPast, select: true, wearing: true)
+        if !album.shots.isEmpty, !showsPhotoPicker { move(to: .result) }
+    }
+
+    /// The portraits the server still holds and this phone never had: made on
+    /// another phone, or before the app was reinstalled.
+    private func restorePortraits(_ id: UUID) async {
+        let hadNone = album.shots.isEmpty
+        for job in (try? await service.keptResults(userId: id)) ?? [] where !album.contains(job.id) {
+            guard let data = try? await service.result(job),
+                  let draft = await PlayerCardShotDraft.generated(data), !Task.isCancelled else { continue }
+            try? album.add(draft, id: job.id, madeAt: job.finishedAt ?? .now, select: hadNone)
+        }
+        if album.shots.isEmpty, let data = try? await service.publishedCard(userId: id),
+           let card = UIImage(data: data), let draft = await PlayerCardShotDraft.canvas(card) {
+            try? album.add(draft, id: UUID(), madeAt: .distantPast, select: true, wearing: true)
+        }
+        // Not if he has already gone on to choose a photo.
+        if hadNone, !album.shots.isEmpty, stage == .photo, !showsPhotoPicker { move(to: .result) }
+    }
+
+    private func pickUp(_ pending: PlayerPortraitJob) async {
         do {
             switch pending.status {
             case .running:
@@ -329,7 +434,7 @@ struct PlayerCardPage: View {
             }
         } catch is CancellationError { }
         catch {
-            move(to: .photo)
+            moveBack()
             errorMessage = String(localized: "تعذّر تحميل صورتك. تأكد من الاتصال وحاول مرة ثانية.")
         }
     }
@@ -342,16 +447,16 @@ struct PlayerCardPage: View {
         let deadline = Date.now.addingTimeInterval(5 * 60 + 10)
         while true {
             if Date.now > deadline {
-                await PlayerPortraitService.shared.expireStaleJobs()
-                attemptsLeft = try? await PlayerPortraitService.shared.attemptsLeft()
-                move(to: .photo)
+                await service.expireStaleJobs()
+                attemptsLeft = try? await service.attemptsLeft()
+                moveBack()
                 errorMessage = String(localized: "ما قدرنا نجهّز صورتك، والمحاولة ما انحسبت. جرّب مرة ثانية.")
                 photoItem = nil
                 return
             }
             let current: PlayerPortraitJob
             do {
-                current = try await PlayerPortraitService.shared.job(jobID)
+                current = try await service.job(jobID)
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
@@ -365,8 +470,8 @@ struct PlayerCardPage: View {
                 try await show(current)
                 return
             case .failed:
-                attemptsLeft = try? await PlayerPortraitService.shared.attemptsLeft()
-                move(to: .photo)
+                attemptsLeft = try? await service.attemptsLeft()
+                moveBack()
                 errorMessage = String(localized: "ما قدرنا نجهّز صورتك، والمحاولة ما انحسبت. جرّب مرة ثانية.")
                 photoItem = nil
                 return
@@ -375,43 +480,35 @@ struct PlayerCardPage: View {
     }
 
     /// Downloads the generated portrait, lifts the player off its studio
-    /// background, and opens the framing step.
+    /// background, and opens the studio on it.
     private func show(_ finished: PlayerPortraitJob) async throws {
-        let data = try await PlayerPortraitService.shared.result(finished)
-        guard let generated = UIImage(data: data) else { throw CocoaError(.fileReadCorruptFile) }
-        let cut = await Task.detached(priority: .userInitiated) {
-            (try? PlayerPortraitCutout.cutout(generated)) ?? generated
-        }.value
+        let data = try await service.result(finished)
+        guard let draft = await PlayerCardShotDraft.generated(data) else { throw CocoaError(.fileReadCorruptFile) }
         try Task.checkCancellation()
-        job = finished
-        try await present(cut)
+        try album.add(draft, id: finished.id, madeAt: finished.finishedAt ?? .now, select: true)
+        try await present()
     }
 
-    /// Takes the cutout in and moves on to its framing. The card first
+    /// Moves on to the portrait that just joined the album. The card first
     /// finishes writing itself and its points close into the new portrait; a
     /// portrait picked up as the page opens has no card on screen to wait for.
-    private func present(_ cut: UIImage) async throws {
-        accept(cut)
+    private func present() async throws {
+        portrait = album.render(width: 480)
         if !reduceMotion, stage == .processing {
             cardFinished = false
             revealsPortrait = true
             while !cardFinished { try await Task.sleep(for: .milliseconds(100)) }
         }
         revealsPortrait = false
+        photoItem = nil // The same photo can be picked again for another try.
         move(to: .result)
         Haptics.success()
     }
 
-    private func chooseAnotherPhoto() {
-        photoItem = nil // Cancels image loading / processing and allows picking the same photo again.
-        isImporting = false
-        showsFraming = false
-        move(to: .photo)
-    }
-
     private var card: some View {
         PlayerCardView(name: name, position: position, overall: overall, scores: scores,
-                       portrait: portrait.map { Image(uiImage: $0) }, change: summary?.change)
+                       portrait: portrait.map { Image(uiImage: $0) }, change: summary?.change,
+                       sportHint: cardSport)
     }
     private func photoInstruction(_ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -422,60 +519,61 @@ struct PlayerCardPage: View {
         .font(TamrinFont.font(size: 14, weight: .medium, brandAlternates: false))
     }
 
-    private func accept(_ image: UIImage) {
-        sourcePortrait = image
-        let detected = try? PlayerPortraitLayout.detect(in: image)
-        placement = detected ?? PlayerPortraitLayout.centered(image)
-        initialPlacement = placement
-        framingMessage = detected != nil
-            ? String(localized: "تم توحيد حجم الوجه وموضعه تلقائيًا. راجع الشعر والكتفين قبل المتابعة.")
-            : String(localized: "لم نحدّد وجهًا واحدًا بوضوح. اضبط الحجم والموضع قبل المتابعة.")
-        updateFraming()
-        errorMessage = nil
-    }
-    private func framingSlider(_ title: String, value: Binding<CGFloat>, range: ClosedRange<CGFloat>) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(TamrinFont.footnote)
-            Slider(value: value, in: range).accessibilityLabel(title)
-                .environment(\.layoutDirection, .leftToRight)
-        }
-    }
-
-    private func updateFraming() {
-        guard let sourcePortrait else { return }
-        portrait = PlayerPortraitLayout.render(sourcePortrait, placement: placement, width: 480)
-    }
-
     private func move(to value: Stage) {
         errorMessage = nil
+        if value == .processing { isFirstPortrait = album.shots.isEmpty }
         withAnimation(reduceMotion ? nil : .smooth(duration: 0.4)) { stage = value }
     }
+    /// Where a try that came to nothing leaves him: with the portraits he has,
+    /// or at the first step if he has none.
+    private func moveBack() { move(to: album.shots.isEmpty ? .photo : .result) }
+
     private func finish() {
-        guard let id = feed.currentUserID, let sourcePortrait else {
+        guard let id = feed.currentUserID, let finalPortrait = album.render() else {
             errorMessage = String(localized: "تعذّر تحديد الحساب لحفظ البطاقة. حاول مرة أخرى."); return
         }
         do {
-            let finalPortrait = PlayerPortraitLayout.render(sourcePortrait, placement: placement)
             try PlayerCardLibrary.shared.save(finalPortrait, for: id)
+            try album.commit()
             portrait = finalPortrait
+            feed.cardWasSaved()
+            if let step { handOver(to: step, userId: id); return }
             Haptics.success()
             move(to: .saved)
-            publish(sourcePortrait, placement: placement, userId: id)
+            publish(userId: id)
         } catch { errorMessage = String(localized: "تعذّر حفظ البطاقة على الجهاز. حاول مرة ثانية.") }
+    }
+
+    /// In a flow somebody is waiting for this card, so the next step waits
+    /// until the server has it. The saved card is safe on the phone meanwhile,
+    /// and pressing save again sends it again.
+    private func handOver(to step: FlowStep, userId: UUID) {
+        guard let png = album.render(width: 800)?.pngData() else { return }
+        isPublishing = true
+        errorMessage = nil
+        let service = service
+        Task {
+            defer { isPublishing = false }
+            do {
+                _ = try await within(seconds: 40) { try await service.publishCard(png: png, userId: userId) }
+                Haptics.success()
+                await step.finished()
+            } catch {
+                Haptics.error()
+                errorMessage = String(localized: "تعذّر حفظ بطاقتك. تأكد من الاتصال وحاول مرة ثانية.")
+            }
+        }
     }
 
     /// Shares the saved card with teammates. 800 pt wide is sharp on any card
     /// they see and a fraction of the full canvas's download.
-    private func publish(_ source: UIImage, placement: PlayerPortraitLayout.Placement, userId: UUID) {
-        let finished = job
+    private func publish(userId: UUID) {
+        guard let png = album.render(width: 800)?.pngData() else { return }
         isPublishing = true
         Task {
             defer { isPublishing = false }
-            guard let png = PlayerPortraitLayout.render(source, placement: placement, width: 800).pngData() else { return }
             do {
-                try await PlayerPortraitService.shared.publishCard(png: png, userId: userId)
-                if let finished { await PlayerPortraitService.shared.discardResult(finished) }
-                job = nil
+                try await service.publishCard(png: png, userId: userId)
             } catch {
                 errorMessage = String(localized: "حُفظت البطاقة على جهازك، وبنشاركها مع فريقك لما تحفظها مرة ثانية والاتصال متوفر.")
             }
@@ -484,7 +582,8 @@ struct PlayerCardPage: View {
     private func export(_ destination: PlayerCardShareDestination) {
         guard let portrait else { return }
         let view = PlayerCardExportView(name: name, position: position, overall: overall, scores: scores,
-                                        portrait: portrait, destination: destination, change: summary?.change)
+                                        portrait: portrait, destination: destination, change: summary?.change,
+                                        sportHint: cardSport)
         if let image = view.image() { share = PlayerCardSharePayload(image: image) }
         else { errorMessage = String(localized: "تعذّر تجهيز المشاركة. حاول مرة أخرى.") }
     }
@@ -504,9 +603,14 @@ struct PlayerCardPage: View {
     /// in and the page move on, the way a generated one does.
     private func debugReveal() async {
         let delay = UserDefaults.standard.double(forKey: "playerCardRevealAfter")
-        guard delay > 0, let cutout = UIImage(named: "MatchAwardDemoAhmed") else { return }
+        guard delay > 0, let data = UIImage(named: "MatchAwardDemoAhmed")?.pngData() else { return }
         try? await Task.sleep(for: .seconds(delay))
-        try? await present(cutout)
+        guard let draft = await PlayerCardShotDraft.generated(data) else { return }
+        let demo = UUID(uuidString: "DE300000-0000-4000-8000-000000000099")!
+        PlayerCardAlbum.erase(for: demo)
+        album.open(for: demo)
+        try? album.add(draft, id: demo, madeAt: .now, select: true)
+        try? await present()
     }
 
     /// Deterministic Canvas states; these do not contact Supabase or a generation service.

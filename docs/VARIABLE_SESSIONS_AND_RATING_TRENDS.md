@@ -62,13 +62,11 @@ Entry selects the nearest current registration (including a held, unpaid seat), 
 
 `ExerciseScheduleView` presents the existing `EventDetailView` content in horizontally snapping cards. Tapping the artwork/content or scrolling the detail expands the card. Back returns an expanded multi-date workspace to its cards; a second back closes the workspace. Each detail keeps separate registration, payment and roster state. Creating a date uses the captured workspace ID and selects the returned event after the composer dismisses.
 
-The browser respects Reduce Motion and exposes an adjustable date selector to VoiceOver. Artwork is assigned from the sport's photos plus the three bundled backgrounds, using each before repeating. Assignments remain stable during the current store session when dates are added. A workspace with more simultaneous dates than bundled backgrounds eventually reuses images; the sport library can be extended without changing the browser.
+The browser respects Reduce Motion and exposes an adjustable date selector to VoiceOver. Every date draws a random picture from its own sport's folder and keeps it across launches, in the archive too; the next date of the same weekly exercise draws another one. No picture repeats among the dates on Home while the folder has one to spare, and a sport never borrows another sport's pictures unless its folder is empty. The rule is `Sirr/features/home/SessionArt.swift`; the sport library can be extended without changing the browser.
 
 Validation for this revision: Debug and Release iOS simulator builds pass, as does `git diff --check`. The real HomeStore demo runner passes 34 scenarios, including one Home representative per workspace, all dates retained, registered/unpaid/open/locked/full/declined/unavailable selection, cancellation, overdue access, photo stability, adding dates without duplicating Home, expiry and existing membership/rating checks.
 
 Simulator inspection verified the four-date carousel, date-by-date changes in artwork/time/venue/roster, expansion and return through accessibility actions, the owner composer opening with the correct workspace, the prominent white empty-state button, and the member empty state without creation controls. The CUA pointer/drag interface returned `noWindowsAvailable`; native touch swipes and a complete composer submission were not visually exercised. Date creation and per-date roster preservation were verified by the store integration checks.
-
-Three additional padel backgrounds are bundled under `SportArt/padel/`. Their generation prompts and exact file names are documented in [SCHEDULE_ARTWORK.md](SCHEDULE_ARTWORK.md). No remote database migration or deployment is required for this presentation change.
 
 ### Motion and page edges follow-up — 2026-09-21
 

@@ -2,9 +2,10 @@
 //  JoinRequestViews.swift
 //  Sirr
 //
-//  The admin's side of joining by approval: the red dot on the exercise's
-//  details button, the «طلبات الانضمام» section the dot leads to, and the one
-//  modifier that keeps the list fresh while an exercise page is open.
+//  The admin's side of joining by approval, from the outside in: the tag on
+//  the exercise's card on Home, the banner at the top of its page and the red
+//  dot on its details button, the «طلبات الانضمام» section all three lead to,
+//  and the one modifier that keeps the list fresh while the page is open.
 //
 
 import SwiftUI
@@ -15,27 +16,29 @@ import Combine
 /// Something behind this control is waiting for an answer. A dot and not a
 /// number: the count is one tap away, beside the section's title.
 struct AttentionDot: View {
+    var size: CGFloat = 10
+
     var body: some View {
         Circle()
             .fill(.red)
-            .frame(width: 10, height: 10)
-            // A hairline of the dark page, so the dot stays a dot on glass and
-            // on a bright photograph alike.
-            .overlay { Circle().strokeBorder(.black.opacity(0.35), lineWidth: 1) }
+            .frame(width: size, height: size)
             .accessibilityHidden(true)
     }
 }
 
 private struct AttentionDotModifier: ViewModifier {
     let isOn: Bool
+    let onGlass: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content
             .overlay(alignment: .topTrailing) {
                 if isOn {
-                    AttentionDot()
-                        .offset(x: 6, y: -5)
+                    // The corner of a round button's frame is where its rim
+                    // passes the diagonal: a 14 pt dot sits right on it.
+                    AttentionDot(size: onGlass ? 14 : 10)
+                        .offset(x: onGlass ? 0 : 6, y: onGlass ? 0 : -5)
                         // A scale of 1 is no scale: Reduce Motion gets the fade alone.
                         .transition(.opacity.combined(with: .scale(scale: reduceMotion ? 1 : 0.4)))
                 }
@@ -46,11 +49,66 @@ private struct AttentionDotModifier: ViewModifier {
 
 extension View {
     /// Puts the dot on the icon's corner. Apply it to the glyph, before the
-    /// frame that makes the tap target: the dot belongs to the icon, and has
-    /// to travel with the button's label when the system moves that button
-    /// into a toolbar.
+    /// frame that makes the tap target. For a button the system draws in its
+    /// own bar, where nothing can be laid over the button itself.
     func attentionDot(_ isOn: Bool) -> some View {
-        modifier(AttentionDotModifier(isOn: isOn))
+        modifier(AttentionDotModifier(isOn: isOn, onGlass: false))
+    }
+
+    /// Puts the dot on the rim of a round glass button. Apply it after the
+    /// button style: anything inside the label is tinted by the glass, which
+    /// washed the red out to a pale pink nobody noticed.
+    func attentionDotOnGlass(_ isOn: Bool) -> some View {
+        modifier(AttentionDotModifier(isOn: isOn, onGlass: true))
+    }
+}
+
+// MARK: - From the outside
+
+/// On the exercise's card on Home, in the same capsule as «مشرف» beside it:
+/// there is something to answer in here.
+struct JoinRequestsTag: View {
+    let count: Int
+    var artName: String?
+
+    var body: some View {
+        EventPosterTag(symbol: "person.fill.badge.plus", title: count.counted(.joinRequest), artName: artName)
+            // The poster is one button and says this in its own value.
+            .accessibilityHidden(true)
+    }
+}
+
+/// At the top of the exercise page, under its title: people are waiting, and
+/// this is the way to them. One of the page's own rows; being first and
+/// carrying the dot is all it needs to be noticed.
+struct JoinRequestsBanner: View {
+    let feed: HomeStore
+    let teamID: UUID?
+    let action: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var count: Int { teamID.map(feed.pendingJoinRequestCount(for:)) ?? 0 }
+
+    var body: some View {
+        // The group stays when the banner goes, so its leaving is animated.
+        Group {
+            if count > 0 {
+                Button {
+                    Haptics.impact(.light)
+                    action()
+                } label: {
+                    EventActionRow(symbol: "person.fill.badge.plus",
+                                   title: String(localized: "عندك \(count.counted(.joinRequest))"),
+                                   needsAttention: true)
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+                .accessibilityHint("يفتح طلبات الانضمام")
+                .transition(.opacity.combined(with: .scale(scale: reduceMotion ? 1 : 0.96)))
+            }
+        }
+        .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: count)
     }
 }
 

@@ -1,11 +1,6 @@
 import SwiftUI
 import Combine
 
-struct ScheduleArtworkDeck {
-    let sport: String
-    var assignments: [UUID: String] = [:]
-}
-
 extension HomeStore {
     /// Dates belong to a workspace. An overdue contribution remains reachable
     /// inside that workspace even after its date moves into history.
@@ -42,8 +37,8 @@ extension HomeStore {
             }
     }
 
-    /// Existing dates keep their photo when a new, earlier date is added.
-    /// Use each bundled background before cycling through the library again.
+    /// The picture a date wears wherever it shows: Home, its page, the lineup
+    /// and the archive. The rule itself is in `SessionArt`.
     func scheduleArt(for occurrence: FeedOccurrence) -> String {
         #if DEBUG
         if let pinned = HomeDebugMemberFixture.pinnedArt[occurrence.id] { return pinned }
@@ -51,24 +46,23 @@ extension HomeStore {
         guard let team = team(for: occurrence) else {
             return "ExerciseArt\((occurrence.artIndex % 3) + 1)"
         }
-        var deck = scheduleArtworkDecks[team.id] ?? ScheduleArtworkDeck(sport: team.sport)
-        if deck.sport != team.sport { deck = ScheduleArtworkDeck(sport: team.sport) }
-        if let assigned = deck.assignments[occurrence.id] { return assigned }
-        let dates = scheduleOccurrences(for: team.id)
-        guard dates.contains(where: { $0.id == occurrence.id }) else {
-            return SportArtLibrary.photo(for: occurrence.id, sportKey: team.sport)
-                ?? "ExerciseArt\((occurrence.artIndex % 3) + 1)"
+        let pictures = SportArtLibrary.pictures(forSport: team.sport)
+        if let worn = sessionArt.picture(for: occurrence.id, among: pictures) { return worn }
+        if !occurrence.isPast() || occurrence.requiresPaymentAction {
+            sessionArt.deal(artSeats(forSport: team.sport), from: pictures)
         }
-        let photos = SportArtLibrary.photos(forSport: team.sport)
-            + ["ExerciseArt1", "ExerciseArt2", "ExerciseArt3"]
-        var used = Set(dates.compactMap { deck.assignments[$0.id] })
-        for (index, date) in dates.enumerated() where deck.assignments[date.id] == nil {
-            let photo = photos.first { !used.contains($0) } ?? photos[index % photos.count]
-            deck.assignments[date.id] = photo
-            used.insert(photo)
+        return sessionArt.picture(for: occurrence.id, among: pictures)
+            ?? SportArtLibrary.photo(for: occurrence.id, sportKey: team.sport)
+            ?? "ExerciseArt1"
+    }
+
+    /// Every date of one sport that Home shows, whichever group runs it.
+    private func artSeats(forSport sport: String) -> [SessionArt.Seat] {
+        allOccurrences.compactMap { date in
+            guard !date.isPast() || date.requiresPaymentAction,
+                  let team = team(for: date), team.sport == sport else { return nil }
+            return .init(id: date.id, exercise: date.templateId ?? team.id, start: date.startAt)
         }
-        scheduleArtworkDecks[team.id] = deck
-        return deck.assignments[occurrence.id] ?? photos[0]
     }
 }
 

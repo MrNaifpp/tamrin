@@ -240,8 +240,7 @@ struct PastEventsArchiveView: View {
         // though the grid itself was correctly ordered right-to-left.
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(month.title)
-                    .font(TamrinFont.font(size: 27, weight: .bold))
+                Text(month.heading)
                     .foregroundStyle(.white)
 
                 Text(month.countText)
@@ -331,7 +330,9 @@ private extension PastEventsArchiveView {
 
     struct ArchiveMonth: Identifiable {
         let id: PastEventsArchiveMonth.ID
-        let title: String
+        /// The month, and the year after it when it is not this one: lighter
+        /// and fainter, because the month is what is being looked for.
+        let heading: AttributedString
         let countText: String
         let items: [ArchiveItem]
 
@@ -415,14 +416,23 @@ private extension PastEventsArchiveView {
                 calendar: calendar,
                 formatter: monthFormatter
             )
-            let title = id.year == currentYear ? monthName : "\(monthName) \(id.year)"
             return ArchiveMonth(
                 id: id,
-                title: title,
+                heading: heading(monthName, year: id.year == currentYear ? nil : id.year),
                 countText: arabicExerciseCount(items.count),
                 items: items
             )
         }
+    }
+
+    static func heading(_ month: String, year: Int?) -> AttributedString {
+        var name = AttributedString(month)
+        name.font = TamrinFont.font(size: 27, weight: .bold)
+        guard let year else { return name }
+        var after = AttributedString(" \(year)")
+        after.font = TamrinFont.font(size: 27, weight: .regular)
+        after.foregroundColor = .white.opacity(0.5)
+        return name + after
     }
 
     static func localizedMonthName(
@@ -441,15 +451,17 @@ private extension PastEventsArchiveView {
     }
 
     static func arabicExerciseCount(_ count: Int) -> String {
+        // The app's own digits, as in the year above it. Without the locale
+        // the phone chose, and an Arabic one wrote «٣» under «2026».
         switch count {
         case 1:
             return String(localized: "تمرين واحد")
         case 2:
             return String(localized: "تمرينان")
         case 3...10:
-            return String(localized: "\(count) تمارين")
+            return String(localized: "\(count) تمارين", locale: .tamrin)
         default:
-            return String(localized: "\(count) تمرينًا")
+            return String(localized: "\(count) تمرينًا", locale: .tamrin)
         }
     }
 }

@@ -296,6 +296,8 @@ enum PaymentReminderResult {
     case noAccount
     /// The organizer's own seat.
     case isSelf
+    /// Nothing left to ask for: paid, or said so and waits for the organizer.
+    case alreadyPaid
     /// The seat is gone, or the occurrence was skipped.
     case notFound
     case cancelled
@@ -305,7 +307,7 @@ enum PaymentReminderResult {
 enum MemberReminderKind: String {
     /// Members who have not taken a seat yet.
     case register
-    /// Everyone already on the list.
+    /// Players on the list who still owe their share, and nobody who paid it.
     case payment
 }
 
@@ -313,7 +315,7 @@ enum MemberReminderKind: String {
 enum MemberReminderResult {
     case sent(recipients: Int, nextAllowedAt: Date)
     case tooSoon(nextAllowedAt: Date)
-    /// Everyone is already registered, or nobody is on the list yet.
+    /// Everyone is already registered, or nobody owes a share.
     case noRecipients
     case notPublished
     case cancelled
@@ -1066,6 +1068,7 @@ final class EventService {
         case "too_soon": return .tooSoon(nextAllowedAt: nextAllowed)
         case "no_account": return .noAccount
         case "is_self": return .isSelf
+        case "already_paid": return .alreadyPaid
         case "not_found": return .notFound
         case "cancelled": return .cancelled
         default:

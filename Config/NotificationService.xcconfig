@@ -1,0 +1,7 @@
+// The extension that puts a person's picture on the pushes about him
+// (TamrinNotificationService). One file for the three configurations: what
+// differs between them comes from the project's own, Debug, Release or Staging.
+//
+// An extension's id has to begin with its app's, so it is the app's with one
+// word after it. Nothing to add to anybody's Local.xcconfig.
+PRODUCT_BUNDLE_IDENTIFIER = $(inherited).notifications

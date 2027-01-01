@@ -106,21 +106,22 @@ enum SportArtLibrary {
         return names
     }
 
-    /// The photo this exercise wears. Fixed for any one exercise, and the same
-    /// on every device, because both halves of the choice now come from the
-    /// server: the sport is the group's, and the index is a stable hash of the
-    /// exercise's own id.
-    ///
-    /// Nil when the sport has no photos yet, which is the caller's cue to fall
-    /// back to the artwork the app ships with.
+    /// What a sport's dates draw from: its own photos, or the three the app
+    /// ships with while its folder is empty. Never another sport's folder.
+    static func pictures(forSport key: String) -> [String] {
+        let own = photos(forSport: key)
+        return own.isEmpty ? ["ExerciseArt1", "ExerciseArt2", "ExerciseArt3"] : own
+    }
+
+    /// The first picture an id draws, the same on every device: what a group
+    /// wears before it has a date, and a finished date this phone never saw
+    /// coming. A date on Home goes through `HomeStore.scheduleArt(for:)`.
     static func photo(for eventID: UUID, sportKey: String?) -> String? {
         #if DEBUG
         if let pinned = HomeDebugMemberFixture.pinnedArt[eventID] { return pinned }
         #endif
         guard let sportKey else { return nil }
-        let all = photos(forSport: sportKey)
-        guard !all.isEmpty else { return nil }
-        return all[stableIndex(for: eventID, count: all.count)]
+        return SessionArt.order(of: pictures(forSport: sportKey), for: eventID).first
     }
 
     /// A decoded, display-sized image for a bundle-relative sport photo.
@@ -274,15 +275,6 @@ enum SportArtLibrary {
             ] as CFDictionary)
         }
         return UIImage(named: name)?.cgImage
-    }
-
-    /// Swift's `hashValue` is seeded per process, so it would hand the same
-    /// exercise a different photo on every launch. This walks the uuid's own
-    /// bytes instead.
-    private static func stableIndex(for id: UUID, count: Int) -> Int {
-        let bytes = withUnsafeBytes(of: id.uuid) { Array($0) }
-        let mixed = bytes.reduce(0) { ($0 &* 31 &+ Int($1)) & 0x00FF_FFFF }
-        return mixed % count
     }
 }
 

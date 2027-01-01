@@ -32,16 +32,24 @@ extension HomeStore {
     /// that, the count that arrives with the group on launch and on every
     /// return to the foreground does, so the dot needs no request of its own.
     func hasPendingJoinRequests(for teamID: UUID) -> Bool {
-        guard isOwner(ofTeamID: teamID) else { return false }
-        return !(joinRequestsByTeam[teamID] ?? []).isEmpty
-            || (pendingJoinCountByTeam[teamID] ?? 0) > 0
+        pendingJoinRequestCount(for: teamID) > 0
+    }
+
+    /// How many are waiting, for the places that say it in words: the card on
+    /// Home and the banner on the exercise page. 0 for anyone but the admin.
+    func pendingJoinRequestCount(for teamID: UUID) -> Int {
+        guard isOwner(ofTeamID: teamID) else { return 0 }
+        return max(joinRequestsByTeam[teamID]?.count ?? 0, pendingJoinCountByTeam[teamID] ?? 0)
     }
 
     /// The same question from an exercise page, which knows its exercise and
     /// not its group.
     func hasPendingJoinRequests(behind occurrence: FeedOccurrence) -> Bool {
-        guard let teamID = teamID(for: occurrence) else { return false }
-        return hasPendingJoinRequests(for: teamID)
+        pendingJoinRequestCount(behind: occurrence) > 0
+    }
+
+    func pendingJoinRequestCount(behind occurrence: FeedOccurrence) -> Int {
+        teamID(for: occurrence).map(pendingJoinRequestCount(for:)) ?? 0
     }
 
     // MARK: Loading
@@ -90,6 +98,14 @@ extension HomeStore {
     func reloadJoinRequestsIfExpected(_ teamID: UUID) async {
         guard joinPolicy(for: teamID) == .approval || hasPendingJoinRequests(for: teamID) else { return }
         await reloadJoinRequests(teamID)
+    }
+
+    /// Home is open when somebody asks: its cards say so then, not on the
+    /// next launch.
+    func reloadExpectedJoinRequests() async {
+        for team in teams where isOwner(ofTeamID: team.id) {
+            await reloadJoinRequestsIfExpected(team.id)
+        }
     }
 
     // MARK: The admin's answer

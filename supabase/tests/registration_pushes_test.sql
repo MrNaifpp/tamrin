@@ -1,4 +1,5 @@
--- Registration pushes to the organizer, fill milestones to the group.
+-- Registration pushes to the organizer, fill milestones to the group: 25, 50
+-- and 75 to whoever has no seat yet (20261231140000).
 -- Local stack only:
 --   psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
 --     -v ON_ERROR_STOP=1 -f supabase/tests/registration_pushes_test.sql
@@ -109,7 +110,8 @@ begin
   end if;
 
   -- 2. B registers with 2 guests -> 5/16 = 31%, crossing 25%.
-  --    The owner gets ONE combined push, the group gets the milestone.
+  --    The owner gets ONE combined push, and the milestone goes to C, the
+  --    only one without a seat. A registered already.
   perform pg_temp.set_auth(B);
   v_result := public.register_event_seat(
     p_event_id => v_e1,
@@ -134,9 +136,11 @@ begin
   if pg_temp.pushes(v_e1, O, 'event_fill_25') <> 0 then
     raise exception 'FAIL: the owner got the milestone twice';
   end if;
-  if pg_temp.pushes(v_e1, A, 'event_fill_25') <> 1
-     or pg_temp.pushes(v_e1, C, 'event_fill_25') <> 1 then
-    raise exception 'FAIL: the group was not told about 25%%';
+  if pg_temp.pushes(v_e1, C, 'event_fill_25') <> 1 then
+    raise exception 'FAIL: a member with no seat was not told about 25%%';
+  end if;
+  if pg_temp.pushes(v_e1, A, 'event_fill_25') <> 0 then
+    raise exception 'FAIL: a registered member was told about 25%%';
   end if;
   if pg_temp.pushes(v_e1, B, 'event_fill_25') <> 0 then
     raise exception 'FAIL: the player who crossed 25%% was told about it';

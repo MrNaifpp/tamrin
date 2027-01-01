@@ -11,7 +11,6 @@ function deps(over: Partial<Deps> = {}) {
     finished: [] as [string, string | null, string | null][],
     prompts: [] as string[],
     uploads: [] as Upload[],
-    removed: [] as [string, string][],
   };
   const d: Deps = {
     sharedSecret: "secret-1",
@@ -33,7 +32,6 @@ function deps(over: Partial<Deps> = {}) {
       log.uploads.push({ bucket, path, contentType: opts.contentType, cacheControl: opts.cacheControl });
     },
     publicUrl: (bucket, path) => `https://store/${bucket}/${path}`,
-    removeOldResults: async (uid, keep) => { log.removed.push([uid, keep]); },
     background: (p) => { pending.push(p); },
     ...over,
   };
@@ -106,7 +104,6 @@ Deno.test("started job runs OpenAI with CARD_PROMPT and stores the result privat
     bucket: "player-portraits-private", path: "user-1/job-1.png", contentType: "image/png",
     cacheControl: undefined,
   }]);
-  assertEquals(log.removed, [["user-1", "job-1"]]);
   assertEquals(log.finished, [["job-1", "user-1/job-1.png", null]]);
 });
 
@@ -118,15 +115,6 @@ Deno.test("OpenAI failure finishes the card job with an error", async () => {
   await settle();
   assertEquals(log.uploads, []);
   assertEquals(log.finished, [["job-1", null, "safety system"]]);
-});
-
-Deno.test("a failed cleanup does not fail a finished card", async () => {
-  const { d, log, settle } = deps({
-    removeOldResults: async () => { throw new Error("storage down"); },
-  });
-  await makeHandler(d)(photo());
-  await settle();
-  assertEquals(log.finished, [["job-1", "user-1/job-1.png", null]]);
 });
 
 Deno.test("award needs the shared secret", async () => {

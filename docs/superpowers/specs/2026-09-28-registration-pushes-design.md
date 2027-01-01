@@ -24,9 +24,9 @@ Everything is server-side. The App Store build gets it without a release.
 | Registration push audience | The event's owner (`events.creator_id`) |
 | Registration push wording | Names the player: «فهد سجّل في تمرين الخميس» |
 | Guests | **One push per tap**: self, self + guests, or guests only is a single push |
-| Milestone audience | **Everyone in the group** (`workspace_members`), registered or not |
+| Milestone audience | **Everyone in the group** (`workspace_members`), registered or not. *Changed on 2026-12-31 by `20261231140000_pushes_reach_who_they_concern.sql`: 25, 50 and 75 % go only to members with no seat and no request waiting for an answer. 100 % still goes to everyone, and whoever has a seat reads «مكانك محفوظ في … . نشوفك في الملعب» (`push_outbox.details = {"seated": true}`).* |
 | Tap that crosses a milestone | Organizer gets **one combined push**: «فهد سجّل في … . نص المقاعد انحجزت 🔥» |
-| Whoever crossed the milestone | Does not get the milestone push; they just did it |
+| Whoever crossed the milestone | Does not get the milestone push; they just did it. *Since 2026-12-31, except at 100 %, when he has a seat of his own: every registered member hears that it is full.* |
 | Organizer's own actions | No push to the organizer (as today); the group still gets the milestone |
 | Waitlist joins | **No push.** A waitlist row takes no seat. *Reversed on 2026-12-16 by `20261216110000_reserve_and_reopened_seat_pushes.sql`: the organizer now gets `member_waitlisted`, a kind of its own, still neither a registration push nor a milestone.* |
 | Seats carried by the weekly roll-over | No registration push, no group milestone; the organizer still gets the milestone alone, as today |

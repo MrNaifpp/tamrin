@@ -1,5 +1,8 @@
 -- Fill milestone notifications. Since 20260928110000 the group hears them
--- too, so owner-specific assertions use owner_pushes. Local stack only:
+-- too, so owner-specific assertions use owner_pushes. Since 20261231140000 a
+-- member with a seat hears only that it is full, so the quarters are counted
+-- on members B and C before they register, and on D, who never does. Who gets
+-- which words is pushes_reach_who_they_concern_test. Local stack only:
 --   psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
 --     -v ON_ERROR_STOP=1 -f supabase/tests/event_fill_notifications_test.sql
 
@@ -43,12 +46,14 @@ $$;
 insert into auth.users (id, email) values
   ('46000000-0000-0000-0000-000000000001', 'fill-owner@test.local'),
   ('46000000-0000-0000-0000-000000000002', 'fill-member-b@test.local'),
-  ('46000000-0000-0000-0000-000000000003', 'fill-member-c@test.local');
+  ('46000000-0000-0000-0000-000000000003', 'fill-member-c@test.local'),
+  ('46000000-0000-0000-0000-000000000004', 'fill-member-d@test.local');
 
 insert into public.users (user_id, name) values
   ('46000000-0000-0000-0000-000000000001', 'مشرف الامتلاء'),
   ('46000000-0000-0000-0000-000000000002', 'عضو ب'),
-  ('46000000-0000-0000-0000-000000000003', 'عضو ج');
+  ('46000000-0000-0000-0000-000000000003', 'عضو ج'),
+  ('46000000-0000-0000-0000-000000000004', 'عضو د');
 
 do $$
 declare
@@ -69,7 +74,8 @@ begin
 
   insert into public.workspace_members (workspace_id, user_id) values
     (v_workspace_id, '46000000-0000-0000-0000-000000000002'),
-    (v_workspace_id, '46000000-0000-0000-0000-000000000003');
+    (v_workspace_id, '46000000-0000-0000-0000-000000000003'),
+    (v_workspace_id, '46000000-0000-0000-0000-000000000004');
 
   -- ---------------------------------------------------------------------
   -- A 16 seat session announces each quarter exactly once. The owner's own
@@ -91,7 +97,7 @@ begin
     raise exception 'FAIL: announced a quarter at one seat';
   end if;
 
-  -- Member B takes 3 seats -> 4/16 = 25%.
+  -- Member B takes 3 seats -> 4/16 = 25%. C and D hear it.
   perform pg_temp.set_auth('46000000-0000-0000-0000-000000000002');
   v_result := public.register_event_seat(
     p_event_id => v_big_event_id,
@@ -99,11 +105,11 @@ begin
   );
   set constraints all immediate;
 
-  if pg_temp.fill_pushes(v_big_event_id, 'event_fill_25') <> 1 then
+  if pg_temp.fill_pushes(v_big_event_id, 'event_fill_25') <> 2 then
     raise exception 'FAIL: quarter not announced at 4/16';
   end if;
 
-  -- Member C takes 4 seats -> 8/16 = 50%.
+  -- Member C takes 4 seats -> 8/16 = 50%. From here on only D has no seat.
   perform pg_temp.set_auth('46000000-0000-0000-0000-000000000003');
   v_result := public.register_event_seat(
     p_event_id => v_big_event_id,
@@ -133,14 +139,15 @@ begin
   );
   set constraints all immediate;
 
-  if pg_temp.fill_pushes(v_big_event_id, 'event_full') <> 1 then
+  -- B, C and D: a seat is no reason not to hear that it is full.
+  if pg_temp.fill_pushes(v_big_event_id, 'event_full') <> 3 then
     raise exception 'FAIL: full not announced at 16/16';
   end if;
 
   -- Each quarter announced once, not repeatedly on the way past.
   set constraints all immediate;
 
-  if pg_temp.fill_pushes(v_big_event_id, 'event_fill_25') <> 1
+  if pg_temp.fill_pushes(v_big_event_id, 'event_fill_25') <> 2
      or pg_temp.fill_pushes(v_big_event_id, 'event_fill_50') <> 1
      or pg_temp.fill_pushes(v_big_event_id, 'event_fill_75') <> 1 then
     raise exception 'FAIL: a quarter announced more than once';
@@ -168,7 +175,7 @@ begin
   );
   set constraints all immediate;
 
-  if pg_temp.fill_pushes(v_batch_event_id, 'event_fill_50') <> 1 then
+  if pg_temp.fill_pushes(v_batch_event_id, 'event_fill_50') <> 2 then
     raise exception 'FAIL: the landed milestone was not announced';
   end if;
   set constraints all immediate;
@@ -191,7 +198,7 @@ begin
   );
   set constraints all immediate;
 
-  if pg_temp.fill_pushes(v_batch_event_id, 'event_fill_50') <> 1 then
+  if pg_temp.fill_pushes(v_batch_event_id, 'event_fill_50') <> 2 then
     raise exception 'FAIL: half announced a second time after a withdrawal';
   end if;
 
@@ -262,7 +269,7 @@ begin
   );
   set constraints all immediate;
 
-  if pg_temp.fill_pushes(v_small_event_id, 'event_full') <> 1 then
+  if pg_temp.fill_pushes(v_small_event_id, 'event_full') <> 3 then
     raise exception 'FAIL: a small session did not announce being full';
   end if;
   if pg_temp.fill_pushes(v_small_event_id, 'event_fill_75') <> 0 then
@@ -293,8 +300,8 @@ begin
   if pg_temp.owner_pushes(v_owner_event_id, 'event_fill_50') <> 0 then
     raise exception 'FAIL: the owner was told about their own additions';
   end if;
-  -- The group still hears it: members B and C.
-  if pg_temp.fill_pushes(v_owner_event_id, 'event_fill_50') <> 2 then
+  -- The group still hears it: members B, C and D.
+  if pg_temp.fill_pushes(v_owner_event_id, 'event_fill_50') <> 3 then
     raise exception 'FAIL: the group missed an owner-caused half';
   end if;
 
@@ -309,7 +316,7 @@ begin
   v_result := public.register_event_seat(p_event_id => v_owner_event_id);
   set constraints all immediate;
 
-  if pg_temp.fill_pushes(v_owner_event_id, 'event_fill_50') <> 2 then
+  if pg_temp.fill_pushes(v_owner_event_id, 'event_fill_50') <> 3 then
     raise exception 'FAIL: a spent milestone fired for a later join';
   end if;
 
