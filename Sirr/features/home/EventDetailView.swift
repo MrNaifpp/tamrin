@@ -490,6 +490,9 @@ struct EventDetailView: View {
         .opacity(!lineupBackdropVisible || reduceMotion ? 1 : 0)
         .brightness(!lineupBackdropVisible || reduceMotion ? 0 : -0.08)
         .allowsHitTesting(lineupCardPresentation == nil && exerciseDetailsTeamID == nil)
+        // Out of VoiceOver's reach as well, or it reads this page and the one
+        // drawn over it as a single page.
+        .accessibilityHidden(lineupCardPresentation != nil || exerciseDetailsTeamID != nil)
         .overlay {
             if let side = lineupCardPresentation {
                 LineupTeamPage(

@@ -181,6 +181,7 @@ struct UnscheduledExerciseView: View {
                     .padding(.leading, safeArea.leading)
                     .padding(.trailing, safeArea.trailing)
                 }
+                .accessibilityHidden(showsDetails)
                 if showsDetails {
                     Color.black.opacity(0.25).background(.ultraThinMaterial)
                     ExerciseDetailsOverlayPage(feed: feed, occurrence: nil, teamID: team.id,
