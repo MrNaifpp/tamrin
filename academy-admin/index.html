@@ -1,0 +1,1454 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0e0e0e">
+<title>تمرين للأكاديميات</title>
+<meta name="claude:search" content="لوحة إدارة لأكاديميات كرة القدم: خريطة ليلية للفروع والملاعب تُضاء فيها الملاعب التي يُلعب فيها الآن. يضغط المدير على فرع ثم ملعب ليرى خانات اليوم ومن حجزها وعدد المسجلين، ويدير الحجوزات والصيانة والمواعيد والأسعار. نظام حجز ملاعب، جدول حجوزات.">
+<style>
+  @font-face { font-family: "Thmanyah Sans"; src: url("fonts/thmanyahsans-Regular.otf") format("opentype"); font-weight: 400; font-display: swap; }
+  @font-face { font-family: "Thmanyah Sans"; src: url("fonts/thmanyahsans-Medium.otf") format("opentype"); font-weight: 500; font-display: swap; }
+  @font-face { font-family: "Thmanyah Sans"; src: url("fonts/thmanyahsans-Bold.otf") format("opentype"); font-weight: 700; font-display: swap; }
+
+  :root {
+    --bg: #0e0e0e;
+    --fg: #f2f2f2; --fg2: rgba(255,255,255,.56); --fg3: rgba(255,255,255,.34);
+    --fill: rgba(255,255,255,.06); --fill2: rgba(255,255,255,.1); --line: rgba(255,255,255,.08);
+    --card: #1b1b1d; --card2: #232326;
+    --green: #30d158; --orange: #ff9f0a; --red: #ff453a; --blue: #0a84ff;
+    --ease: cubic-bezier(.32,.72,0,1);
+    --sb: 272px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg); color: var(--fg); overflow: hidden;
+    font-family: "Thmanyah Sans", system-ui, sans-serif;
+    font-feature-settings: "kern" 1, "liga" 1, "rlig" 1, "dlig" 1;
+    -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent;
+  }
+  button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+  input, select { font: inherit; color: inherit; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* ───── الخريطة ───── */
+  #stage { position: fixed; inset: 0; transition: opacity .6s var(--ease), transform .9s var(--ease), filter .6s var(--ease); }
+  #stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  body:not(.view-map) #stage { opacity: .16; transform: scale(.97); pointer-events: none; }
+
+  /* ───── الزجاج ───── */
+  .glass {
+    background: linear-gradient(180deg, rgba(44,44,46,.7), rgba(28,28,30,.62));
+    backdrop-filter: blur(28px) saturate(170%); -webkit-backdrop-filter: blur(28px) saturate(170%);
+    box-shadow: inset 0 0 0 .5px rgba(255,255,255,.09), 0 1px 2px rgba(0,0,0,.2), 0 16px 48px rgba(0,0,0,.4);
+  }
+
+  /* ───── القائمة الجانبية ───── */
+  .sidebar {
+    position: fixed; top: 10px; right: 10px; bottom: 10px; width: 252px; z-index: 5;
+    display: flex; flex-direction: column; padding: 18px 10px 12px; border-radius: 24px; user-select: none;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; margin: 2px 10px 18px; }
+  .brand svg { width: 26px; height: 28px; flex: none; }
+  .brand b { display: block; font-size: 19px; font-weight: 700; line-height: 1.1; }
+  .brand span { font-size: 12px; color: var(--fg3); }
+  .academy { display: flex; align-items: center; gap: 10px; margin: 0 2px 16px; padding: 10px; border-radius: 16px; background: var(--fill); }
+  .academy .av { width: 34px; height: 34px; border-radius: 11px; background: #fff; color: #111; display: grid; place-items: center; font-weight: 700; font-size: 16px; flex: none; }
+  .academy b { display: block; font-size: 14px; font-weight: 700; }
+  .academy span { font-size: 12px; color: var(--fg3); }
+  .sb-scroll { flex: 1; overflow-y: auto; scrollbar-width: none; }
+  .sb-group + .sb-group { margin-top: 14px; }
+  .sb-title { font-size: 12px; font-weight: 700; color: var(--fg3); padding: 0 12px 6px; }
+  .sb-item {
+    width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 11px;
+    font-size: 15px; font-weight: 500; color: rgba(255,255,255,.72); text-align: start;
+    transition: background .18s ease, color .18s ease;
+  }
+  .sb-item + .sb-item { margin-top: 1px; }
+  .sb-item:hover { background: var(--fill); }
+  .sb-item[aria-current="page"] { background: var(--fill2); color: #fff; font-weight: 700; }
+  .sb-item svg { width: 18px; height: 18px; flex: none; opacity: .75; }
+  .sb-item[aria-current="page"] svg { opacity: 1; }
+  .sb-item .count { margin-inline-start: auto; font-size: 12px; font-weight: 500; color: var(--fg3); }
+  .sb-item .count.warn { color: var(--orange); }
+  .sb-foot { padding-top: 10px; border-top: .5px solid var(--line); margin-top: 8px; }
+  .sb-user { display: flex; align-items: center; gap: 10px; padding: 8px 10px; }
+  .sb-user .av { width: 30px; height: 30px; border-radius: 50%; background: var(--fill2); display: grid; place-items: center; font-size: 13px; font-weight: 700; }
+  .sb-user b { display: block; font-size: 14px; font-weight: 700; }
+  .sb-user span { font-size: 12px; color: var(--fg3); }
+
+  /* ───── التاريخ والإحصائيات ───── */
+  .today { position: fixed; top: 30px; right: 307px; z-index: 2; pointer-events: none; }
+  .today b { position: relative; display: block; font-size: 24px; font-weight: 700; line-height: 1.2; }
+  .today b::before { content: ''; position: absolute; right: -17px; top: 50%; transform: translateY(-50%); width: 10px; height: 10px; border-radius: 50%; background: var(--green); box-shadow: 0 0 12px var(--green); }
+  .today span { font-size: 15px; color: var(--fg2); }
+  .stats {
+    position: fixed; top: 32px; left: calc((100vw - var(--sb)) / 2); transform: translateX(-50%); z-index: 2;
+    display: flex; gap: 40px; pointer-events: none; white-space: nowrap; transition: opacity .35s var(--ease);
+  }
+  body:not(.view-map) .stats, body:not(.view-map) .today, body:not(.view-map) .crumbs { opacity: 0; pointer-events: none; }
+  .stats.swap { opacity: 0; }
+  .stat { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .stat b { font-size: 22px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .stat b small { font-size: 14px; font-weight: 500; color: var(--fg2); margin-inline-start: 2px; }
+  .stat span { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--fg2); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .dot.lit { background: #fff; box-shadow: 0 0 8px 2px rgba(255,255,255,.8); }
+  .dot.green { background: var(--green); } .dot.orange { background: var(--orange); } .dot.red { background: var(--red); }
+
+  /* ───── شريط المسار أسفل الخريطة ───── */
+  .crumbs {
+    position: fixed; bottom: 24px; left: calc((100vw - var(--sb)) / 2); transform: translateX(-50%); z-index: 3;
+    display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 20px; white-space: nowrap;
+    transition: opacity .4s var(--ease), left .7s var(--ease);
+  }
+  body.panel-open .crumbs { left: calc(440px + (100vw - var(--sb) - 440px) / 2); }
+  .crumbs button { height: 36px; padding: 0 14px; border-radius: 14px; font-size: 14px; font-weight: 500; color: var(--fg2); transition: background .2s, color .2s; }
+  .crumbs button:hover { background: var(--fill); color: #fff; }
+  .crumbs button.cur { color: #fff; font-weight: 700; pointer-events: none; }
+  .crumbs .sep { color: var(--fg3); font-size: 13px; }
+  .crumbs .hint { padding: 0 12px 0 8px; font-size: 13px; color: var(--fg3); }
+
+  /* ───── تلميح المرور ───── */
+  .tip {
+    position: fixed; left: 0; top: 0; z-index: 6; pointer-events: none; padding: 10px 13px; border-radius: 14px; max-width: 260px;
+    opacity: 0; transform: scale(.96); transform-origin: top right; transition: opacity .18s, transform .25s var(--ease);
+  }
+  .tip.show { opacity: 1; transform: scale(1); }
+  .tip b { display: block; font-size: 14px; font-weight: 700; margin-bottom: 2px; }
+  .tip span { display: block; font-size: 12.5px; color: var(--fg2); line-height: 1.6; }
+
+  /* ───── بطاقة الملعب ───── */
+  .panel {
+    position: fixed; top: 96px; left: 24px; bottom: 24px; width: 400px; z-index: 4;
+    border-radius: 28px; display: flex; flex-direction: column; overflow: hidden;
+    opacity: 0; transform: translateX(-18px) scale(.985); transform-origin: left center; pointer-events: none;
+    transition: opacity .45s var(--ease), transform .7s var(--ease);
+  }
+  .panel.show { opacity: 1; transform: none; pointer-events: auto; }
+  .pn-head { padding: 22px 22px 0; position: relative; }
+  .pn-close { position: absolute; top: 16px; left: 16px; width: 32px; height: 32px; border-radius: 50%; background: var(--fill); color: var(--fg2); display: grid; place-items: center; transition: background .2s; }
+  .pn-close:hover { background: var(--fill2); color: #fff; }
+  .pn-head h2 { font-size: 30px; font-weight: 700; line-height: 1.15; }
+  .pn-head p { font-size: 14px; color: var(--fg2); margin-top: 2px; }
+  .pill { display: inline-flex; align-items: center; gap: 7px; margin-top: 10px; padding: 5px 11px; border-radius: 99px; background: var(--fill); font-size: 13px; font-weight: 500; }
+  .days { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 16px 22px 4px; }
+  .days::-webkit-scrollbar { display: none; }
+  .day { flex: none; min-width: 58px; padding: 8px 10px; border-radius: 14px; background: var(--fill); text-align: center; transition: background .2s, color .2s; }
+  .day:hover { background: var(--fill2); }
+  .day b { display: block; font-size: 13px; font-weight: 700; }
+  .day span { font-size: 11.5px; color: var(--fg3); }
+  .day.on { background: #fff; color: #111; }
+  .day.on span { color: rgba(0,0,0,.5); }
+  .day.off { opacity: .4; }
+  .pn-sum { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 24px 8px; font-size: 13px; color: var(--fg2); }
+  .pn-sum b { color: #fff; font-weight: 700; }
+  .slots { flex: 1; overflow-y: auto; padding: 4px 12px 16px; scrollbar-width: none; }
+  .slots::-webkit-scrollbar { display: none; }
+
+  .slot { border-radius: 18px; transition: background .2s; }
+  .slot + .slot { margin-top: 4px; }
+  .slot-row { width: 100%; display: grid; grid-template-columns: 64px 1fr auto; align-items: center; gap: 12px; padding: 12px; border-radius: 18px; text-align: start; transition: background .2s; }
+  .slot-row:hover { background: var(--fill); }
+  .slot.open { background: var(--card); }
+  .slot.open .slot-row:hover { background: transparent; }
+  .sl-time b { display: block; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .sl-time span { font-size: 12px; color: var(--fg3); font-variant-numeric: tabular-nums; }
+  .sl-body { min-width: 0; }
+  .sl-body b { display: block; font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sl-body span { display: block; font-size: 12.5px; color: var(--fg2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sl-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+  .reg { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .reg small { font-weight: 500; color: var(--fg3); }
+  .minibar { width: 44px; height: 4px; border-radius: 2px; background: var(--fill2); overflow: hidden; }
+  .minibar i { display: block; height: 100%; background: #fff; border-radius: 2px; }
+  .tag { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700; padding: 3px 8px; border-radius: 99px; white-space: nowrap; }
+  .tag.ok { color: var(--green); background: rgba(48,209,88,.12); }
+  .tag.wait { color: var(--orange); background: rgba(255,159,10,.13); }
+  .tag.closed { color: var(--red); background: rgba(255,69,58,.13); }
+  .tag.mute { color: var(--fg2); background: var(--fill); }
+  .tag svg { width: 12px; height: 12px; }
+  .slot.free .sl-body b { color: var(--fg2); font-weight: 500; }
+  .slot.past { opacity: .42; }
+  .slot.now .slot-row { box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); }
+  .slot.closed .sl-body b, .slot.maint .sl-body b { color: var(--red); }
+
+  .sd { padding: 2px 14px 14px; display: flex; flex-direction: column; gap: 12px; }
+  .sd-who { display: flex; align-items: center; gap: 12px; }
+  .sd-who .av { width: 42px; height: 42px; border-radius: 50%; background: var(--fill2); display: grid; place-items: center; font-size: 17px; font-weight: 700; flex: none; }
+  .sd-who b { display: block; font-size: 16px; font-weight: 700; }
+  .sd-who span { font-size: 13px; color: var(--fg2); }
+  .sd-reg { background: rgba(255,255,255,.04); border-radius: 14px; padding: 12px 14px; }
+  .sd-reg .top { display: flex; justify-content: space-between; font-size: 13px; color: var(--fg2); }
+  .sd-reg .top b { color: #fff; font-variant-numeric: tabular-nums; }
+  .bar { height: 6px; border-radius: 3px; background: var(--fill2); margin-top: 10px; overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 3px; background: #fff; transition: width .9s var(--ease); }
+  .sd-reg .note { margin-top: 8px; font-size: 12px; color: var(--fg3); }
+  .sd-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
+  .sd-grid small { display: block; font-size: 12px; color: var(--fg3); margin-bottom: 1px; }
+  .sd-grid b { font-size: 14px; font-weight: 500; }
+  .sd-warn { font-size: 13px; line-height: 1.6; color: var(--orange); background: rgba(255,159,10,.08); padding: 10px 12px; border-radius: 12px; }
+  .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn { height: 40px; padding: 0 16px; border-radius: 99px; background: var(--fill2); font-size: 14px; font-weight: 700; display: inline-flex; align-items: center; gap: 7px; transition: background .2s, transform .15s; }
+  .btn:hover { background: rgba(255,255,255,.15); }
+  .btn:active { transform: scale(.97); }
+  .btn svg { width: 16px; height: 16px; }
+  .btn.primary { background: #fff; color: #111; }
+  .btn.primary:hover { background: #e8e8e8; }
+  .btn.danger { color: var(--red); }
+  .btn.ok { background: var(--green); color: #fff; }
+  .btn.grow { flex: 1; justify-content: center; }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field label { font-size: 12px; font-weight: 700; color: var(--fg3); }
+  .field input, .field select { height: 44px; border: 0; outline: 0; border-radius: 99px; background: rgba(255,255,255,.08); padding: 0 16px; font-size: 15px; }
+  .field input:focus { box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.4); }
+  .field input::placeholder { color: var(--fg3); }
+
+  /* ───── الصفحات ───── */
+  .page {
+    position: fixed; top: 0; bottom: 0; left: 0; right: var(--sb); z-index: 3; overflow-y: auto;
+    padding: 40px 48px 64px; opacity: 0; transform: translateY(14px); pointer-events: none;
+    transition: opacity .45s var(--ease), transform .7s var(--ease); scrollbar-width: thin;
+  }
+  .page.show { opacity: 1; transform: none; pointer-events: auto; transition-delay: .08s; }
+  .page-in { max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
+  .pg-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+  .pg-head h1 { font-size: 32px; font-weight: 700; line-height: 1.2; }
+  .pg-head p { font-size: 15px; color: var(--fg2); margin-top: 4px; }
+  .seg { display: inline-flex; gap: 4px; padding: 4px; border-radius: 99px; background: var(--fill); }
+  .seg button { height: 34px; padding: 0 16px; border-radius: 99px; font-size: 14px; font-weight: 500; color: var(--fg2); transition: background .2s, color .2s; white-space: nowrap; }
+  .seg button:hover { color: #fff; }
+  .seg button.on { background: #fff; color: #111; font-weight: 700; }
+  .card { background: var(--card); border-radius: 24px; padding: 22px; box-shadow: inset 0 0 0 .5px rgba(255,255,255,.05); }
+  .card h3 { font-size: 17px; font-weight: 700; }
+  .card .sub { font-size: 13.5px; color: var(--fg2); margin-top: 2px; line-height: 1.6; }
+  .kpis { display: flex; gap: 40px; flex-wrap: wrap; padding: 4px 4px 0; }
+
+  /* الحجوزات: جدول اليوم */
+  .grid-wrap { overflow-x: auto; border-radius: 24px; background: var(--card); padding: 14px; scrollbar-width: thin; }
+  .bgrid { display: grid; gap: 6px; min-width: max-content; }
+  .bg-h { font-size: 12.5px; color: var(--fg3); font-weight: 700; padding: 4px 8px 6px; font-variant-numeric: tabular-nums; }
+  .bg-p { display: flex; flex-direction: column; justify-content: center; padding: 0 10px; position: sticky; right: 0; background: var(--card); z-index: 1; }
+  .bg-p b { font-size: 15px; font-weight: 700; }
+  .bg-p span { font-size: 12px; color: var(--fg3); }
+  .cell { height: 64px; border-radius: 14px; padding: 8px 10px; text-align: start; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; transition: transform .15s, box-shadow .2s; background: rgba(255,255,255,.035); }
+  .cell:hover { box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.25); }
+  .cell b { font-size: 13px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cell span { font-size: 11.5px; color: var(--fg2); font-variant-numeric: tabular-nums; }
+  .cell.booked { background: rgba(255,255,255,.13); }
+  .cell.pending { background: rgba(255,159,10,.14); }
+  .cell.pending span { color: var(--orange); }
+  .cell.closed, .cell.maint { background: repeating-linear-gradient(135deg, rgba(255,69,58,.12) 0 6px, rgba(255,69,58,.05) 6px 12px); }
+  .cell.closed b, .cell.maint b { color: var(--red); }
+  .cell.free b { color: var(--fg3); font-weight: 500; }
+  .cell.past { opacity: .4; }
+  .cell.now { box-shadow: inset 0 0 0 1.5px #fff; }
+
+  /* المواعيد والأسعار */
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; }
+  .row + .row { border-top: .5px solid var(--line); }
+  .row .l b { display: block; font-size: 15px; font-weight: 700; }
+  .row .l span { font-size: 12.5px; color: var(--fg3); }
+  .stepper { display: flex; align-items: center; gap: 6px; direction: ltr; }
+  .stepper button { width: 36px; height: 36px; border-radius: 50%; background: var(--fill2); display: grid; place-items: center; transition: background .2s, transform .15s; }
+  .stepper button:hover { background: rgba(255,255,255,.16); }
+  .stepper button:active { transform: scale(.92); }
+  .stepper output { min-width: 92px; text-align: center; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; direction: rtl; }
+  .hours { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; margin-top: 18px; }
+  .hours .h { text-align: center; background: rgba(255,255,255,.04); border-radius: 18px; padding: 14px 10px; }
+  .hours .h small { display: block; font-size: 12px; font-weight: 700; color: var(--fg3); }
+  .hours .h b { display: block; font-size: 30px; font-weight: 700; margin: 4px 0 8px; font-variant-numeric: tabular-nums; }
+  .hours .h .stepper { justify-content: center; }
+  .hours .arrow { color: var(--fg3); }
+  .hours .h em { display: block; font-style: normal; font-size: 11.5px; color: var(--orange); height: 16px; }
+  .timeline { position: relative; height: 54px; margin-top: 18px; border-radius: 14px; background: rgba(255,255,255,.04); overflow: hidden; }
+  .timeline i { position: absolute; top: 8px; bottom: 8px; border-radius: 9px; background: rgba(255,255,255,.18); display: grid; place-items: center; font-style: normal; font-size: 11px; font-weight: 700; color: rgba(255,255,255,.85); transition: left .5s var(--ease), width .5s var(--ease); font-variant-numeric: tabular-nums; overflow: hidden; white-space: nowrap; }
+  .tl-cap { display: flex; justify-content: space-between; margin-top: 8px; font-size: 12px; color: var(--fg3); font-variant-numeric: tabular-nums; }
+  .tl-sum { margin-top: 14px; font-size: 14px; color: var(--fg2); }
+  .tl-sum b { color: #fff; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { height: 34px; padding: 0 14px; border-radius: 99px; background: var(--fill); font-size: 13.5px; font-weight: 500; color: var(--fg2); transition: background .2s, color .2s; }
+  .chip:hover { background: var(--fill2); color: #fff; }
+  .chip.on { background: #fff; color: #111; font-weight: 700; }
+  .price-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; padding: 16px 0; }
+  .price-row + .price-row { border-top: .5px solid var(--line); }
+  .price-row .l b { display: block; font-size: 16px; font-weight: 700; }
+  .price-row .l span { font-size: 12.5px; color: var(--fg3); }
+  .big-price { display: flex; align-items: center; gap: 10px; direction: ltr; }
+  .big-price output { min-width: 110px; text-align: center; direction: rtl; }
+  .big-price output b { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+  .big-price output span { display: block; font-size: 12px; color: var(--fg3); margin-top: 2px; }
+  .switch { position: relative; width: 50px; height: 30px; border-radius: 99px; background: var(--fill2); flex: none; transition: background .25s; }
+  .switch::after { content: ''; position: absolute; top: 3px; right: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform .35s var(--ease); box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+  .switch.on { background: var(--green); }
+  .switch.on::after { transform: translateX(-20px); }
+  .peak { overflow: hidden; max-height: 0; opacity: 0; transition: max-height .5s var(--ease), opacity .3s; }
+  .peak.show { max-height: 240px; opacity: 1; }
+  .save-note { font-size: 13px; color: var(--fg3); display: flex; align-items: center; gap: 6px; }
+  .save-note i { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+
+  /* الصيانة */
+  .tickets { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+  .tk { background: var(--card); border-radius: 22px; padding: 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: inset 0 0 0 .5px rgba(255,255,255,.05); transition: opacity .3s; }
+  .tk.done { opacity: .5; }
+  .tk-top { display: flex; align-items: flex-start; gap: 12px; }
+  .tk-no { width: 46px; height: 46px; border-radius: 14px; background: var(--fill2); display: grid; place-items: center; font-size: 18px; font-weight: 700; flex: none; }
+  .tk-top b { display: block; font-size: 16px; font-weight: 700; }
+  .tk-top span { font-size: 13px; color: var(--fg2); }
+  .tk-note { font-size: 14px; color: var(--fg2); line-height: 1.6; }
+  .tk .seg { align-self: flex-start; }
+  .tk-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .new-tk { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .new-tk .full { grid-column: 1 / -1; }
+  .affected { font-size: 13.5px; line-height: 1.7; color: var(--fg2); background: rgba(255,255,255,.04); padding: 12px 14px; border-radius: 14px; }
+  .affected b { color: var(--orange); }
+  .empty { padding: 40px; text-align: center; color: var(--fg3); font-size: 15px; }
+
+  /* ───── تنبيه عائم ───── */
+  .toast {
+    position: fixed; top: 24px; left: calc((100vw - var(--sb)) / 2); z-index: 9; transform: translate(-50%, -14px);
+    display: flex; align-items: center; gap: 10px; padding: 12px 18px 12px 16px; border-radius: 18px; font-size: 14.5px; font-weight: 500;
+    opacity: 0; pointer-events: none; transition: opacity .3s, transform .5s var(--ease); max-width: min(520px, 90vw);
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .toast svg { width: 18px; height: 18px; color: var(--green); flex: none; }
+
+  /* ───── الجوال ───── */
+  @media (max-width: 820px) {
+    :root { --sb: 0px; }
+    .sidebar { top: auto; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); width: auto; height: 66px; padding: 6px; flex-direction: row; border-radius: 24px; }
+    .brand, .academy, .sb-title, .sb-foot { display: none; }
+    .sb-scroll { display: flex; overflow: visible; }
+    .sb-group { display: contents; }
+    .sb-item { flex: 1; flex-direction: column; justify-content: center; gap: 3px; padding: 6px 2px; font-size: 11px; border-radius: 18px; text-align: center; }
+    .sb-item + .sb-item { margin-top: 0; }
+    .sb-item svg { width: 21px; height: 21px; }
+    .sb-item .count { display: none; }
+    .today { top: calc(16px + env(safe-area-inset-top)); right: 32px; }
+    .today b { font-size: 20px; }
+    .stats { top: calc(74px + env(safe-area-inset-top)); left: 0; right: 0; transform: none; gap: 22px; overflow-x: auto; padding: 0 20px; justify-content: flex-start; pointer-events: auto; scrollbar-width: none; }
+    .stats::-webkit-scrollbar { display: none; }
+    .stat b { font-size: 18px; }
+    .stat span { font-size: 11.5px; }
+    .crumbs, body.panel-open .crumbs { left: 50%; bottom: calc(88px + env(safe-area-inset-bottom)); max-width: calc(100vw - 20px); overflow-x: auto; }
+    body.panel-open .crumbs, body.panel-open .stats, body.panel-open .today { opacity: 0; pointer-events: none; }
+    .crumbs .hint { display: none; }
+    .panel { top: auto; left: 8px; right: 8px; width: auto; height: 58vh; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateY(24px); transform-origin: bottom center; }
+    .panel.show { transform: none; }
+    .page { right: 0; padding: calc(24px + env(safe-area-inset-top)) 16px 110px; }
+    .pg-head h1 { font-size: 26px; }
+    .cols, .new-tk { grid-template-columns: 1fr; }
+    .tickets { grid-template-columns: 1fr; }
+    .kpis { gap: 24px; }
+    .toast { left: 50%; }
+    .tip { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition-duration: .01s !important; } }
+</style>
+</head>
+<body class="view-map">
+<div id="stage"><canvas id="map"></canvas></div>
+
+<aside class="sidebar glass" aria-label="القائمة الرئيسية">
+  <div class="brand">
+    <svg viewBox="0 0 106 116" aria-hidden="true"><path fill="#fff" d="M62.34 0H106v115.94H65.54c.05-1.59-.07-3.7-.09-5.33l-.05-10.07c0-2.12-.06-4.45.02-6.55.66-.98 1.86-1.95 2.62-2.94 6.01-7.86 5.94-20.55.72-28.8-.43-.68-2.97-3.58-3.03-3.92-.32-1.65-.19-4.27-.19-6l.01-8.28c0-1.44.04-12.03-.14-12.26-2.6.76-6.84 5.05-9.25 6.82-3.7 2.72-7.43 5.46-11.15 8.17L32.57 55.85c-1.79 1.3-4.79 3.28-6.34 4.63-.67 2.6-1.12 2.81-2.2 5.1a22.4 22.4 0 0 0-1.93 6.17c-.47 2.86-.45 6.2.03 9.07.19 1.12.63 2.23.68 3.36.07 1.48-1.77 8.97-2.46 10.35-1.18 2.33-3.47 3.99-5.92 4.79-2.64.87-6.1.74-8.6-.53-2.68-1.37-4.65-3.8-5.44-6.7-.22-.82-.11-1.65-.39-2.45v-.81c.14-.2.5-3.83.58-4.42l2.84-20.58c.44-3.24 1.17-9.95 2.06-12.75a17.4 17.4 0 0 1 3.26-6.03c1.03-1.25 2.91-3.04 4.11-4.24l8.91-8.72 13.97-13.56a227 227 0 0 1 7.33-6.96C47.84 7.12 52.57 3.22 58.75.82c.9-.35 3.04-.49 3.59-.82Z"/><path fill="#fff" d="M47.44 52.28a23.86 23.86 0 1 1-.4 47.73 23.86 23.86 0 0 1 .4-47.73Z"/></svg>
+    <div><b>تمرين</b><span>للأكاديميات</span></div>
+  </div>
+  <div class="academy"><span class="av">ف</span><div><b>أكاديمية فارس</b><span id="acSub">3 فروع</span></div></div>
+  <nav class="sb-scroll" id="nav"></nav>
+  <div class="sb-foot"><div class="sb-user"><span class="av">م</span><div><b>مدير الأكاديمية</b><span>الحساب الرئيسي</span></div></div></div>
+</aside>
+
+<div class="today" id="today"><b></b><span></span></div>
+<div class="stats" id="stats"></div>
+<div class="crumbs glass" id="crumbs"></div>
+<div class="tip glass" id="tip"></div>
+<aside class="panel glass" id="panel" aria-live="polite"></aside>
+
+<section class="page" id="pg-bookings" aria-label="الحجوزات"></section>
+<section class="page" id="pg-maint" aria-label="الصيانة"></section>
+<section class="page" id="pg-setup" aria-label="المواعيد والأسعار"></section>
+
+<div class="toast glass" id="toast" role="status"></div>
+
+<script>
+/* ════════════════════════════════════════════════════════════════════
+   تمرين للأكاديميات
+   كل البيانات هنا تجريبية ثابتة، تشتغل محليًا بلا خادم، إلى أن تُربط
+   بقاعدة تمرين. الحجوزات القادمة من التطبيق تحمل اسم المجموعة ومنظّمها
+   وعدد المسجّلين في التمرين؛ الحجز اليدوي (هاتف أو حضور) يحمل اسمًا ورقمًا.
+   ════════════════════════════════════════════════════════════════════ */
+const $ = id => document.getElementById(id);
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const mobileQ = matchMedia('(max-width: 820px)');
+
+/* الوقت: «الآن» ثابت في التجربة على 9:10 م حتى تبقى الملاعب حيّة أيًّا كان وقت الفتح */
+const TODAY = (() => { const d = new Date(); d.setHours(12, 0, 0, 0); return d; })();
+const NOW_MIN = 21 * 60 + 10;
+const dayDate = off => new Date(TODAY.getTime() + off * 864e5);
+const fmtD = (d, o) => new Intl.DateTimeFormat('ar-SA-u-ca-gregory-nu-latn', o).format(d);
+const WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+const dayLabel = off => off === 0 ? 'اليوم' : off === 1 ? 'غدًا' : WEEKDAYS[dayDate(off).getDay()];
+function fmtT(min, short = false) {
+  const m = ((min % 1440) + 1440) % 1440, h = Math.floor(m / 60), mm = m % 60;
+  const p = h < 12 ? 'ص' : 'م', h12 = h % 12 || 12;
+  const t = mm ? `${h12}:${String(mm).padStart(2, '0')}` : `${h12}`;
+  return short ? t : `${t} ${p}`;
+}
+const money = n => Math.round(n).toLocaleString('en-US');
+const pl = (n, one, two, few, many) => n === 0 ? `لا ${many}` : n === 1 ? one : n === 2 ? two : n <= 10 ? `${n} ${few}` : `${n} ${many}`;
+const durLabel = m => m === 60 ? 'ساعة' : m === 90 ? 'ساعة ونصف' : m === 120 ? 'ساعتان' : `${m} دقيقة`;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/* بذرة عشوائية ثابتة: نفس الخانة تعطي نفس الحجز في كل مرة */
+function rng(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return () => { h += 0x6D2B79F5; let t = h; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+
+/* ════════ الأيقونات ════════ */
+const I = {
+  map: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="14" height="11" rx="2"/><path d="M10 4.5v11"/><circle cx="10" cy="10" r="2"/><path d="M3 7.5h2v5H3M17 7.5h-2v5h2"/></svg>',
+  cal: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="13" height="12" rx="2.5"/><path d="M3.5 8.5h13M7 3v3M13 3v3"/></svg>',
+  wrench: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 3.8a3.4 3.4 0 0 0-4.2 4.4L3.8 12.7a1.6 1.6 0 0 0 2.3 2.3l4.5-4.5a3.4 3.4 0 0 0 4.4-4.2l-2 2-1.9-.4-.4-1.9 1.8-2.2Z"/></svg>',
+  clock: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="6.5"/><path d="M10 6.5V10l2.5 1.5"/></svg>',
+  repeat: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V8a3 3 0 0 1 3-3h9m-2.5-2.5L16 5l-2.5 2.5M16 11v1a3 3 0 0 1-3 3H4m2.5 2.5L4 15l2.5-2.5"/></svg>',
+  phone: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3.5h2.5l1.3 3.2-1.6 1a8 8 0 0 0 5.1 5.1l1-1.6 3.2 1.3V15a1.5 1.5 0 0 1-1.5 1.5A12 12 0 0 1 3.5 5 1.5 1.5 0 0 1 5 3.5Z"/></svg>',
+  check: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></svg>',
+  x: '<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m5 5 10 10M15 5 5 15"/></svg>',
+  plus: '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4.5 10h11M10 4.5v11"/></svg>',
+  minus: '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4.5 10h11"/></svg>',
+  lock: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="9" width="11" height="8" rx="2"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9"/></svg>',
+  pen: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m12.5 4.5 3 3L7 16H4v-3l8.5-8.5Z"/></svg>',
+  arrow: '<svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 10H5m4-4-4 4 4 4"/></svg>',
+};
+
+/* ════════ الأكاديمية: الفروع والملاعب ════════
+   كل فرع مرسوم بإحداثياته الخاصة (مأخوذة من صورته الجوية)، ثم يوضع في
+   مكانه على خريطة المدينة. الملعب يُعرَّف بحجمه، ومنه مقاساته وسعره. */
+const FORMATS = { 5: { len: 40, wid: 20 }, 7: { len: 65, wid: 45 }, 9: { len: 90, wid: 60 }, 11: { len: 105, wid: 68 } };
+const fmtName = f => `${f} ضد ${f}`;
+const P = (n, x, y, w, h, format) => ({ n, frame: { x, y, w, h }, format });
+
+const BRANCHES = [
+  {
+    id: 'malqa', name: 'فرع الملقا', area: 'طريق أنس بن مالك', pos: { x: 0, y: 0 },
+    site: { x: 96, y: 170, w: 914, h: 1072 },
+    buildings: [[150, 338, 310, 238], [790, 384, 220, 156], [472, 556, 374, 136], [852, 546, 148, 134]],
+    pitches: [
+      P(1, 462, 196, 236, 322, 9), P(2, 802, 704, 170, 96, 5), P(3, 732, 818, 244, 378, 11), P(4, 430, 734, 286, 184, 7),
+      P(5, 430, 922, 286, 182, 7), P(6, 124, 644, 282, 190, 7), P(7, 124, 838, 282, 188, 7), P(8, 124, 1030, 282, 184, 7),
+    ],
+    open: 16 * 60, close: 25 * 60, slot: 90, gap: 0, days: [0, 1, 2, 3, 4, 5, 6],
+    prices: { 5: 250, 7: 400, 9: 600, 11: 900 }, peakOn: true, peakDays: [4, 5], peakPct: 15,
+  },
+  {
+    id: 'narjis', name: 'فرع النرجس', area: 'طريق الملك سلمان', pos: { x: 21000, y: -7000 },
+    site: { x: 0, y: 0, w: 820, h: 460 },
+    buildings: [[40, 40, 220, 170], [40, 240, 220, 180], [610, 270, 170, 150]],
+    pitches: [P(1, 300, 40, 286, 184, 7), P(2, 300, 236, 286, 184, 7), P(3, 610, 40, 170, 96, 5), P(4, 610, 148, 170, 96, 5)],
+    open: 17 * 60, close: 25 * 60, slot: 60, gap: 0, days: [0, 1, 2, 3, 4, 5, 6],
+    prices: { 5: 220, 7: 380 }, peakOn: false, peakDays: [4, 5], peakPct: 10,
+  },
+  {
+    id: 'yasmin', name: 'فرع الياسمين', area: 'شارع الأمير محمد بن سعد', pos: { x: 9500, y: 9000 },
+    site: { x: 0, y: 0, w: 740, h: 730 },
+    buildings: [[40, 450, 244, 240], [330, 580, 370, 110]],
+    pitches: [
+      P(1, 40, 40, 244, 378, 11), P(2, 320, 60, 170, 96, 5), P(3, 530, 60, 170, 96, 5),
+      P(4, 320, 176, 170, 96, 5), P(5, 530, 176, 170, 96, 5), P(6, 330, 300, 360, 240, 9),
+    ],
+    open: 16 * 60, close: 25 * 60, slot: 90, gap: 0, days: [0, 1, 2, 3, 4, 5, 6],
+    prices: { 5: 240, 9: 620, 11: 950 }, peakOn: true, peakDays: [4, 5], peakPct: 10,
+  },
+];
+// سياسة الحجز عبر تمرين: على مستوى الأكاديمية
+const POLICY = { confirmHours: 3, freeCancelHours: 12, payment: 'both' };
+
+for (const b of BRANCHES) {
+  b.center = { x: b.site.x + b.site.w / 2, y: b.site.y + b.site.h / 2 };
+  const ox = b.pos.x - b.center.x, oy = b.pos.y - b.center.y;
+  const W = r => ({ x: r.x + ox, y: r.y + oy, w: r.w, h: r.h });
+  b.wSite = W(b.site);
+  b.wBuildings = b.buildings.map(([x, y, w, h]) => W({ x, y, w, h }));
+  for (const p of b.pitches) {
+    p.key = `${b.id}-${p.n}`; p.branch = b; p.wf = W(p.frame);
+    p.len = FORMATS[p.format].len; p.wid = FORMATS[p.format].wid;
+    p.masts = p.len >= 85 ? 4 : p.len >= 55 ? 3 : 2;
+    p.name = `ملعب ${p.n}`;
+  }
+  const u = b.pitches.map(p => p.wf);
+  const x1 = Math.min(...u.map(r => r.x)), y1 = Math.min(...u.map(r => r.y));
+  b.wPitches = { x: x1, y: y1, w: Math.max(...u.map(r => r.x + r.w)) - x1, h: Math.max(...u.map(r => r.y + r.h)) - y1 };
+}
+const branchOf = id => BRANCHES.find(b => b.id === id);
+const pitchOf = key => { for (const b of BRANCHES) for (const p of b.pitches) if (p.key === key) return p; return null; };
+
+/* ════════ الخانات والحجوزات ════════ */
+function slotsOf(b) {
+  const out = [];
+  for (let t = b.open; t + b.slot <= b.close; t += b.slot + b.gap) out.push({ start: t, end: t + b.slot });
+  return out;
+}
+const weekday = off => dayDate(off).getDay();
+const isPeak = (b, off) => b.peakOn && b.peakDays.includes(weekday(off));
+function priceOf(b, p, off) {
+  const hourly = b.prices[p.format] * (isPeak(b, off) ? 1 + b.peakPct / 100 : 1);
+  return Math.round(hourly * b.slot / 60 / 5) * 5;
+}
+
+const TEAMS = ['دورة الخميس', 'شلة الياسمين', 'كورة الشركة', 'تمرين الحي', 'ودية الجمعة', 'أبطال الشمال', 'فريق الأحد', 'جماعة المسجد', 'كورة الدوام', 'ربع الاستراحة', 'نادي الصحة', 'دوري الأصدقاء', 'فريق الثلاثاء', 'كورة الزملاء', 'تمرين الصباح', 'شباب الحارة'];
+const NAMES = ['خالد المطيري', 'عبدالله الحربي', 'فهد الدوسري', 'سلطان الغامدي', 'تركي الشمري', 'محمد العتيبي', 'ريان القحطاني', 'نواف السبيعي', 'عمر الزهراني', 'بدر العنزي', 'يزيد القرني', 'ماجد الشهري', 'سعود البقمي', 'عبدالرحمن المالكي'];
+const PAYS = { app: 'دُفع في تمرين', venue: 'الدفع في الملعب', cash: 'دُفع نقدًا' };
+
+const OVR = new Map();      // تعديلات الأكاديمية على خانات بعينها: حجز يدوي، إلغاء، إغلاق، تأكيد
+const skey = (p, off, start) => `${p.key}|${off}|${start}`;
+
+function generated(b, p, off, s) {
+  const r = rng(`${p.key}|${off}|${s.start}|${b.slot}`);
+  const hour = (s.start % 1440) / 60;
+  let prob = hour >= 19 ? .84 : hour >= 17.5 ? .55 : hour < 3 ? .5 : .3;
+  if ([4, 5].includes(weekday(off))) prob += .1;
+  if (off >= 3) prob *= .82;
+  if (r() > prob) return null;
+  const manual = r() < .13;
+  const cap = p.format * 2 + (r() < .5 ? 2 : 0);
+  const k = r();
+  const reg = off === 0 && s.start <= NOW_MIN + 60 ? cap - Math.floor(k * 3) : off === 0 ? cap - Math.floor(k * 6) : Math.max(4, Math.floor(cap * (.35 + k * .6)));
+  const deadline = s.start + off * 1440 - POLICY.confirmHours * 60;
+  const pending = !manual && deadline > NOW_MIN && r() < .34;
+  const pay = manual ? 'venue' : r() < .7 ? 'app' : 'venue';
+  const booker = NAMES[Math.floor(r() * NAMES.length)];
+  return {
+    source: manual ? 'manual' : 'tamrin', team: manual ? null : TEAMS[Math.floor(r() * TEAMS.length)], booker,
+    phone: '05' + String(Math.floor(r() * 1e8)).padStart(8, '0'), cap: manual ? null : cap, reg: manual ? null : reg,
+    status: pending ? 'pending' : 'confirmed', deadline, pay, recurring: !manual && r() < .42,
+  };
+}
+
+/* حالة الخانة: محجوزة، متاحة، مغلقة، أو صيانة */
+function slotState(b, p, off, s) {
+  const st = { s, price: priceOf(b, p, off), past: off === 0 && s.end <= NOW_MIN, now: off === 0 && s.start <= NOW_MIN && NOW_MIN < s.end };
+  if (!b.days.includes(weekday(off))) return { ...st, kind: 'dayoff' };
+  const o = OVR.get(skey(p, off, s.start));
+  const tk = maintOf(p);
+  if (tk && !(o && o.kind === 'booked')) return { ...st, kind: 'maint', ticket: tk };
+  if (o) return { ...st, ...o, booking: o.booking ? { ...o.booking } : null };
+  const g = generated(b, p, off, s);
+  return g ? { ...st, kind: 'booked', booking: g } : { ...st, kind: 'free' };
+}
+function pitchDay(p, off) { return slotsOf(p.branch).map(s => slotState(p.branch, p, off, s)); }
+const playingNow = p => pitchDay(p, 0).find(x => x.now && x.kind === 'booked');
+
+function branchStats(b, off = 0) {
+  let total = 0, booked = 0, pending = 0, revenue = 0, playing = 0, maint = 0;
+  for (const p of b.pitches) {
+    if (maintOf(p)) maint++;
+    for (const x of pitchDay(p, off)) {
+      if (x.kind === 'dayoff') continue;
+      if (x.kind !== 'maint' && x.kind !== 'closed') total++;
+      if (x.kind === 'booked') { booked++; revenue += x.price; if (x.booking.status === 'pending') pending++; if (x.now) playing++; }
+    }
+  }
+  return { total, booked, pending, revenue, playing, maint, occ: total ? Math.round(booked / total * 100) : 0 };
+}
+
+/* ════════ الصيانة ════════ */
+const ISSUES = ['الإنارة', 'العشب', 'المرمى والشباك', 'السياج', 'غرف التبديل', 'أخرى'];
+let TICKETS = [
+  { id: 1, pitch: 'malqa-2', issue: 'الإنارة', note: 'كشافان في الجهة الشرقية لا يعملان، والملعب معتم في نصفه.', status: 'progress', closes: true, ago: 'منذ ساعتين' },
+  { id: 2, pitch: 'narjis-1', issue: 'المرمى والشباك', note: 'شبكة المرمى الشمالي ممزقة من الزاوية.', status: 'open', closes: false, ago: 'منذ 5 ساعات' },
+  { id: 3, pitch: 'yasmin-6', issue: 'العشب', note: 'العشب منخفض قرب نقطة الجزاء ويحتاج تعبئة مطاط.', status: 'open', closes: false, ago: 'أمس' },
+  { id: 4, pitch: 'malqa-7', issue: 'السياج', note: 'باب السياج الجانبي لا يُقفل.', status: 'done', closes: false, ago: 'قبل 3 أيام' },
+];
+const maintOf = p => TICKETS.find(t => t.pitch === p.key && t.closes && t.status !== 'done');
+const TK_STATUS = { open: 'مفتوح', progress: 'قيد العمل', done: 'انتهى' };
+
+/* ════════ الحالة ════════ */
+const ui = { view: 'map', level: 'city', branch: null, pitch: null, day: 0, open: null, mode: null, bkBranch: 'malqa', bkDay: 0, setupBranch: 'malqa', tkForm: null };
+
+/* ════════ التنبيه العائم ════════ */
+let toastT;
+function toast(msg) {
+  const el = $('toast');
+  el.innerHTML = I.check + `<span>${msg}</span>`;
+  el.classList.add('show');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => el.classList.remove('show'), 3200);
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   الخريطة: المدينة بفروعها، ثم الفرع بملاعبه، ثم الملعب نفسه.
+   مشهد واحد متصل، والكاميرا تطير بين المستويات. الملعب الذي يُلعب فيه
+   الآن تُضاء كشافاته؛ فالإنارة هنا تقول الحالة، لا الزينة.
+   ════════════════════════════════════════════════════════════════════ */
+const cv = $('map'), ctx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+const cam = { cx: 0, cy: 0, z: .02, ax: 0, ay: 0 };
+let camAnim = null;
+
+function resize() {
+  DPR = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  cv.width = W * DPR; cv.height = H * DPR;
+  const t = targetCam(); Object.assign(cam, t); camAnim = null;
+}
+
+function viewport() {
+  const mob = mobileQ.matches;
+  if (mob) {
+    const panelH = ui.pitch ? innerHeight * .58 + 84 : 150, top = ui.pitch ? 80 : 130;
+    return { x: 14, y: top, w: W - 28, h: Math.max(120, H - top - panelH - 12) };
+  }
+  const left = ui.pitch ? 24 + 400 + 24 : 40;
+  const right = W - 272 - 40;
+  return { x: left, y: 110, w: right - left, h: H - 110 - 96 };
+}
+function fit(r, vp, pad = 0, maxZ = Infinity) {
+  const w = r.w + pad * 2, h = r.h + pad * 2;
+  return { cx: r.x + r.w / 2, cy: r.y + r.h / 2, z: Math.min(vp.w / w, vp.h / h, maxZ), ax: vp.x + vp.w / 2, ay: vp.y + vp.h / 2 };
+}
+function cityRect() {
+  const xs = BRANCHES.map(b => b.pos.x), ys = BRANCHES.map(b => b.pos.y);
+  const x = Math.min(...xs), y = Math.min(...ys);
+  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+}
+function targetCam() {
+  const vp = viewport();
+  if (ui.pitch) { const p = pitchOf(ui.pitch).wf; return fit(p, vp, Math.max(p.w, p.h) * .12, 3.2); }
+  if (ui.branch) return fit(branchOf(ui.branch).wPitches, vp, 50);
+  return fit(cityRect(), vp, 6500);
+}
+const easeOut = t => 1 - Math.pow(1 - t, 4);
+function flyTo(dur = 1150) {
+  const to = targetCam();
+  if (reduceMotion) { Object.assign(cam, to); camAnim = null; return; }
+  camAnim = { t0: performance.now(), dur, from: { ...cam }, to };
+}
+function stepCam(now) {
+  if (!camAnim) return;
+  const { t0, dur, from, to } = camAnim;
+  const t = Math.min(1, (now - t0) / dur), e = easeOut(t);
+  const z = Math.exp(Math.log(from.z) + (Math.log(to.z) - Math.log(from.z)) * e);
+  // المركز يتحرك بنسبة تغيّر المقياس، فيبقى الهدف ثابتًا تحت العين أثناء الاقتراب
+  const big = Math.abs(Math.log(to.z / from.z)) > .4;
+  const w = big ? (1 / z - 1 / from.z) / (1 / to.z - 1 / from.z) : e;
+  cam.z = z;
+  cam.cx = from.cx + (to.cx - from.cx) * w; cam.cy = from.cy + (to.cy - from.cy) * w;
+  cam.ax = from.ax + (to.ax - from.ax) * e; cam.ay = from.ay + (to.ay - from.ay) * e;
+  if (t >= 1) camAnim = null;
+}
+const toScreen = (x, y) => ({ x: cam.ax + (x - cam.cx) * cam.z, y: cam.ay + (y - cam.cy) * cam.z });
+const toWorld = (x, y) => ({ x: cam.cx + (x - cam.ax) / cam.z, y: cam.cy + (y - cam.ay) / cam.z });
+const hair = (world, px) => Math.max(world, px / cam.z);
+const grey = (v, a = 1) => `rgba(${v},${v},${v},${a})`;
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+/* ════════ الكشافات ════════ */
+const lights = new Map();      // key → { on, at, from }
+const IGN = { delay: .32, stagger: .075, ramp: .42, fade: .38 };
+function lampLevel(sw, i, n, now) {
+  const t = (now - sw.at) / 1000;
+  if (sw.on) {
+    const start = IGN.delay + (i % Math.max(n / 2, 1)) * IGN.stagger, p = (t - start) / IGN.ramp;
+    if (p <= 0) return sw.from;
+    if (p >= 1) return 1;
+    const sm = p * p * (3 - 2 * p), flash = Math.exp(-Math.pow((p - .08) / .06, 2)) * .55;
+    return Math.max(sw.from, Math.min(1, sm + flash * (1 - p)));
+  }
+  const p = Math.min(Math.max(t / IGN.fade, 0), 1);
+  return sw.from * (1 - p * p * (3 - 2 * p));
+}
+function levelOf(key, i = 0, n = 2, now = performance.now()) { const sw = lights.get(key); return sw ? lampLevel(sw, i, n, now) : 0; }
+function setLight(key, on, delay = 0) {
+  const sw = lights.get(key), now = performance.now();
+  if (sw && sw.on === on) return;
+  lights.set(key, { on, at: now + delay, from: levelOf(key, 0, 2, now) });
+}
+/* الملاعب المضاءة: ما يُلعب فيه الآن، في الفرع المفتوح فقط */
+function syncLights(cascade = false) {
+  let i = 0;
+  for (const b of BRANCHES) for (const p of b.pitches) {
+    const on = ui.branch === b.id && !!playingNow(p);
+    setLight(p.key, on, on && cascade ? 380 + (i++) * 140 : 0);
+  }
+}
+
+/* ════════ الرسم ════════ */
+const ROADS = (() => {
+  const major = [
+    [[-24000, -15500], [42000, -14000]], [[-24000, -3200], [42000, -2400]], [[-24000, 5600], [42000, 6400]], [[-24000, 17500], [42000, 18200]],
+    [[-9200, -26000], [-8600, 28000]], [[4600, -26000], [5200, 28000]], [[15200, -26000], [15800, 28000]], [[30500, -26000], [31000, 28000]],
+    [[-24000, 24000], [42000, -21000]],
+  ];
+  const minor = [];
+  for (let x = -24000; x <= 42000; x += 1700) minor.push([[x, -26000], [x + 300, 28000]]);
+  for (let y = -26000; y <= 28000; y += 1700) minor.push([[-24000, y], [42000, y + 250]]);
+  return { major, minor };
+})();
+
+function worldTransform() { ctx.setTransform(DPR * cam.z, 0, 0, DPR * cam.z, DPR * (cam.ax - cam.cx * cam.z), DPR * (cam.ay - cam.cy * cam.z)); }
+function screenTransform() { ctx.setTransform(DPR, 0, 0, DPR, 0, 0); }
+
+function drawRoads() {
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = grey(19); ctx.lineWidth = 1 / cam.z;
+  ctx.beginPath(); for (const [a, b] of ROADS.minor) { ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); } ctx.stroke();
+  ctx.strokeStyle = grey(27); ctx.lineWidth = Math.max(60, 2.2 / cam.z);
+  ctx.beginPath(); for (const [a, b] of ROADS.major) { ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); } ctx.stroke();
+}
+
+function mastsOf(p) {
+  const f = p.wf, n = p.masts, land = f.w >= f.h, gap = 8, out = [];
+  for (let side = 0; side < 2; side++) for (let i = 0; i < n; i++) {
+    const fr = i / Math.max(n - 1, 1);
+    if (land) { const x = f.x + 12 + fr * (f.w - 24); out.push(side ? { x, y: f.y + f.h + gap, dx: 0, dy: -1 } : { x, y: f.y - gap, dx: 0, dy: 1 }); }
+    else { const y = f.y + 12 + fr * (f.h - 24); out.push(side ? { x: f.x + f.w + gap, y, dx: -1, dy: 0 } : { x: f.x - gap, y, dx: 1, dy: 0 }); }
+  }
+  return out;
+}
+
+function markings(L, Wd) {
+  const inset = Math.min(L, Wd) * .045, l = L - inset * 2, w = Wd - inset * 2;
+  const lines = new Path2D(), spots = new Path2D();
+  lines.roundRect(-l / 2, -w / 2, l, w, inset * .9);
+  lines.moveTo(0, -w / 2); lines.lineTo(0, w / 2);
+  const c = l * .087;
+  lines.moveTo(c, 0); lines.arc(0, 0, c, 0, Math.PI * 2);
+  const dot = Math.max(1.4, l * .006);
+  spots.moveTo(dot, 0); spots.arc(0, 0, dot, 0, Math.PI * 2);
+  for (const end of [-1, 1]) {
+    const gl = end * l / 2, bd = l * .157, bw = Math.min(w * .593, w - 8), ad = l * .052, aw = w * .27;
+    lines.rect(Math.min(gl, gl - end * bd), -bw / 2, bd, bw);
+    lines.rect(Math.min(gl, gl - end * ad), -aw / 2, ad, aw);
+    const sx = gl - end * l * .105;
+    const a0 = end < 0 ? -53 : 127, a1 = end < 0 ? 53 : 233, R = Math.PI / 180;
+    lines.moveTo(sx + c * Math.cos(a0 * R), c * Math.sin(a0 * R));
+    lines.arc(sx, 0, c, a0 * R, a1 * R);
+    spots.moveTo(sx + dot, 0); spots.arc(sx, 0, dot, 0, Math.PI * 2);
+    const g = w * .11;
+    lines.rect(end < 0 ? gl - 4 : gl, -g / 2, 4, g);
+  }
+  return { lines, spots };
+}
+const MARKS = new Map();
+const marksFor = (L, Wd) => { const k = `${L}x${Wd}`; if (!MARKS.has(k)) MARKS.set(k, markings(L, Wd)); return MARKS.get(k); };
+
+function drawPitch(p, now, dim, hover) {
+  const f = p.wf, rigs = mastsOf(p), land = f.w >= f.h;
+  const levels = rigs.map((_, i) => levelOf(p.key, i, rigs.length, now));
+  const lit = levels.reduce((a, b) => a + b, 0) / levels.length;
+  const base = 40 + 26 * lit + (hover ? 8 : 0);
+
+  ctx.save();
+  const turf = new Path2D(); turf.roundRect(f.x, f.y, f.w, f.h, 12);
+  ctx.fillStyle = grey(Math.round(base)); ctx.fill(turf);
+  ctx.clip(turf);
+  ctx.fillStyle = grey(Math.round(base + 3 + 4 * lit));
+  const bands = 12;
+  for (let i = 0; i < bands; i += 2) {
+    if (land) ctx.fillRect(f.x + i * f.w / bands, f.y, f.w / bands, f.h);
+    else ctx.fillRect(f.x, f.y + i * f.h / bands, f.w, f.h / bands);
+  }
+  if (lit > .001) {
+    // كل كشاف يرمي حزمة ضوء تنفرش على الملعب وتتقاطع مع حزم الجهة المقابلة
+    ctx.globalCompositeOperation = 'lighter';
+    const across = land ? f.h : f.w, cx = f.x + f.w / 2, cy = f.y + f.h / 2;
+    rigs.forEach((m, i) => {
+      const lv = levels[i]; if (lv < .001) return;
+      const reach = across * 1.05;
+      let ax = m.x + m.dx * across * .62, ay = m.y + m.dy * across * .62;
+      ax += (cx - ax) * .25; ay += (cy - ay) * .25;
+      ctx.save();
+      ctx.translate(m.x, m.y); ctx.rotate(Math.atan2(ay - m.y, ax - m.x)); ctx.scale(1, .62);
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, reach);
+      g.addColorStop(0, `rgba(255,255,255,${.26 * lv})`); g.addColorStop(.45, `rgba(255,255,255,${.11 * lv})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, reach, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    });
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  const tk = maintOf(p);
+  if (tk) {
+    // ملعب مغلق للصيانة: خطوط مائلة حمراء خافتة
+    ctx.strokeStyle = 'rgba(255,69,58,.22)'; ctx.lineWidth = hair(5, 1.5);
+    ctx.beginPath();
+    for (let d = -f.h; d < f.w; d += 22) { ctx.moveTo(f.x + d, f.y + f.h); ctx.lineTo(f.x + d + f.h, f.y); }
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // الخطوط
+  ctx.save();
+  ctx.translate(f.x + f.w / 2, f.y + f.h / 2);
+  if (!land) ctx.rotate(Math.PI / 2);
+  const L = land ? f.w : f.h, Wd = land ? f.h : f.w, mk = marksFor(L, Wd);
+  const line = Math.round(88 + 157 * lit);
+  ctx.strokeStyle = grey(line); ctx.fillStyle = grey(line);
+  ctx.lineWidth = hair(L * .0055, .9);
+  ctx.stroke(mk.lines); ctx.fill(mk.spots);
+  ctx.restore();
+
+  // أعمدة الإنارة
+  ctx.lineCap = 'round'; ctx.lineWidth = hair(3, 1);
+  rigs.forEach((m, i) => {
+    ctx.strokeStyle = grey(Math.round(62 + 193 * levels[i]));
+    ctx.beginPath(); ctx.moveTo(m.x - m.dy * 5, m.y + m.dx * 5); ctx.lineTo(m.x + m.dy * 5, m.y - m.dx * 5); ctx.stroke();
+  });
+
+  if (dim > 0.001) { ctx.fillStyle = `rgba(14,14,14,${dim})`; ctx.fill(turf); }
+  return lit;
+}
+
+const pitchDim = new Map();    // خفوت الملاعب غير المختارة، متحرك
+let hoverKey = null, hoverBranch = null;
+
+function frame(now) {
+  stepCam(now);
+  screenTransform();
+  ctx.fillStyle = '#0e0e0e'; ctx.fillRect(0, 0, W, H);
+
+  worldTransform();
+  drawRoads();
+  for (const b of BRANCHES) {
+    const s = b.wSite;
+    ctx.fillStyle = grey(22); ctx.beginPath(); ctx.roundRect(s.x, s.y, s.w, s.h, 34); ctx.fill();
+    ctx.strokeStyle = grey(32); ctx.lineWidth = hair(1.5, .75); ctx.stroke();
+    ctx.fillStyle = grey(29);
+    for (const r of b.wBuildings) { ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 18); ctx.fill(); }
+  }
+  const lit = new Map();
+  for (const b of BRANCHES) for (const p of b.pitches) {
+    const target = ui.pitch && ui.pitch !== p.key ? .55 : 0;
+    const d = pitchDim.get(p.key) ?? 0, nd = d + (target - d) * .12;
+    pitchDim.set(p.key, nd);
+    lit.set(p.key, drawPitch(p, now, nd, hoverKey === p.key));
+  }
+  // إطار الملعب المختار
+  if (ui.pitch) {
+    const f = pitchOf(ui.pitch).wf;
+    ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.5 / cam.z;
+    ctx.beginPath(); ctx.roundRect(f.x - 6 / cam.z, f.y - 6 / cam.z, f.w + 12 / cam.z, f.h + 12 / cam.z, 12 + 6 / cam.z); ctx.stroke();
+  }
+
+  screenTransform();
+  drawLabels(lit);
+  requestAnimationFrame(frame);
+}
+
+function drawLabels(lit) {
+  const z = cam.z;
+  const cityA = 1 - smooth(.05, .13, z);   // نقاط الفروع: تظهر من بعيد وتختفي عند الاقتراب
+  const pitchA = smooth(.12, .3, z);       // أرقام الملاعب وشريط خاناتها
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.direction = 'rtl';
+
+  if (cityA > .01) for (const b of BRANCHES) {
+    const c = toScreen(b.pos.x, b.pos.y), st = branchStats(b), hv = hoverBranch === b.id;
+    ctx.globalAlpha = cityA;
+    const g = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, 34);
+    g.addColorStop(0, 'rgba(255,255,255,.22)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c.x, c.y, 34, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(c.x, c.y, hv ? 8 : 6.5, 0, Math.PI * 2); ctx.fill();
+    ctx.font = '700 17px "Thmanyah Sans"'; ctx.fillText(b.name, c.x, c.y + 32);
+    ctx.font = '400 13px "Thmanyah Sans"'; ctx.fillStyle = 'rgba(255,255,255,.55)';
+    ctx.fillText(`${pl(b.pitches.length, 'ملعب', 'ملعبان', 'ملاعب', 'ملعبًا')} · ${st.playing ? `${st.playing} يلعبون الآن` : 'لا لعب الآن'}`, c.x, c.y + 52);
+    ctx.globalAlpha = 1;
+  }
+
+  if (pitchA > .01) for (const b of BRANCHES) {
+    if (ui.branch && ui.branch !== b.id) continue;
+    for (const p of b.pitches) {
+      const f = p.wf, c = toScreen(f.x + f.w / 2, f.y + f.h / 2), sw = f.w * z, sh = f.h * z;
+      if (c.x < -200 || c.x > W + 200 || c.y < -200 || c.y > H + 200) continue;
+      const sel = ui.pitch === p.key, l = lit.get(p.key) || 0, dim = pitchDim.get(p.key) || 0;
+      // الرقم يخفت كلما اشتعلت الإنارة، فالضوء نفسه يكفي دلالة
+      const a = pitchA * (1 - Math.min(l * 1.4, .7)) * (sel ? 0 : 1) * (1 - dim * 1.2);
+      if (a > .01) {
+        ctx.globalAlpha = a; ctx.fillStyle = '#fff';
+        ctx.font = `700 ${Math.round(Math.min(22, Math.max(13, Math.min(sw, sh) * .16)))}px "Thmanyah Sans"`;
+        ctx.fillText(String(p.n), c.x, c.y);
+        if (maintOf(p)) { ctx.font = '700 11px "Thmanyah Sans"'; ctx.fillStyle = '#ff453a'; ctx.fillText('صيانة', c.x, c.y + 18); }
+      }
+      // شريط خانات اليوم تحت كل ملعب: يقرأ المدير يومه من نظرة
+      const sa = pitchA * smooth(40, 80, sw) * (1 - dim * 1.4) * (ui.pitch ? 0 : 1);
+      if (sa > .01) {
+        const day = pitchDay(p, 0), n = day.length, bw = Math.min(sw * .82, 12 * n), gap = 2, seg = (bw - gap * (n - 1)) / n;
+        const y = toScreen(0, f.y + f.h).y + 10;
+        ctx.globalAlpha = sa;
+        day.forEach((x, i) => {
+          // من اليمين لليسار: أول خانة في اليمين
+          const sx = c.x + bw / 2 - (i + 1) * seg - i * gap;
+          ctx.fillStyle = x.kind === 'maint' || x.kind === 'closed' ? 'rgba(255,69,58,.7)'
+            : x.kind === 'booked' ? (x.booking.status === 'pending' ? '#ff9f0a' : x.past ? 'rgba(255,255,255,.35)' : '#fff')
+            : 'rgba(255,255,255,.12)';
+          ctx.beginPath(); ctx.roundRect(sx, y, seg, 4, 2); ctx.fill();
+          if (x.now) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(sx + seg / 2, y + 10, 1.8, 0, Math.PI * 2); ctx.fill(); }
+        });
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+}
+
+/* ════════ التفاعل مع الخريطة ════════ */
+function hitAt(x, y) {
+  if (cam.z < .1) {
+    for (const b of BRANCHES) { const c = toScreen(b.pos.x, b.pos.y); if (Math.hypot(c.x - x, c.y - y) < 40) return { branch: b }; }
+    return null;
+  }
+  const w = toWorld(x, y), slop = 14 / cam.z;
+  let best = null, bd = Infinity;
+  for (const b of BRANCHES) for (const p of b.pitches) {
+    const f = p.wf;
+    if (w.x > f.x - slop && w.x < f.x + f.w + slop && w.y > f.y - slop && w.y < f.y + f.h + slop) {
+      const d = Math.hypot(f.x + f.w / 2 - w.x, f.y + f.h / 2 - w.y);
+      if (d < bd) { bd = d; best = { pitch: p }; }
+    }
+  }
+  if (best) return best;
+  for (const b of BRANCHES) { const s = b.wSite; if (w.x > s.x && w.x < s.x + s.w && w.y > s.y && w.y < s.y + s.h) return { site: b }; }
+  return null;
+}
+
+let down = null;
+cv.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; });
+cv.addEventListener('pointerup', e => {
+  if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) return;
+  const h = hitAt(e.clientX, e.clientY);
+  if (h?.branch) return openBranch(h.branch.id);
+  if (h?.pitch) {
+    if (h.pitch.branch.id !== ui.branch) return openBranch(h.pitch.branch.id);
+    if (ui.pitch === h.pitch.key) return;
+    return openPitch(h.pitch.key);
+  }
+  if (h?.site && h.site.id !== ui.branch) return openBranch(h.site.id);
+  if (ui.pitch) return closePitch();
+});
+cv.addEventListener('pointermove', e => {
+  if (e.pointerType !== 'mouse') return;
+  const h = hitAt(e.clientX, e.clientY);
+  hoverKey = h?.pitch?.key ?? null; hoverBranch = h?.branch?.id ?? null;
+  cv.style.cursor = h && (h.branch || h.pitch || (h.site && h.site.id !== ui.branch)) ? 'pointer' : 'default';
+  showTip(h, e.clientX, e.clientY);
+});
+cv.addEventListener('pointerleave', () => { hoverKey = hoverBranch = null; hideTip(); });
+cv.addEventListener('wheel', e => {
+  // التمرير يتنقّل بين المستويات بدل التكبير الحر، فلا يتوه المدير في الخريطة
+  e.preventDefault();
+  if (camAnim || Math.abs(e.deltaY) < 30) return;
+  if (e.deltaY > 0) goUp();
+  else { const h = hitAt(e.clientX, e.clientY); if (h?.branch) openBranch(h.branch.id); else if (h?.pitch && ui.branch === h.pitch.branch.id && !ui.pitch) openPitch(h.pitch.key); }
+}, { passive: false });
+
+function showTip(h, x, y) {
+  const tip = $('tip');
+  if (!h || ui.pitch === h.pitch?.key || h.site) return hideTip();
+  let html = '';
+  if (h.branch) {
+    const s = branchStats(h.branch);
+    html = `<b>${h.branch.name}</b><span>${h.branch.area}</span><span>${s.booked} حجزًا اليوم · الإشغال ${s.occ}%</span>`;
+  } else {
+    const p = h.pitch, day = pitchDay(p, 0), cur = day.find(x => x.now), next = day.find(x => !x.past && !x.now && x.kind === 'booked');
+    const tk = maintOf(p);
+    html = `<b>${p.name} · ${fmtName(p.format)}</b>`;
+    if (tk) html += `<span style="color:var(--red)">مغلق للصيانة: ${tk.issue}</span>`;
+    else if (cur?.kind === 'booked') html += `<span>يلعب الآن: ${esc(cur.booking.team ?? cur.booking.booker)} حتى ${fmtT(cur.s.end)}</span>`;
+    else html += `<span>متاح الآن</span>`;
+    if (next && !tk) html += `<span>التالي ${fmtT(next.s.start)}: ${esc(next.booking.team ?? next.booking.booker)}</span>`;
+  }
+  tip.innerHTML = html;
+  tip.style.transform = '';
+  tip.style.left = `${Math.min(x + 16, W - 280)}px`; tip.style.top = `${y + 18}px`;
+  tip.classList.add('show');
+}
+function hideTip() { $('tip').classList.remove('show'); }
+
+/* ════════ التنقّل بين المستويات ════════ */
+function openBranch(id) {
+  ui.branch = id; ui.pitch = null; ui.open = null; ui.mode = null;
+  $('panel').classList.remove('show'); document.body.classList.remove('panel-open');
+  hideTip(); flyTo(); syncLights(true); renderChrome();
+}
+function openPitch(key, opts = {}) {
+  const p = pitchOf(key);
+  if (ui.branch !== p.branch.id) { ui.branch = p.branch.id; syncLights(true); }
+  ui.pitch = key; ui.day = opts.day ?? 0; ui.open = opts.open ?? null; ui.mode = null;
+  hideTip(); renderPanel(); $('panel').classList.add('show'); document.body.classList.add('panel-open');
+  flyTo(); renderChrome();
+  if (opts.open != null) requestAnimationFrame(() => document.querySelector('.slot.open')?.scrollIntoView({ block: 'center' }));
+}
+function closePitch() {
+  ui.pitch = null; ui.open = null; ui.mode = null;
+  $('panel').classList.remove('show'); document.body.classList.remove('panel-open');
+  flyTo(); renderChrome();
+}
+function goCity() { ui.branch = null; ui.pitch = null; $('panel').classList.remove('show'); document.body.classList.remove('panel-open'); syncLights(); flyTo(1300); renderChrome(); }
+function goUp() { if (ui.pitch) closePitch(); else if (ui.branch) goCity(); }
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.target.tagName === 'INPUT') return;
+  if (ui.view !== 'map') return;
+  if (ui.mode) { ui.mode = null; renderPanel(); } else goUp();
+});
+
+/* ════════ الواجهة حول الخريطة: الإحصائيات والمسار ════════ */
+let statsT;
+function renderStats() {
+  const el = $('stats');
+  const fill = () => {
+    const list = ui.branch ? [branchOf(ui.branch)] : BRANCHES;
+    const s = list.map(b => branchStats(b)).reduce((a, x) => { for (const k in x) a[k] = (a[k] || 0) + x[k]; return a; }, {});
+    const occ = s.total ? Math.round(s.booked / s.total * 100) : 0;
+    const items = [
+      [`${occ}<small>%</small>`, 'الإشغال اليوم', ''],
+      [s.booked, 'حجوزات اليوم', ''],
+      [s.playing, 'يلعبون الآن', '<i class="dot lit"></i>'],
+      [s.pending, 'بانتظار التأكيد', '<i class="dot orange"></i>'],
+      [`${money(s.revenue)}<small>ر.س</small>`, 'إيراد اليوم', ''],
+    ];
+    if (!ui.branch) items.unshift([BRANCHES.length, 'فروع', '']);
+    if (s.maint) items.push([s.maint, 'صيانة', '<i class="dot red"></i>']);
+    el.innerHTML = items.map(([v, l, ic]) => `<div class="stat"><span>${ic}${l}</span><b>${v}</b></div>`).join('');
+  };
+  clearTimeout(statsT);
+  if (reduceMotion || !el.innerHTML) return fill();
+  el.classList.add('swap');
+  statsT = setTimeout(() => { fill(); el.classList.remove('swap'); }, 300);
+}
+function renderCrumbs() {
+  const el = $('crumbs'), parts = [];
+  parts.push(`<button data-c="city" class="${!ui.branch ? 'cur' : ''}">كل الفروع</button>`);
+  if (ui.branch) parts.push(`<span class="sep">‹</span><button data-c="branch" class="${!ui.pitch ? 'cur' : ''}">${branchOf(ui.branch).name}</button>`);
+  if (ui.pitch) parts.push(`<span class="sep">‹</span><button class="cur">${pitchOf(ui.pitch).name}</button>`);
+  const hint = !ui.branch ? 'اختر فرعًا' : !ui.pitch ? 'اختر ملعبًا لعرض خاناته' : '';
+  if (hint) parts.push(`<span class="hint">${hint}</span>`);
+  el.innerHTML = parts.join('');
+}
+$('crumbs').addEventListener('click', e => {
+  const c = e.target.closest('button')?.dataset.c;
+  if (c === 'city') goCity(); else if (c === 'branch') openBranch(ui.branch);
+});
+function renderChrome() { renderStats(); renderCrumbs(); renderNav(); }
+
+(() => {
+  $('today').querySelector('b').textContent = fmtD(TODAY, { day: 'numeric', month: 'long' });
+  $('today').querySelector('span').textContent = `${fmtD(TODAY, { weekday: 'long' })} · الساعة ${fmtT(NOW_MIN)}`;
+})();
+
+/* ════════════════════════════════════════════════════════════════════
+   بطاقة الملعب: خانات اليوم، ومن حجز، وكم سجّل في تمرينه
+   ════════════════════════════════════════════════════════════════════ */
+function slotStatusTags(x) {
+  if (x.kind !== 'booked') return '';
+  const b = x.booking, t = [];
+  if (x.now) t.push('<span class="tag mute"><i class="dot lit"></i>يلعبون الآن</span>');
+  else if (b.status === 'pending') t.push('<span class="tag wait">بانتظار التأكيد</span>');
+  else if (!x.past) t.push('<span class="tag ok">مؤكد</span>');
+  return t.join('');
+}
+
+function slotRow(p, x, i) {
+  const b = x.booking, open = ui.open === i;
+  let cls = x.kind, body = '', side = '';
+  if (x.past) cls += ' past';
+  if (x.now) cls += ' now';
+  if (x.kind === 'booked') {
+    const title = b.team ?? b.booker;
+    const sub = b.source === 'tamrin' ? `${b.booker}${b.recurring ? ' · أسبوعي' : ''}` : 'حجز يدوي';
+    body = `<b>${esc(title)}</b><span>${esc(sub)}</span>`;
+    side = b.source === 'tamrin'
+      ? `<span class="reg">${b.reg}<small> من ${b.cap}</small></span><span class="minibar"><i style="width:${Math.min(100, b.reg / b.cap * 100)}%"></i></span>`
+      : `<span class="tag mute">${I.phone.replace('<svg', '<svg width="12" height="12"')}يدوي</span>`;
+    if (b.status === 'pending' && !x.past) side = `<span class="tag wait">بانتظار التأكيد</span>` + `<span class="reg">${b.reg}<small> من ${b.cap}</small></span>`;
+  } else if (x.kind === 'free') {
+    body = `<b>${x.past ? 'لم تُحجز' : 'متاحة'}</b><span class="num">${money(x.price)} ر.س</span>`;
+  } else if (x.kind === 'closed') {
+    body = `<b>مغلقة</b><span>${esc(x.reason || 'أغلقتها الأكاديمية')}</span>`;
+  } else if (x.kind === 'maint') {
+    body = `<b>صيانة</b><span>${esc(x.ticket.issue)}</span>`;
+  }
+  return `<div class="slot ${cls} ${open ? 'open' : ''}" data-i="${i}">
+    <button class="slot-row" data-act="toggle" data-i="${i}">
+      <div class="sl-time"><b>${fmtT(x.s.start, true)}</b><span>إلى ${fmtT(x.s.end)}</span></div>
+      <div class="sl-body">${body}</div>
+      <div class="sl-side">${side}</div>
+    </button>
+    ${open ? slotDetail(p, x, i) : ''}
+  </div>`;
+}
+
+function slotDetail(p, x, i) {
+  const b = x.booking;
+  if (x.kind === 'booked') {
+    if (ui.mode === 'cancel') {
+      return `<div class="sd">
+        <div class="sd-warn">${b.source === 'tamrin'
+          ? `نلغي حجز «${esc(b.team)}»؟ يصل ${esc(b.booker.split(' ')[0])} والمسجّلين إشعار في تمرين، وتعود الخانة متاحة للحجز.`
+          : `نلغي حجز ${esc(b.booker)}؟ تعود الخانة متاحة للحجز.`}</div>
+        <div class="acts"><button class="btn danger grow" data-act="cancel-yes" data-i="${i}">إلغاء الحجز</button><button class="btn grow" data-act="back" data-i="${i}">تراجع</button></div>
+      </div>`;
+    }
+    const pending = b.status === 'pending' && !x.past;
+    const elapsed = x.now ? Math.round((NOW_MIN - x.s.start) / (x.s.end - x.s.start) * 100) : 0;
+    const repeatTxt = b.recurring ? `كل ${WEEKDAYS[weekday(ui.day)]}` : 'مرة واحدة';
+    return `<div class="sd">
+      <div class="sd-who"><span class="av">${esc(b.booker[0])}</span><div><b>${esc(b.booker)}</b><span>${b.source === 'tamrin' ? `منظّم «${esc(b.team)}» في تمرين` : 'حجز عبر الهاتف'}</span></div></div>
+      ${b.source === 'tamrin' ? `<div class="sd-reg">
+        <div class="top"><span>التسجيل في التمرين</span><b>${b.reg} من ${b.cap}</b></div>
+        <div class="bar"><i style="width:${Math.min(100, b.reg / b.cap * 100)}%"></i></div>
+        ${x.now ? `<div class="note">مضى ${elapsed}% من الوقت، ينتهي ${fmtT(x.s.end)}</div>` : ''}
+      </div>` : ''}
+      ${pending ? `<div class="sd-warn">لم يُؤكَّد بعد. إن لم يؤكد المنظّم قبل ${fmtT(b.deadline)}${b.deadline >= 1440 ? ` ${dayLabel(Math.floor(b.deadline / 1440))}` : ''} تُلغى الخانة تلقائيًا وتعود متاحة.</div>` : ''}
+      <div class="sd-grid">
+        <div><small>الحالة</small><b>${x.past ? 'انتهى' : x.now ? 'يلعبون الآن' : pending ? 'بانتظار التأكيد' : 'مؤكد'}</b></div>
+        <div><small>الدفع</small><b>${PAYS[b.pay]}</b></div>
+        <div><small>السعر</small><b class="num">${money(x.price)} ر.س</b></div>
+        <div><small>التكرار</small><b>${repeatTxt}</b></div>
+      </div>
+      ${x.past ? '' : `<div class="acts">
+        ${pending ? `<button class="btn ok" data-act="confirm" data-i="${i}">${I.check}تأكيد الحجز</button>` : ''}
+        <a class="btn" href="tel:${b.phone}">${I.phone}اتصال</a>
+        ${x.now ? '' : `<button class="btn danger" data-act="cancel" data-i="${i}">إلغاء</button>`}
+      </div>`}
+    </div>`;
+  }
+  if (x.kind === 'free' && !x.past) {
+    if (ui.mode === 'manual') {
+      return `<div class="sd">
+        <div class="field"><label>الاسم</label><input id="mName" placeholder="مثل: سعد الحربي" autocomplete="off"></div>
+        <div class="field"><label>رقم الجوال</label><input id="mPhone" inputmode="tel" placeholder="05xxxxxxxx" dir="ltr" style="text-align:right" autocomplete="off"></div>
+        <div class="acts"><button class="btn primary grow" data-act="manual-yes" data-i="${i}">احجز ${fmtT(x.s.start)}</button><button class="btn" data-act="back" data-i="${i}">تراجع</button></div>
+      </div>`;
+    }
+    return `<div class="sd">
+      <div class="sd-grid"><div><small>المدة</small><b>${durLabel(x.s.end - x.s.start)}</b></div><div><small>السعر</small><b class="num">${money(x.price)} ر.س${isPeak(p.branch, ui.day) ? ' · ذروة' : ''}</b></div></div>
+      <div class="acts"><button class="btn primary" data-act="manual" data-i="${i}">${I.pen}حجز يدوي</button><button class="btn" data-act="close" data-i="${i}">${I.lock}إغلاق الخانة</button></div>
+    </div>`;
+  }
+  if (x.kind === 'closed') return `<div class="sd"><div class="acts"><button class="btn primary" data-act="reopen" data-i="${i}">فتح الخانة</button></div></div>`;
+  if (x.kind === 'maint') return `<div class="sd"><div class="sd-warn">${esc(x.ticket.note)}</div><div class="acts"><button class="btn" data-act="to-maint">${I.wrench}بلاغ الصيانة</button></div></div>`;
+  return '';
+}
+
+function renderPanel() {
+  if (!ui.pitch) return;
+  const p = pitchOf(ui.pitch), b = p.branch, day = pitchDay(p, ui.day);
+  const cur = ui.day === 0 ? day.find(x => x.now) : null, tk = maintOf(p);
+  let pill = '';
+  if (tk) pill = `<span class="pill" style="color:var(--red)"><i class="dot red"></i>مغلق للصيانة</span>`;
+  else if (cur?.kind === 'booked') pill = `<span class="pill"><i class="dot lit"></i>يلعب الآن ${esc(cur.booking.team ?? cur.booking.booker)}</span>`;
+  else if (ui.day === 0) pill = `<span class="pill"><i class="dot green"></i>متاح الآن</span>`;
+  const booked = day.filter(x => x.kind === 'booked'), sellable = day.filter(x => x.kind !== 'maint' && x.kind !== 'closed' && x.kind !== 'dayoff');
+  const rev = booked.reduce((a, x) => a + x.price, 0);
+  const days = Array.from({ length: 7 }, (_, d) => {
+    const off = !b.days.includes(weekday(d));
+    return `<button class="day ${d === ui.day ? 'on' : ''} ${off ? 'off' : ''}" data-day="${d}"><b>${dayLabel(d)}</b><span>${fmtD(dayDate(d), { day: 'numeric', month: 'short' })}</span></button>`;
+  }).join('');
+  const dayOff = day[0]?.kind === 'dayoff';
+  $('panel').innerHTML = `
+    <div class="pn-head">
+      <button class="pn-close" data-act="close-panel" aria-label="إغلاق">${I.x}</button>
+      <h2>${p.name}</h2>
+      <p>${b.name} · ${fmtName(p.format)} · ${p.len}×${p.wid} م</p>
+      ${pill}
+    </div>
+    <div class="days" id="days">${days}</div>
+    ${dayOff ? `<div class="empty">الفرع مغلق في هذا اليوم</div>` : `
+    <div class="pn-sum"><span><b>${booked.length}</b> من ${sellable.length} خانات محجوزة</span><span><b class="num">${money(rev)}</b> ر.س</span></div>
+    <div class="slots" id="slots">${day.map((x, i) => slotRow(p, x, i)).join('')}</div>`}`;
+}
+
+$('panel').addEventListener('click', e => {
+  const dayBtn = e.target.closest('[data-day]');
+  if (dayBtn) { ui.day = +dayBtn.dataset.day; ui.open = null; ui.mode = null; const sc = $('days').scrollLeft; renderPanel(); $('days').scrollLeft = sc; return; }
+  const el = e.target.closest('[data-act]'); if (!el) return;
+  const act = el.dataset.act, i = +el.dataset.i, p = ui.pitch && pitchOf(ui.pitch);
+  if (act === 'close-panel') return closePitch();
+  if (act === 'to-maint') return setView('maint');
+  const x = p && pitchDay(p, ui.day)[i], k = x && skey(p, ui.day, x.s.start);
+  const keepScroll = fn => { const s = $('slots')?.scrollTop; fn(); renderPanel(); if ($('slots')) $('slots').scrollTop = s; };
+  switch (act) {
+    case 'toggle': return keepScroll(() => { ui.open = ui.open === i ? null : i; ui.mode = null; });
+    case 'back': return keepScroll(() => { ui.mode = null; });
+    case 'cancel': case 'manual': {
+      keepScroll(() => { ui.mode = act; });
+      if (act === 'manual') $('mName')?.focus();
+      return;
+    }
+    case 'cancel-yes': {
+      const who = x.booking.source === 'tamrin' ? `وأُبلغ ${x.booking.booker.split(' ')[0]} في تمرين` : '';
+      OVR.set(k, { kind: 'free' });
+      keepScroll(() => { ui.mode = null; });
+      toast(`أُلغي الحجز ${who}`.trim()); return refresh();
+    }
+    case 'confirm': {
+      OVR.set(k, { kind: 'booked', booking: { ...x.booking, status: 'confirmed', pay: 'cash' } });
+      keepScroll(() => {});
+      toast(`تأكّد حجز «${x.booking.team}» ووصل منظّمه إشعار`); return refresh();
+    }
+    case 'manual-yes': {
+      const name = $('mName').value.trim(), phone = $('mPhone').value.trim();
+      if (!name) { $('mName').focus(); return; }
+      OVR.set(k, { kind: 'booked', booking: { source: 'manual', booker: name, phone: phone || '', status: 'confirmed', pay: 'venue', recurring: false } });
+      keepScroll(() => { ui.mode = null; });
+      toast(`حُجزت ${fmtT(x.s.start)} باسم ${name}`); return refresh();
+    }
+    case 'close': OVR.set(k, { kind: 'closed', reason: 'أغلقتها الأكاديمية' }); keepScroll(() => {}); toast('أُغلقت الخانة، ولن تظهر للحجز في تمرين'); return refresh();
+    case 'reopen': OVR.delete(k); keepScroll(() => {}); toast('فُتحت الخانة وصارت متاحة في تمرين'); return refresh();
+  }
+});
+$('panel').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') document.querySelector('[data-act="manual-yes"]')?.click(); });
+
+function refresh() { syncLights(); renderStats(); renderNav(); if (ui.view === 'bookings') renderBookings(); if (ui.view === 'maint') renderMaint(); }
+
+/* ════════════════════════════════════════════════════════════════════
+   القائمة والصفحات
+   ════════════════════════════════════════════════════════════════════ */
+const NAV = [
+  { group: 'الأكاديمية', items: [{ v: 'map', t: 'الملاعب', i: I.map }, { v: 'bookings', t: 'الحجوزات', i: I.cal }] },
+  { group: 'العمليات', items: [{ v: 'maint', t: 'الصيانة', i: I.wrench }] },
+  { group: 'الإدارة', items: [{ v: 'setup', t: 'المواعيد والأسعار', i: I.clock }] },
+];
+function renderNav() {
+  const booked = BRANCHES.reduce((a, b) => a + branchStats(b).booked, 0);
+  const pending = BRANCHES.reduce((a, b) => a + [0, 1, 2].reduce((s, d) => s + branchStats(b, d).pending, 0), 0);
+  const openTk = TICKETS.filter(t => t.status !== 'done').length;
+  const counts = { map: '', bookings: pending ? `<span class="count warn">${pending} بانتظار</span>` : `<span class="count">${booked}</span>`, maint: openTk ? `<span class="count">${openTk}</span>` : '', setup: '' };
+  $('nav').innerHTML = NAV.map(g => `<div class="sb-group"><div class="sb-title">${g.group}</div>${g.items.map(it =>
+    `<button class="sb-item" data-v="${it.v}" ${ui.view === it.v ? 'aria-current="page"' : ''}>${it.i}<span>${it.t}</span>${counts[it.v]}</button>`).join('')}</div>`).join('');
+}
+$('nav').addEventListener('click', e => { const v = e.target.closest('[data-v]')?.dataset.v; if (v) setView(v); });
+
+function setView(v) {
+  if (v === ui.view && v !== 'map') return;
+  ui.view = v;
+  document.body.classList.toggle('view-map', v === 'map');
+  for (const id of ['bookings', 'maint', 'setup']) $(`pg-${id}`).classList.toggle('show', v === id);
+  if (v !== 'map') { $('panel').classList.remove('show'); document.body.classList.remove('panel-open'); hideTip(); }
+  else if (ui.pitch) { renderPanel(); $('panel').classList.add('show'); document.body.classList.add('panel-open'); }
+  if (v === 'bookings') renderBookings();
+  if (v === 'maint') renderMaint();
+  if (v === 'setup') renderSetup();
+  renderNav();
+}
+
+const segOf = (name, items, cur) => `<div class="seg" data-seg="${name}">${items.map(([v, t]) => `<button data-v="${v}" class="${String(v) === String(cur) ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+const branchSeg = (name, cur) => segOf(name, BRANCHES.map(b => [b.id, b.name]), cur);
+
+/* ════════ الحجوزات: جدول يوم كامل للفرع ════════ */
+function renderBookings() {
+  const b = branchOf(ui.bkBranch), off = ui.bkDay, s = branchStats(b, off), slots = slotsOf(b);
+  const dayoff = !b.days.includes(weekday(off));
+  const days = Array.from({ length: 7 }, (_, d) => [d, d < 2 ? dayLabel(d) : `${dayLabel(d)} ${fmtD(dayDate(d), { day: 'numeric' })}`]);
+  const head = `<div></div>` + slots.map(x => `<div class="bg-h">${fmtT(x.start)}</div>`).join('');
+  const rows = b.pitches.map(p => {
+    const day = pitchDay(p, off);
+    return `<div class="bg-p"><b>${p.name}</b><span>${fmtName(p.format)}</span></div>` + day.map((x, i) => {
+      let cls = x.kind, t = '', sub = '';
+      if (x.kind === 'booked') {
+        const bk = x.booking; t = esc(bk.team ?? bk.booker);
+        if (bk.status === 'pending' && !x.past) { cls = 'pending'; sub = `بانتظار التأكيد · ${bk.reg}/${bk.cap}`; }
+        else sub = bk.source === 'tamrin' ? `${bk.reg} من ${bk.cap}${bk.recurring ? ' · أسبوعي' : ''}` : 'حجز يدوي';
+      } else if (x.kind === 'free') { t = 'متاحة'; sub = `${money(x.price)} ر.س`; }
+      else if (x.kind === 'closed') { t = 'مغلقة'; }
+      else if (x.kind === 'maint') { t = 'صيانة'; sub = x.ticket.issue; }
+      if (x.past) cls += ' past';
+      if (x.now) cls += ' now';
+      return `<button class="cell ${cls}" data-p="${p.key}" data-i="${i}"><b>${t}</b><span>${sub}</span></button>`;
+    }).join('');
+  }).join('');
+  $('pg-bookings').innerHTML = `<div class="page-in">
+    <div class="pg-head"><div><h1>الحجوزات</h1><p>${b.name} · ${fmtD(dayDate(off), { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>${branchSeg('bkBranch', b.id)}</div>
+    <div class="chips" data-seg="bkDay">${days.map(([v, t]) => `<button class="chip ${v === off ? 'on' : ''}" data-v="${v}">${t}</button>`).join('')}</div>
+    ${dayoff ? '<div class="card empty">الفرع مغلق في هذا اليوم</div>' : `
+    <div class="kpis">
+      <div class="stat"><span>الإشغال</span><b>${s.occ}<small>%</small></b></div>
+      <div class="stat"><span>محجوزة</span><b>${s.booked}<small>من ${s.total}</small></b></div>
+      <div class="stat"><span><i class="dot orange"></i>بانتظار التأكيد</span><b>${s.pending}</b></div>
+      <div class="stat"><span>الإيراد المتوقع</span><b>${money(s.revenue)}<small>ر.س</small></b></div>
+    </div>
+    <div class="grid-wrap"><div class="bgrid" style="grid-template-columns: 110px repeat(${slots.length}, minmax(128px, 1fr))">${head}${rows}</div></div>
+    <p class="sub" style="color:var(--fg3);font-size:13px">اضغط أي خانة لفتحها على خريطة الملعب.</p>`}
+  </div>`;
+}
+$('pg-bookings').addEventListener('click', e => {
+  const seg = e.target.closest('[data-seg] [data-v]');
+  if (seg) { const n = seg.closest('[data-seg]').dataset.seg; ui[n] = n === 'bkDay' ? +seg.dataset.v : seg.dataset.v; return renderBookings(); }
+  const cell = e.target.closest('.cell');
+  if (cell) { setView('map'); openPitch(cell.dataset.p, { day: ui.bkDay, open: +cell.dataset.i }); }
+});
+
+/* ════════ الصيانة ════════ */
+function affectedBy(pitchKey) {
+  const p = pitchOf(pitchKey); let n = 0, teams = [];
+  for (let d = 0; d < 2; d++) for (const x of pitchDay(p, d)) if (x.kind === 'booked' && !x.past) { n++; if (x.booking.team) teams.push(x.booking.team); }
+  return { n, teams };
+}
+function renderMaint() {
+  const f = ui.tkForm;
+  const list = [...TICKETS].sort((a, b) => (a.status === 'done') - (b.status === 'done'));
+  let form = '';
+  if (f) {
+    const b = branchOf(f.branch), aff = f.pitch && f.closes ? affectedBy(f.pitch) : null;
+    form = `<div class="card"><div class="new-tk">
+      <div class="full" style="display:flex;justify-content:space-between;align-items:center"><h3>بلاغ جديد</h3><button class="pn-close" style="position:static" data-tk="cancel">${I.x}</button></div>
+      <div class="full field"><label>الفرع</label>${branchSeg('tkBranch', f.branch)}</div>
+      <div class="full field"><label>الملعب</label><div class="chips" data-chips="pitch">${b.pitches.map(p => `<button class="chip ${f.pitch === p.key ? 'on' : ''}" data-v="${p.key}">${p.name} · ${fmtName(p.format)}</button>`).join('')}</div></div>
+      <div class="full field"><label>المشكلة</label><div class="chips" data-chips="issue">${ISSUES.map(s => `<button class="chip ${f.issue === s ? 'on' : ''}" data-v="${s}">${s}</button>`).join('')}</div></div>
+      <div class="full field"><label>وصف مختصر</label><input id="tkNote" placeholder="مثل: كشاف معطل في الزاوية الشمالية" value="${esc(f.note || '')}"></div>
+      <div class="full row" style="padding:4px 0"><div class="l"><b>إغلاق الملعب حتى الإصلاح</b><span>تختفي خاناته من تمرين، ولا يُحجز</span></div><button class="switch ${f.closes ? 'on' : ''}" data-tk="closes" aria-label="إغلاق الملعب"></button></div>
+      ${aff ? `<div class="full affected">${aff.n
+        ? `يتأثر <b>${pl(aff.n, 'حجز واحد', 'حجزان', 'حجوزات', 'حجزًا')}</b> اليوم وغدًا${aff.teams.length ? ` منها ${aff.teams.slice(0, 3).map(t => `«${esc(t)}»`).join('، ')}` : ''}. يصل أصحابها إشعار في تمرين يقترح عليهم ملعبًا متاحًا في نفس الوقت، أو استرداد المبلغ.`
+        : 'لا حجوزات على هذا الملعب اليوم وغدًا.'}</div>` : ''}
+      <div class="full acts"><button class="btn primary" data-tk="save">${I.check}أرسل البلاغ</button></div>
+    </div></div>`;
+  }
+  $('pg-maint').innerHTML = `<div class="page-in">
+    <div class="pg-head"><div><h1>الصيانة</h1><p>${pl(TICKETS.filter(t => t.status !== 'done').length, 'بلاغ مفتوح', 'بلاغان مفتوحان', 'بلاغات مفتوحة', 'بلاغًا مفتوحًا')}</p></div>
+      ${f ? '' : `<button class="btn primary" data-tk="new">${I.plus}بلاغ جديد</button>`}</div>
+    ${form}
+    <div class="tickets">${list.map(t => {
+      const p = pitchOf(t.pitch);
+      return `<div class="tk ${t.status === 'done' ? 'done' : ''}">
+        <div class="tk-top"><span class="tk-no">${p.n}</span><div><b>${t.issue}</b><span>${p.name} · ${p.branch.name} · ${t.ago}</span></div></div>
+        <p class="tk-note">${esc(t.note)}</p>
+        <div class="tk-foot">${segOf(`tk-${t.id}`, Object.entries(TK_STATUS), t.status)}
+          ${t.closes && t.status !== 'done' ? `<span class="tag closed">${I.lock.replace('<svg', '<svg width="12" height="12"')}الملعب مغلق</span>` : ''}</div>
+      </div>`;
+    }).join('')}</div>
+  </div>`;
+}
+$('pg-maint').addEventListener('click', e => {
+  const f = ui.tkForm;
+  const seg = e.target.closest('[data-seg] [data-v]');
+  if (seg) {
+    const n = seg.closest('[data-seg]').dataset.seg;
+    if (n === 'tkBranch') { f.note = $('tkNote')?.value; f.branch = seg.dataset.v; f.pitch = null; return renderMaint(); }
+    const t = TICKETS.find(t => `tk-${t.id}` === n);
+    if (t) { t.status = seg.dataset.v; if (t.status === 'done') toast(`انتهت صيانة ${pitchOf(t.pitch).name}${t.closes ? ' وعادت خاناته للحجز في تمرين' : ''}`); renderMaint(); refreshAfterMaint(); }
+    return;
+  }
+  const chip = e.target.closest('[data-chips] [data-v]');
+  if (chip) { f.note = $('tkNote')?.value; f[chip.closest('[data-chips]').dataset.chips] = chip.dataset.v; return renderMaint(); }
+  const a = e.target.closest('[data-tk]')?.dataset.tk;
+  if (a === 'new') { ui.tkForm = { branch: ui.branch || 'malqa', pitch: null, issue: null, closes: false }; return renderMaint(); }
+  if (a === 'cancel') { ui.tkForm = null; return renderMaint(); }
+  if (a === 'closes') { f.note = $('tkNote')?.value; f.closes = !f.closes; return renderMaint(); }
+  if (a === 'save') {
+    f.note = $('tkNote').value.trim();
+    if (!f.pitch || !f.issue) return toast('اختر الملعب والمشكلة');
+    const aff = f.closes ? affectedBy(f.pitch).n : 0;
+    TICKETS.unshift({ id: Date.now(), pitch: f.pitch, issue: f.issue, note: f.note || 'بلا وصف', status: 'open', closes: f.closes, ago: 'الآن' });
+    ui.tkForm = null; renderMaint(); refreshAfterMaint();
+    toast(f.closes ? `أُغلق ${pitchOf(f.pitch).name}${aff ? ` وأُبلغ أصحاب ${pl(aff, 'حجز واحد', 'حجزين', 'حجوزات', 'حجزًا')}` : ''}` : 'وصل البلاغ لفريق الصيانة');
+  }
+});
+function refreshAfterMaint() { syncLights(); renderStats(); renderNav(); if (ui.pitch) renderPanel(); }
+
+/* ════════ المواعيد والأسعار ════════
+   إعداد واحد لكل فرع يشمل كل ملاعبه: من متى إلى متى، وكم مدة الخانة.
+   لا تعديل لملعب بعينه في هذه المرحلة، عمدًا: البساطة أولًا. */
+const SLOT_OPTS = [[60, 'ساعة'], [90, 'ساعة ونصف'], [120, 'ساعتان']];
+const GAP_OPTS = [[0, 'بلا فاصل'], [15, '15 دقيقة'], [30, '30 دقيقة']];
+const DAY_ORDER = [0, 1, 2, 3, 4, 5, 6];
+function renderSetup() {
+  const b = branchOf(ui.setupBranch), slots = slotsOf(b), span = b.close - b.open;
+  const formats = [...new Set(b.pitches.map(p => p.format))].sort((a, c) => a - c);
+  const tl = slots.map(s => `<i style="right:${(s.start - b.open) / span * 100}%;width:calc(${(s.end - s.start) / span * 100}% - 4px)">${fmtT(s.start, true)}</i>`).join('');
+  const leftover = b.close - (slots.length ? slots[slots.length - 1].end : b.open);
+  $('pg-setup').innerHTML = `<div class="page-in">
+    <div class="pg-head"><div><h1>المواعيد والأسعار</h1><p>إعداد واحد يشمل كل ملاعب الفرع. الحجوزات القائمة لا تتغير.</p></div>${branchSeg('setupBranch', b.id)}</div>
+    <div class="cols">
+      <div class="card">
+        <h3>ساعات العمل</h3><p class="sub">من متى يفتح الفرع إلى متى، وكم مدة كل خانة.</p>
+        <div class="hours">
+          <div class="h"><small>يفتح</small><b>${fmtT(b.open)}</b><div class="stepper"><button data-st="open" data-d="-30" aria-label="أبكر">${I.minus}</button><button data-st="open" data-d="30" aria-label="أتأخر">${I.plus}</button></div><em></em></div>
+          <span class="arrow">${I.arrow}</span>
+          <div class="h"><small>يغلق</small><b>${fmtT(b.close)}</b><div class="stepper"><button data-st="close" data-d="-30" aria-label="أبكر">${I.minus}</button><button data-st="close" data-d="30" aria-label="أتأخر">${I.plus}</button></div><em>${b.close > 1440 ? 'بعد منتصف الليل' : ''}</em></div>
+        </div>
+        <div class="row" style="margin-top:8px"><div class="l"><b>مدة الخانة</b></div>${segOf('slot', SLOT_OPTS, b.slot)}</div>
+        <div class="row"><div class="l"><b>فاصل بين الخانات</b><span>للتنظيف أو دخول الفريق التالي</span></div>${segOf('gap', GAP_OPTS, b.gap)}</div>
+        <div class="row" style="flex-direction:column;align-items:stretch"><div class="l"><b>أيام العمل</b></div><div class="chips" data-chips="days">${DAY_ORDER.map(d => `<button class="chip ${b.days.includes(d) ? 'on' : ''}" data-v="${d}">${WEEKDAYS[d]}</button>`).join('')}</div></div>
+        <div class="timeline">${tl}</div>
+        <div class="tl-cap"><span>${fmtT(b.open)}</span><span>${fmtT(b.close)}</span></div>
+        <p class="tl-sum"><b>${pl(slots.length, 'خانة واحدة', 'خانتان', 'خانات', 'خانة')}</b> لكل ملعب في اليوم، و<b>${slots.length * b.pitches.length}</b> خانة في الفرع كله.${leftover > 0 ? ` يبقى ${leftover} دقيقة آخر الليل بلا خانة.` : ''}</p>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:18px">
+        <div class="card">
+          <h3>الأسعار</h3><p class="sub">سعر الساعة لكل حجم ملعب. سعر الخانة يُحسب من مدتها.</p>
+          ${formats.map(fm => {
+            const n = b.pitches.filter(p => p.format === fm).length;
+            return `<div class="price-row"><div class="l"><b>${fmtName(fm)}</b><span>${pl(n, 'ملعب واحد', 'ملعبان', 'ملاعب', 'ملعبًا')} · الخانة ${money(Math.round(b.prices[fm] * b.slot / 60 / 5) * 5)} ر.س</span></div>
+              <div class="big-price"><div class="stepper"><button data-pr="${fm}" data-d="-25" aria-label="أقل">${I.minus}</button></div><output><b>${b.prices[fm]}</b><span>ر.س / الساعة</span></output><div class="stepper"><button data-pr="${fm}" data-d="25" aria-label="أكثر">${I.plus}</button></div></div></div>`;
+          }).join('')}
+          <div class="row" style="margin-top:4px"><div class="l"><b>سعر أعلى في أيام الذروة</b><span>${b.peakOn ? `+${b.peakPct}% في ${b.peakDays.map(d => WEEKDAYS[d]).join(' و')}` : 'السعر نفسه كل الأيام'}</span></div><button class="switch ${b.peakOn ? 'on' : ''}" data-sw="peak" aria-label="أيام الذروة"></button></div>
+          <div class="peak ${b.peakOn ? 'show' : ''}">
+            <div class="chips" data-chips="peakDays" style="margin:4px 0 14px">${DAY_ORDER.map(d => `<button class="chip ${b.peakDays.includes(d) ? 'on' : ''}" data-v="${d}">${WEEKDAYS[d]}</button>`).join('')}</div>
+            <div class="row" style="padding-top:0"><div class="l"><b>الزيادة</b></div><div class="stepper"><button data-pk="-5" aria-label="أقل">${I.minus}</button><output>+${b.peakPct}%</output><button data-pk="5" aria-label="أكثر">${I.plus}</button></div></div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>الحجز عبر تمرين</h3><p class="sub">على مستوى الأكاديمية، لكل الفروع.</p>
+          <div class="row"><div class="l"><b>مهلة التأكيد</b><span>الحجز غير المؤكد يُلغى قبل موعده بهذه المدة</span></div><div class="stepper"><button data-po="confirmHours" data-d="-1">${I.minus}</button><output>${POLICY.confirmHours} ساعات</output><button data-po="confirmHours" data-d="1">${I.plus}</button></div></div>
+          <div class="row"><div class="l"><b>الإلغاء المجاني</b><span>قبل الموعد بـ</span></div><div class="stepper"><button data-po="freeCancelHours" data-d="-6">${I.minus}</button><output>${POLICY.freeCancelHours} ساعة</output><button data-po="freeCancelHours" data-d="6">${I.plus}</button></div></div>
+          <div class="row"><div class="l"><b>الدفع</b></div>${segOf('payment', [['app', 'في تمرين'], ['venue', 'في الملعب'], ['both', 'الاثنان']], POLICY.payment)}</div>
+        </div>
+      </div>
+    </div>
+    <p class="save-note"><i></i>يُحفظ كل تعديل فورًا، ويظهر في تمرين للمجموعات.</p>
+  </div>`;
+}
+$('pg-setup').addEventListener('click', e => {
+  const b = branchOf(ui.setupBranch);
+  const t = e.target.closest('button'); if (!t) return;
+  const segEl = t.closest('[data-seg]');
+  if (segEl && t.dataset.v != null) {
+    const n = segEl.dataset.seg, v = t.dataset.v;
+    if (n === 'setupBranch') ui.setupBranch = v;
+    else if (n === 'slot') b.slot = +v;
+    else if (n === 'gap') b.gap = +v;
+    else if (n === 'payment') POLICY.payment = v;
+    return changed();
+  }
+  const chipsEl = t.closest('[data-chips]');
+  if (chipsEl) {
+    const arr = chipsEl.dataset.chips === 'days' ? b.days : b.peakDays, d = +t.dataset.v, i = arr.indexOf(d);
+    if (i >= 0) { if (chipsEl.dataset.chips === 'days' && arr.length === 1) return; arr.splice(i, 1); } else arr.push(d);
+    return changed();
+  }
+  if (t.dataset.st) {
+    const d = +t.dataset.d;
+    if (t.dataset.st === 'open') b.open = Math.min(Math.max(6 * 60, b.open + d), b.close - b.slot);
+    else b.close = Math.min(Math.max(b.open + b.slot, b.close + d), 30 * 60);
+    return changed();
+  }
+  if (t.dataset.pr) { const f = t.dataset.pr; b.prices[f] = Math.max(50, b.prices[f] + +t.dataset.d); return changed(); }
+  if (t.dataset.sw === 'peak') { b.peakOn = !b.peakOn; return changed(); }
+  if (t.dataset.pk) { b.peakPct = Math.min(50, Math.max(5, b.peakPct + +t.dataset.pk)); return changed(); }
+  if (t.dataset.po) { const k = t.dataset.po; POLICY[k] = Math.min(k === 'confirmHours' ? 24 : 72, Math.max(k === 'confirmHours' ? 1 : 0, POLICY[k] + +t.dataset.d)); return changed(); }
+});
+function changed() { renderSetup(); syncLights(); renderStats(); renderNav(); }
+
+/* ════════ البداية ════════ */
+addEventListener('resize', () => { resize(); });
+mobileQ.addEventListener('change', () => { resize(); });
+$('acSub').textContent = `${pl(BRANCHES.length, 'فرع واحد', 'فرعان', 'فروع', 'فرعًا')} · ${BRANCHES.reduce((a, b) => a + b.pitches.length, 0)} ملعبًا`;
+renderChrome();
+resize();
+// دخول: الكاميرا تبدأ أبعد قليلًا ثم تهبط على المدينة
+(() => { const t = targetCam(); Object.assign(cam, t, { z: t.z * .55 }); flyTo(1600); })();
+document.fonts?.ready.then(() => {});
+requestAnimationFrame(frame);
+// رابط مباشر للتجربة: ‎#malqa أو ‎#malqa-3
+(() => {
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (!h) return;
+  if (pitchOf(h)) setTimeout(() => openPitch(h), 300);
+  else if (branchOf(h)) setTimeout(() => openBranch(h), 300);
+})();
+</script>
+</body>
+</html>
